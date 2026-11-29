@@ -1,4 +1,13 @@
 import type { WorldDef } from './types';
+import {
+  HARBOUR_STREET_COVER,
+  HARBOUR_STREET_INTERIORS,
+  HARBOUR_STREET_JUMPS,
+  HARBOUR_STREET_LAMPS,
+  HARBOUR_STREET_LANDMARKS,
+  HARBOUR_STREET_SOLIDS,
+  HARBOUR_STREET_SURFACES,
+} from './harbourStreet';
 
 export const CAT_RADIUS = 0.22;
 export const CAT_HEIGHT = 0.38;
@@ -16,15 +25,20 @@ export const HUMAN_HEIGHT = 1.75;
  * - Second House sits further +X (x = +17.5..+21.0, z = -2.5..+6.5) with covered side passage at x = +15.0..+17.5
  * - Old Garage sits north across the gravel lot (x = -11.5..-3.5, z = -16.0..-10.0)
  * - Harbour water stretches north beyond z < -17.5
+ *
+ * Harbour Street expansion (see harbourStreet.ts): the street continues west to the
+ * police station & firehall and east to the hospital, with a row of shops & houses
+ * across the street (z = 20.5..26.5). Those entries are appended to each list below;
+ * the original First Rain entries keep their positions so routes and tuning hold.
  */
 export const FIRST_BLOCK: WorldDef = {
   id: 'first-rain-harbour-block',
   name: 'First Rain — Harbour Block',
   bounds: {
-    minX: -19.5,
-    maxX: 20.5,
+    minX: -46.0,
+    maxX: 47.0,
     minZ: -17.0,
-    maxZ: 13.8,
+    maxZ: 29.0,
   },
   catSpawn: {
     x: -1.8,
@@ -487,16 +501,17 @@ export const FIRST_BLOCK: WorldDef = {
       maxZ: -9.3,
       occludesSight: false,
     },
+    ...HARBOUR_STREET_SOLIDS,
   ],
 
   surfaces: [
     // Ground plane across entire block
     {
       id: 'ground',
-      minX: -22,
-      maxX: 22,
+      minX: -50,
+      maxX: 50,
       minZ: -18,
-      maxZ: 15,
+      maxZ: 30,
       elevation: 0,
       label: 'Ground',
     },
@@ -538,6 +553,7 @@ export const FIRST_BLOCK: WorldDef = {
       elevation: 0.72,
       label: 'Low Fence',
     },
+    ...HARBOUR_STREET_SURFACES,
   ],
 
   coverZones: [
@@ -611,6 +627,7 @@ export const FIRST_BLOCK: WorldDef = {
       kind: 'awning',
       shadeFactor: 0.22,
     },
+    ...HARBOUR_STREET_COVER,
   ],
 
   interiorVolumes: [
@@ -638,6 +655,7 @@ export const FIRST_BLOCK: WorldDef = {
       minZ: 0.1,
       maxZ: 5.3,
     },
+    ...HARBOUR_STREET_INTERIORS,
   ],
 
   lamps: [
@@ -685,6 +703,7 @@ export const FIRST_BLOCK: WorldDef = {
       turnsOnAt: 120,
       color: 0xffaa4c,
     },
+    ...HARBOUR_STREET_LAMPS,
   ],
 
   foods: [
@@ -860,6 +879,7 @@ export const FIRST_BLOCK: WorldDef = {
       triggerRadius: 0.95,
       label: 'Jump to Alley',
     },
+    ...HARBOUR_STREET_JUMPS,
   ],
 
   landmarks: [
@@ -919,6 +939,7 @@ export const FIRST_BLOCK: WorldDef = {
       z: -5.2,
       discoverRadius: 3.5,
     },
+    ...HARBOUR_STREET_LANDMARKS,
   ],
 
   shopkeeper: {

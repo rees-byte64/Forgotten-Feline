@@ -4,7 +4,7 @@ import * as THREE from 'three';
  * Orthographic isometric camera controller:
  * - Fixed 45° compass yaw and ~35° downward pitch
  * - Smooth exponential damping toward cat (+ subtle lookahead in facing direction)
- * - Clamped within the harbour block so the camera stays tightly framed
+ * - Clamped to Harbour Street (firehall to hospital, harbour to the south-row yards)
  * - Smooth title-screen hero framing that glides directly to the cat on Start
  */
 export class IsometricCameraRig {
@@ -87,8 +87,8 @@ export class IsometricCameraRig {
   ): void {
     // Frame the cat with gentle space ahead to read the next crossing
     const lookAhead = 1.65;
-    const tx = THREE.MathUtils.clamp(catX + Math.sin(catFacing) * lookAhead, -14.5, 16.0);
-    const tz = THREE.MathUtils.clamp(catZ + Math.cos(catFacing) * lookAhead, -13.5, 10.5);
+    const tx = THREE.MathUtils.clamp(catX + Math.sin(catFacing) * lookAhead, -43.0, 44.0);
+    const tz = THREE.MathUtils.clamp(catZ + Math.cos(catFacing) * lookAhead, -13.5, 26.0);
     const ty = catY * 0.45 + 0.4;
 
     this.desired.set(tx, ty, tz);

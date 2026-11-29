@@ -68,6 +68,11 @@ export interface LampZone {
   /** Simulation time in seconds when this lamp switches on (0 = always on) */
   turnsOnAt: number;
   color: number;
+  /**
+   * Render a real PointLight for this lamp (default true). Lamps that set this
+   * to false keep identical gameplay exposure but render with glow decals only.
+   */
+  castsLight?: boolean;
 }
 
 export interface FoodSourceDef {

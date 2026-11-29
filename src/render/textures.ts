@@ -86,6 +86,13 @@ export interface ProceduralTextureSet {
   brickBump: THREE.CanvasTexture;
   clapboardBlueMap: THREE.CanvasTexture;
   clapboardSageMap: THREE.CanvasTexture;
+  /** Harbour Street colour variants (same plank recipe, different paint) */
+  clapboardYellowMap: THREE.CanvasTexture;
+  clapboardRedMap: THREE.CanvasTexture;
+  clapboardGreyMap: THREE.CanvasTexture;
+  clapboardWhiteMap: THREE.CanvasTexture;
+  /** Precast concrete panels with joints and rain streaks (hospital, police station) */
+  concretePanelMap: THREE.CanvasTexture;
   clapboardBump: THREE.CanvasTexture;
   weatheredWoodMap: THREE.CanvasTexture;
   asphaltMap: THREE.CanvasTexture;
@@ -229,6 +236,43 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   };
   const clapboardBlueMap = makeClapboard(21, [56, 98, 164]);
   const clapboardSageMap = makeClapboard(22, [176, 168, 140]);
+  const clapboardYellowMap = makeClapboard(23, [214, 178, 92]);
+  const clapboardRedMap = makeClapboard(24, [150, 52, 44]);
+  const clapboardGreyMap = makeClapboard(25, [122, 128, 136]);
+  const clapboardWhiteMap = makeClapboard(26, [214, 210, 200]);
+
+  // Precast concrete panels: soft mottling, recessed joints, streaks below each joint
+  const concretePanelMap = (() => {
+    const rnd = mulberry32(27);
+    const S = 512;
+    const [c, ctx] = createCanvas(S, S);
+    ctx.fillStyle = 'rgb(176,174,168)';
+    ctx.fillRect(0, 0, S, S);
+    blotches(ctx, rnd, S, S, 14, 'rgba(90,92,96,0.12)', 40, 120);
+    speckle(ctx, rnd, S, S, 2600, (r) => `rgba(${r > 0.5 ? '240,238,230' : '60,62,68'},${0.05 + r * 0.08})`, 1, 2.5);
+    const panelsX = 2;
+    const panelsY = 2;
+    for (let i = 0; i <= panelsX; i++) {
+      ctx.fillStyle = 'rgba(40,42,48,0.55)';
+      ctx.fillRect((i * S) / panelsX - 2, 0, 4, S);
+    }
+    for (let j = 0; j <= panelsY; j++) {
+      const y = (j * S) / panelsY;
+      ctx.fillStyle = 'rgba(40,42,48,0.55)';
+      ctx.fillRect(0, y - 2, S, 4);
+      // Rain streaks weeping down from each horizontal joint
+      for (let k = 0; k < 26; k++) {
+        const x = rnd() * S;
+        const len = 20 + rnd() * 90;
+        const g = ctx.createLinearGradient(0, y, 0, y + len);
+        g.addColorStop(0, 'rgba(50,52,58,0.22)');
+        g.addColorStop(1, 'rgba(50,52,58,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y + 2, 2 + rnd() * 5, len);
+      }
+    }
+    return track(finalizeTexture(c, 1, 1, maxAnisotropy, true));
+  })();
   const clapboardBump = (() => {
     const S = 256;
     const [c, ctx] = createCanvas(S, S);
@@ -857,6 +901,11 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     brickBump,
     clapboardBlueMap,
     clapboardSageMap,
+    clapboardYellowMap,
+    clapboardRedMap,
+    clapboardGreyMap,
+    clapboardWhiteMap,
+    concretePanelMap,
     clapboardBump,
     weatheredWoodMap,
     asphaltMap,
