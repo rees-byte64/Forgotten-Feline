@@ -1,0 +1,405 @@
+import type {
+  Box3D,
+  CoverZone,
+  InteriorVolume,
+  JumpLink,
+  LampZone,
+  LandmarkDef,
+  WalkableSurface,
+} from './types';
+
+/**
+ * Harbour Street expansion — the street continues west (police station,
+ * firehall) and east (saltbox house, hospital), and a row of ordinary
+ * buildings faces the original block from across the street.
+ *
+ * Coordinates follow firstBlock.ts: metres, Y-up, camera at SE looking NW.
+ * - North curb stays at z = 9.69; the new south curb sits at z = 17.0
+ * - South sidewalk z = 17.1..19.0, south-row buildings z = 20.5..26.5,
+ *   back yards to the world edge at z = 29
+ *
+ * The footprints below are the single source of truth for both collision
+ * and the renderer (src/render/district/*), so the two can never drift.
+ */
+
+export interface BuildingFootprint {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Wall / eave height (m). Gabled roofs rise above this visually. */
+  height: number;
+}
+
+const fp = (
+  id: string,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+  height: number
+): BuildingFootprint => ({ id, minX, maxX, minZ, maxZ, height });
+
+export const SOUTH_CURB_Z = 17.0;
+export const SOUTH_ROW_FRONT_Z = 20.5;
+export const SOUTH_ROW_BACK_Z = 26.5;
+
+export const HARBOUR_STREET_FOOTPRINTS = {
+  // North side, west
+  police: fp('police-station', -31.0, -21.0, -2.0, 7.6, 7.2),
+  firehall: fp('firehall', -45.0, -33.5, -4.0, 7.6, 6.5),
+  hoseTower: fp('firehall-hose-tower', -45.0, -42.0, -7.0, -4.0, 12.0),
+  // North side, east
+  saltbox: fp('yellow-saltbox', 23.5, 28.0, -1.0, 6.5, 4.6),
+  hospital: fp('hospital', 31.0, 45.0, -8.0, 5.0, 9.4),
+  // South row (fronts face -Z toward the street)
+  postOffice: fp('post-office', -42.0, -33.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.4),
+  greyHouse: fp('grey-house', -27.0, -21.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.4),
+  diner: fp('diner', -12.0, -5.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.0),
+  sageHouse: fp('sage-house', -3.0, 2.5, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.2),
+  redHouse: fp('red-house', 4.5, 9.5, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.4),
+  laundromat: fp('laundromat', 11.5, 18.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.2),
+  duplex: fp('duplex', 20.0, 27.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 5.0),
+  cornerShop: fp('corner-shop', 30.0, 36.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.2),
+  whiteHouse: fp('white-house', 38.0, 44.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.4),
+} as const;
+
+/** South-row footprints in street order — the renderer fades each when it hides the cat. */
+export const SOUTH_ROW_IDS = [
+  'postOffice',
+  'greyHouse',
+  'diner',
+  'sageHouse',
+  'redHouse',
+  'laundromat',
+  'duplex',
+  'cornerShop',
+  'whiteHouse',
+] as const satisfies readonly (keyof typeof HARBOUR_STREET_FOOTPRINTS)[];
+
+/** Parked vehicles: chassis sits above cat height so the cat can crawl beneath. */
+export interface VehicleSpot {
+  id: string;
+  /** Centre on XZ */
+  x: number;
+  z: number;
+  /** Half extents of the body footprint */
+  halfLength: number;
+  halfWidth: number;
+  /** Long axis: 'x' = parked along the street, 'z' = nose toward the street */
+  axis: 'x' | 'z';
+  chassisMinY: number;
+  roofY: number;
+  /** Axle offsets along the long axis */
+  axles: number[];
+}
+
+export const POLICE_CRUISER: VehicleSpot = {
+  id: 'police-cruiser',
+  x: -26.2,
+  z: 10.55,
+  halfLength: 2.3,
+  halfWidth: 0.95,
+  axis: 'x',
+  chassisMinY: 0.48,
+  roofY: 1.85,
+  axles: [-1.5, 1.5],
+};
+
+export const FIRE_ENGINE: VehicleSpot = {
+  id: 'fire-engine',
+  x: -42.05,
+  z: 2.0,
+  halfLength: 4.4,
+  halfWidth: 1.25,
+  axis: 'z',
+  chassisMinY: 0.5,
+  roofY: 3.0,
+  axles: [3.0, -2.4, -3.5],
+};
+
+export const AMBULANCE: VehicleSpot = {
+  id: 'ambulance',
+  x: 36.7,
+  z: 7.1,
+  halfLength: 2.9,
+  halfWidth: 1.1,
+  axis: 'x',
+  chassisMinY: 0.52,
+  roofY: 2.7,
+  axles: [-1.9, 1.9],
+};
+
+/** Hospital emergency drop-off canopy (roof at 3.6 m). */
+export const HOSPITAL_CANOPY = { minX: 33.0, maxX: 40.0, minZ: 5.0, maxZ: 9.4, roofY: 3.6 };
+/** Firehall apparatus bay interior (doors stand open onto the street). */
+export const FIREHALL_BAYS = { minX: -44.6, maxX: -33.9, minZ: -3.6, maxZ: 7.6, doorTop: 4.2 };
+export const BUS_SHELTER = { minX: -18.0, maxX: -15.5, minZ: 17.3, maxZ: 18.6, roofY: 2.4 };
+export const RED_HOUSE_PORCH = { minX: 5.2, maxX: 8.8, minZ: 19.2, maxZ: 20.5, deckMinY: 0.6, deckTop: 0.95 };
+
+function box(
+  id: string,
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+  minZ: number,
+  maxZ: number,
+  extra: Partial<Box3D> = {}
+): Box3D {
+  return { id, minX, maxX, minY, maxY, minZ, maxZ, ...extra };
+}
+
+function footprintSolid(f: BuildingFootprint): Box3D {
+  return box(`${f.id}-main`, f.minX, f.maxX, 0, f.height, f.minZ, f.maxZ, { occludesSight: true });
+}
+
+/** Chassis + wheel solids matching the parked hatchback's crawl-under recipe. */
+function vehicleSolids(v: VehicleSpot): Box3D[] {
+  const alongX = v.axis === 'x';
+  const hx = alongX ? v.halfLength : v.halfWidth;
+  const hz = alongX ? v.halfWidth : v.halfLength;
+  const solids: Box3D[] = [
+    box(`${v.id}-chassis`, v.x - hx, v.x + hx, v.chassisMinY, v.roofY, v.z - hz, v.z + hz, {
+      occludesSight: true,
+      blocksHuman: true,
+    }),
+  ];
+  const wheelHalfAlong = 0.35;
+  const wheelThickness = 0.4;
+  v.axles.forEach((a, i) => {
+    for (const side of [-1, 1]) {
+      // Wheel sits just inside the body edge on each side
+      const sideOffset = side * ((alongX ? hz : hx) - wheelThickness / 2 + 0.05);
+      const cx = alongX ? v.x + a : v.x + sideOffset;
+      const cz = alongX ? v.z + sideOffset : v.z + a;
+      const halfX = alongX ? wheelHalfAlong : wheelThickness / 2;
+      const halfZ = alongX ? wheelThickness / 2 : wheelHalfAlong;
+      solids.push(
+        box(`${v.id}-wheel-${i}-${side > 0 ? 'r' : 'l'}`, cx - halfX, cx + halfX, 0, v.chassisMinY + 0.04, cz - halfZ, cz + halfZ)
+      );
+    }
+  });
+  return solids;
+}
+
+const F = HARBOUR_STREET_FOOTPRINTS;
+
+/** Decorative-looking but real streetlamps: they switch on with the storm warning. */
+export const STREETLAMP_POSTS: { id: string; x: number; z: number; side: 'north' | 'south' }[] = [
+  { id: 'lamp-street-n-west', x: -32.3, z: 9.35, side: 'north' },
+  { id: 'lamp-street-n-lane', x: -19.2, z: 9.35, side: 'north' },
+  { id: 'lamp-street-n-east', x: 22.2, z: 9.35, side: 'north' },
+  { id: 'lamp-street-s-1', x: -29.0, z: 17.45, side: 'south' },
+  { id: 'lamp-street-s-2', x: -13.6, z: 17.45, side: 'south' },
+  { id: 'lamp-street-s-3', x: 3.5, z: 17.45, side: 'south' },
+  { id: 'lamp-street-s-4', x: 19.0, z: 17.45, side: 'south' },
+  { id: 'lamp-street-s-5', x: 37.0, z: 17.45, side: 'south' },
+];
+export const STREETLAMP_HEAD_Y = 3.9;
+
+export const HARBOUR_STREET_SOLIDS: Box3D[] = [
+  // ========================
+  // POLICE STATION + CRUISER
+  // ========================
+  footprintSolid(F.police),
+  // Granite entry steps (perch, top y = 0.45)
+  box('police-steps', -27.0, -25.0, 0, 0.45, 7.6, 8.35, { occludesSight: true }),
+  box('police-steps-tread', -27.0, -25.0, 0, 0.22, 8.35, 8.65),
+  // Flagpole on the west lawn
+  box('police-flagpole', -30.2, -29.95, 0, 7.5, 8.0, 8.25),
+  ...vehicleSolids(POLICE_CRUISER),
+
+  // ========================
+  // FIREHALL (open apparatus bays) + HOSE TOWER
+  // ========================
+  box('firehall-wall-west', -45.0, -44.6, 0, F.firehall.height, -4.0, 7.6, { occludesSight: true }),
+  box('firehall-wall-east', -33.9, -33.5, 0, F.firehall.height, -4.0, 7.6, { occludesSight: true }),
+  box('firehall-wall-back', -45.0, -33.5, 0, F.firehall.height, -4.0, -3.6, { occludesSight: true }),
+  // Brick pier between the two roll-up doors
+  box('firehall-centre-pier', -39.5, -38.9, 0, F.firehall.height, 6.9, 7.6, { occludesSight: true }),
+  footprintSolid(F.hoseTower),
+  ...vehicleSolids(FIRE_ENGINE),
+  // Lockers & hanging turnout gear along the back wall
+  box('firehall-lockers', -44.3, -40.6, 0, 1.9, -3.6, -2.88, { occludesSight: true }),
+  // East bay: hose reel & crew bench (perch, top y = 0.48)
+  box('firehall-hose-reel', -36.9, -35.7, 0, 1.15, -3.5, -2.7, { occludesSight: true }),
+  box('firehall-bench', -34.5, -33.9, 0, 0.48, 0.0, 2.2),
+  // Sidewalk hydrant
+  box('firehall-hydrant', -37.7, -37.35, 0, 0.78, 9.0, 9.35),
+
+  // ========================
+  // YELLOW SALTBOX + HEDGE
+  // ========================
+  footprintSolid(F.saltbox),
+  // Front hedge with a walkway gap at x = 25.3..26.3 (dense cover to crouch behind)
+  box('saltbox-hedge-west', 23.2, 25.3, 0, 0.9, 7.55, 8.15, { occludesSight: true }),
+  box('saltbox-hedge-east', 26.3, 28.4, 0, 0.9, 7.55, 8.15, { occludesSight: true }),
+
+  // ========================
+  // HOSPITAL + CANOPY + AMBULANCE
+  // ========================
+  footprintSolid(F.hospital),
+  box('hospital-canopy-post-w', 33.1, 33.4, 0, HOSPITAL_CANOPY.roofY, 9.05, 9.35),
+  box('hospital-canopy-post-e', 39.6, 39.9, 0, HOSPITAL_CANOPY.roofY, 9.05, 9.35),
+  ...vehicleSolids(AMBULANCE),
+  // Garden bench on the hospital lawn (perch, top y = 0.46)
+  box('hospital-bench', 41.5, 43.3, 0, 0.46, 7.2, 7.7),
+
+  // ========================
+  // SOUTH ROW (across the street)
+  // ========================
+  ...SOUTH_ROW_IDS.map((k) => footprintSolid(F[k])),
+  // Post office drop box on the sidewalk
+  box('post-office-dropbox', -37.8, -37.2, 0, 1.2, 18.2, 18.7, { occludesSight: true }),
+  // Bus shelter: glass back & side panels (see-through, so no sight occlusion)
+  box('bus-shelter-back', BUS_SHELTER.minX, BUS_SHELTER.maxX, 0, BUS_SHELTER.roofY, 18.45, 18.6),
+  box('bus-shelter-side-w', BUS_SHELTER.minX, BUS_SHELTER.minX + 0.1, 0, BUS_SHELTER.roofY, 17.5, 18.6),
+  box('bus-shelter-side-e', BUS_SHELTER.maxX - 0.1, BUS_SHELTER.maxX, 0, BUS_SHELTER.roofY, 17.5, 18.6),
+  // Red house front porch: raised deck the cat crawls beneath
+  box('red-house-porch-deck', RED_HOUSE_PORCH.minX, RED_HOUSE_PORCH.maxX, RED_HOUSE_PORCH.deckMinY, RED_HOUSE_PORCH.deckTop, RED_HOUSE_PORCH.minZ, RED_HOUSE_PORCH.maxZ, {
+    blocksHuman: true,
+  }),
+  box('red-house-porch-post-w', 5.2, 5.42, 0, 2.8, 19.2, 19.42),
+  box('red-house-porch-post-e', 8.58, 8.8, 0, 2.8, 19.2, 19.42),
+  // Streetlamp posts (thin, block movement but not sight)
+  ...STREETLAMP_POSTS.map((p) => box(`${p.id}-post`, p.x - 0.1, p.x + 0.1, 0, 3.9, p.z - 0.1, p.z + 0.1)),
+  // Back-yard clutter: wheelie bins behind the diner, garden shed behind the duplex
+  box('diner-bins', -9.6, -8.2, 0, 1.1, 27.0, 27.65, { occludesSight: true }),
+  box('duplex-shed', 22.6, 25.0, 0, 2.3, 26.95, 28.35, { occludesSight: true }),
+];
+
+
+export const HARBOUR_STREET_SURFACES: WalkableSurface[] = [
+  { id: 'surface-police-steps', minX: -27.0, maxX: -25.0, minZ: 7.6, maxZ: 8.35, elevation: 0.45, label: 'Station Steps' },
+  { id: 'surface-firehall-bench', minX: -34.5, maxX: -33.9, minZ: 0.0, maxZ: 2.2, elevation: 0.48, label: 'Crew Bench' },
+  { id: 'surface-hospital-bench', minX: 41.5, maxX: 43.3, minZ: 7.2, maxZ: 7.7, elevation: 0.46, label: 'Garden Bench' },
+];
+
+/**
+ * Note on ordering: getCoverZoneAt keeps the FIRST matching zone of a kind,
+ * so tighter under-vehicle zones are listed before the larger zones around them.
+ */
+export const HARBOUR_STREET_COVER: CoverZone[] = [
+  { id: 'cover-under-cruiser', label: 'Under Police Cruiser', minX: -28.4, maxX: -24.0, minZ: 9.65, maxZ: 11.45, kind: 'awning', shadeFactor: 0.18 },
+  { id: 'cover-under-fire-engine', label: 'Under Fire Engine', minX: -43.25, maxX: -40.85, minZ: -2.35, maxZ: 6.35, kind: 'awning', shadeFactor: 0.15 },
+  { id: 'cover-firehall-bays', label: 'Firehall Bays', minX: FIREHALL_BAYS.minX, maxX: FIREHALL_BAYS.maxX, minZ: FIREHALL_BAYS.minZ, maxZ: FIREHALL_BAYS.maxZ, kind: 'awning', shadeFactor: 0.3 },
+  { id: 'cover-under-ambulance', label: 'Under Ambulance', minX: 33.9, maxX: 39.5, minZ: 6.1, maxZ: 8.1, kind: 'awning', shadeFactor: 0.18 },
+  { id: 'cover-hospital-canopy', label: 'Emergency Canopy', minX: HOSPITAL_CANOPY.minX, maxX: HOSPITAL_CANOPY.maxX, minZ: HOSPITAL_CANOPY.minZ, maxZ: HOSPITAL_CANOPY.maxZ, kind: 'awning', shadeFactor: 0.55 },
+  { id: 'cover-bus-shelter', label: 'Bus Shelter', minX: BUS_SHELTER.minX, maxX: BUS_SHELTER.maxX, minZ: BUS_SHELTER.minZ, maxZ: BUS_SHELTER.maxZ, kind: 'awning', shadeFactor: 0.45 },
+  { id: 'cover-diner-awning', label: 'Diner Awning', minX: -12.0, maxX: -5.0, minZ: 19.0, maxZ: 20.5, kind: 'awning', shadeFactor: 0.5 },
+  { id: 'cover-red-porch', label: 'Red House Porch', minX: RED_HOUSE_PORCH.minX, maxX: RED_HOUSE_PORCH.maxX, minZ: RED_HOUSE_PORCH.minZ, maxZ: RED_HOUSE_PORCH.maxZ, kind: 'indoor', shadeFactor: 0.15 },
+  { id: 'cover-corner-shop-awning', label: 'Corner Shop Awning', minX: 30.0, maxX: 36.0, minZ: 19.4, maxZ: 20.5, kind: 'awning', shadeFactor: 0.55 },
+];
+
+export const HARBOUR_STREET_INTERIORS: InteriorVolume[] = [
+  {
+    id: 'interior-firehall',
+    buildingId: 'firehall',
+    minX: FIREHALL_BAYS.minX,
+    maxX: FIREHALL_BAYS.maxX,
+    minZ: FIREHALL_BAYS.minZ,
+    maxZ: FIREHALL_BAYS.maxZ,
+  },
+];
+
+/**
+ * Gameplay lamp zones. `castsLight: false` keeps them decal-only in the renderer
+ * (no extra PointLights, which would tax every lit material on mobile).
+ */
+export const HARBOUR_STREET_LAMPS: LampZone[] = [
+  { id: 'lamp-police-globes', x: -26.0, y: 2.6, z: 7.95, radius: 4.2, intensity: 0.55, turnsOnAt: 0, color: 0x7aa6ff, castsLight: false },
+  { id: 'lamp-firehall-bays', x: -39.2, y: 4.5, z: 8.0, radius: 5.0, intensity: 0.6, turnsOnAt: 120, color: 0xffb35a, castsLight: false },
+  { id: 'lamp-hospital-canopy', x: 36.6, y: 3.4, z: 8.6, radius: 6.0, intensity: 0.9, turnsOnAt: 0, color: 0xe6eeff, castsLight: false },
+  { id: 'lamp-diner-neon', x: -8.5, y: 3.3, z: 20.3, radius: 4.0, intensity: 0.5, turnsOnAt: 0, color: 0xff5a8a, castsLight: false },
+  ...STREETLAMP_POSTS.map(
+    (p): LampZone => ({
+      id: p.id,
+      x: p.x,
+      y: STREETLAMP_HEAD_Y,
+      // Lantern arm reaches over the street from the sidewalk
+      z: p.side === 'north' ? p.z + 0.45 : p.z - 0.45,
+      radius: 4.4,
+      intensity: 0.5,
+      turnsOnAt: 120,
+      color: 0xffc27a,
+      castsLight: false,
+    })
+  ),
+];
+
+function perchLinks(
+  id: string,
+  label: string,
+  floor: { x: number; z: number },
+  top: { x: number; y: number; z: number }
+): JumpLink[] {
+  return [
+    {
+      id: `jump-floor-to-${id}`,
+      from: { x: floor.x, y: 0, z: floor.z },
+      to: { ...top },
+      peakY: top.y + 0.6,
+      triggerRadius: 0.95,
+      label: `Jump onto ${label}`,
+    },
+    {
+      id: `jump-${id}-to-floor`,
+      from: { ...top },
+      to: { x: floor.x, y: 0, z: floor.z },
+      peakY: top.y + 0.5,
+      triggerRadius: 0.95,
+      label: 'Jump Down',
+    },
+  ];
+}
+
+export const HARBOUR_STREET_JUMPS: JumpLink[] = [
+  ...perchLinks('police-steps', 'Steps', { x: -26.0, z: 9.1 }, { x: -26.0, y: 0.45, z: 8.0 }),
+  ...perchLinks('firehall-bench', 'Bench', { x: -35.3, z: 1.1 }, { x: -34.2, y: 0.48, z: 1.1 }),
+  ...perchLinks('hospital-bench', 'Bench', { x: 42.4, z: 8.4 }, { x: 42.4, y: 0.46, z: 7.45 }),
+];
+
+export const HARBOUR_STREET_LANDMARKS: LandmarkDef[] = [
+  {
+    id: 'landmark-police',
+    name: 'Harbour Police Station',
+    description: 'Stone station house with blue door globes. The cruiser out front leaves a dry gap underneath.',
+    x: -26.0,
+    z: 9.2,
+    discoverRadius: 4.0,
+  },
+  {
+    id: 'landmark-firehall',
+    name: 'Firehall Bays',
+    description: 'Open roll-up doors and a dry concrete floor. There is room to slip under the engine.',
+    x: -39.2,
+    z: 3.0,
+    discoverRadius: 4.5,
+  },
+  {
+    id: 'landmark-hospital',
+    name: 'Harbour Hospital',
+    description: 'A bright emergency canopy keeps the rain off, but nothing stays hidden under those lights for long.',
+    x: 36.6,
+    z: 8.9,
+    discoverRadius: 4.5,
+  },
+  {
+    id: 'landmark-bus-shelter',
+    name: 'Bus Shelter',
+    description: 'A glass shelter across the street. It keeps the rain off while leaving you in plain view.',
+    x: -16.75,
+    z: 18.0,
+    discoverRadius: 2.8,
+  },
+  {
+    id: 'landmark-diner',
+    name: 'Harbour Street Diner',
+    description: 'Neon glow and a deep awning. The red house porch next door hides a dry crawlspace.',
+    x: -8.5,
+    z: 19.6,
+    discoverRadius: 3.5,
+  },
+];

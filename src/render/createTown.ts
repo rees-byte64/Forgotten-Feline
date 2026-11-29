@@ -3,6 +3,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { SimulationState, WorldDef } from '../world/types';
 import type { ProceduralTextureSet } from './textures';
 import { getFoodScentRange } from '../game/stealth';
+import { isOccludedByBox, type OccluderBox } from './occlusion';
+import type { FadeRegistration, SignOptions, TownKit } from './townKit';
+import { buildStreetscape } from './district/streetscape';
+import { buildCivicWest } from './district/civicWest';
+import { buildCivicEast } from './district/civicEast';
+import { buildSouthRow } from './district/southRow';
 
 export interface TownVisual {
   root: THREE.Group;
@@ -27,7 +33,6 @@ const _skyClearing = new THREE.Color(0x242b4a);
 const _fogDry = new THREE.Color(0x2c3248);
 const _fogStorm = new THREE.Color(0x1d2238);
 
-type FadeKey = 'garage' | 'stock' | 'porch';
 
 /**
  * Remaps a geometry's UVs to world-scale planar projection so bricks, boards,
@@ -107,6 +112,11 @@ export function createTownVisual(
     tex.brickBump,
     tex.clapboardBlueMap,
     tex.clapboardSageMap,
+    tex.clapboardYellowMap,
+    tex.clapboardRedMap,
+    tex.clapboardGreyMap,
+    tex.clapboardWhiteMap,
+    tex.concretePanelMap,
     tex.clapboardBump,
     tex.weatheredWoodMap,
     tex.asphaltMap,
@@ -276,18 +286,34 @@ export function createTownVisual(
     );
 
   // Fade-able material clones for roof / camera-facing shell reveal
-  const fadeSets: Record<FadeKey, THREE.Material[]> = { garage: [], stock: [], porch: [] };
+  // Keyed by fade group: 'garage' | 'stock' | 'porch' | 'firehall' | south-row ids …
+  const fadeSets = new Map<string, THREE.Material[]>();
   const fadeCache = new Map<string, THREE.Material>();
-  function fade<T extends THREE.Material>(key: FadeKey, mat: T): T {
+  function fade<T extends THREE.Material>(key: string, mat: T): T {
     const id = key + mat.uuid;
     let m = fadeCache.get(id) as T | undefined;
     if (!m) {
       m = trackMat(mat.clone() as T);
       m.transparent = true;
-      fadeSets[key].push(m);
+      let list = fadeSets.get(key);
+      if (!list) {
+        list = [];
+        fadeSets.set(key, list);
+      }
+      list.push(m);
       fadeCache.set(id, m);
     }
     return m;
+  }
+
+  interface FadeEntry extends FadeRegistration {
+    alpha: number;
+  }
+  const fadeEntries: FadeEntry[] = [];
+  function registerFade(r: FadeRegistration): FadeEntry {
+    const entry: FadeEntry = { ...r, alpha: 1 };
+    fadeEntries.push(entry);
+    return entry;
   }
 
   // ========================================================
@@ -437,8 +463,8 @@ export function createTownVisual(
     roughness: 0.62,
     metalness: 0.06,
   });
-  // Street (along X)
-  addPlane(root, 86, 13, 0, 0.0, 16.1, asphaltMat, 4.5);
+  // Street (along X) — north curb z 9.69 to the Harbour Street south curb z 17.0
+  addPlane(root, 120, 7.6, 0.5, 0.0, 13.35, asphaltMat, 4.5);
   // Loading alley (along Z) & lane north to the garage lot
   addPlane(root, 5.4, 15.6, 0.0, 0.006, 1.6, asphaltMat, 4.5);
 
@@ -448,9 +474,10 @@ export function createTownVisual(
   addBox(root, 18.4, 0.05, 1.25, 11.6, 0.012, 9.0, sidewalkMat, false, true);
   addBox(root, 5.4, 0.05, 1.9, 0.0, 0.01, 8.65, sidewalkMat, false, true);
   const curbMat = std({ color: 0x7d8089, roughness: 0.55 });
-  addBox(root, 41, 0.09, 0.22, 0.8, 0.03, 9.69, curbMat, false, true);
+  addBox(root, 96, 0.09, 0.22, 0.5, 0.03, 9.69, curbMat, false, true);
   // Gutter darkening strip & storm drain grates
-  addPlane(root, 41, 0.45, 0.8, 0.008, 9.98, std({ color: 0x0f141c, roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.6 }));
+  const gutterMat = std({ color: 0x0f141c, roughness: 0.15, metalness: 0.4, transparent: true, opacity: 0.6 });
+  addPlane(root, 96, 0.45, 0.5, 0.008, 9.98, gutterMat);
   // Cast iron reads dark & matte; high metalness picked up the env's warm window glints
   const grateMat = std({ color: 0x24272d, roughness: 0.6, metalness: 0.25 });
   function addGrate(x: number, z: number): void {
@@ -551,8 +578,8 @@ export function createTownVisual(
   root.add(harbourWater);
 
   // Timber bulkhead & cap
-  addBox(root, 68, 1.1, 0.7, 0, -0.5, -17.45, darkTimberMat, false, true);
-  addBox(root, 68, 0.12, 0.8, 0, 0.0, -17.45, timberMat, false, true);
+  addBox(root, 104, 1.1, 0.7, 0, -0.5, -17.45, darkTimberMat, false, true);
+  addBox(root, 104, 0.12, 0.8, 0, 0.0, -17.45, timberMat, false, true);
   const bollardGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.16, 0.45, 10));
   for (const bx of [-9, -3.5, 7, 11]) {
     const b = new THREE.Mesh(bollardGeo, darkMetalMat);
@@ -1242,13 +1269,14 @@ export function createTownVisual(
   // 5. PARKED BLUE HATCHBACK (x: -6.8..-2.2, z: 9.6..11.5)
   // Body underside stays at y >= 0.48 so the cat can crawl beneath.
   // ========================================================
-  const carGroup = new THREE.Group();
-  carGroup.position.set(-4.5, 0, 10.55);
-  root.add(carGroup);
-  {
+  /** Parked hatchback (long axis X, nose toward −X); reused for the police cruiser. */
+  function buildHatchback(parent: THREE.Object3D, x: number, z: number, opts: { paint?: number; police?: boolean } = {}): THREE.Group {
+    const carGroup = new THREE.Group();
+    carGroup.position.set(x, 0, z);
+    parent.add(carGroup);
     const carPaintMat = trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x4b6c9c,
+        color: opts.paint ?? 0x4b6c9c,
         roughness: 0.3,
         metalness: 0.45,
         clearcoat: 1,
@@ -1356,7 +1384,21 @@ export function createTownVisual(
       r.position.set(wx, 0.36, wz);
       carGroup.add(r);
     }
+    if (opts.police) {
+      // Police livery: white door panels, roof light bar & push bar
+      const liveryMat = std({ color: 0xeef0f2, roughness: 0.35, metalness: 0.2 });
+      for (const sz of [-0.912, 0.912]) {
+        addBox(carGroup, 1.46, 0.36, 0.012, -0.14, 0.84, sz, liveryMat, false, false);
+        addBox(carGroup, 4.15, 0.05, 0.014, 0, 0.62, sz * 1.002, std({ color: 0x2f5fd0, roughness: 0.4 }), false, false);
+      }
+      addBox(carGroup, 0.34, 0.1, 1.25, 0.55, 1.64, 0, trimBlack, false);
+      addBox(carGroup, 0.3, 0.09, 0.56, 0.55, 1.72, -0.31, std({ color: 0xd02020, emissive: 0xff2020, emissiveIntensity: 1.1, roughness: 0.2 }), false, false);
+      addBox(carGroup, 0.3, 0.09, 0.56, 0.55, 1.72, 0.31, std({ color: 0x2040d0, emissive: 0x3060ff, emissiveIntensity: 1.3, roughness: 0.2 }), false, false);
+      addBox(carGroup, 0.12, 0.34, 1.0, -2.36, 0.72, 0, trimBlack, false);
+    }
+    return carGroup;
   }
+  buildHatchback(root, -4.5, 10.55);
   addAO(-4.5, 10.55, 5.6, 2.9, 0.033, 0.85);
 
   // ========================================================
@@ -1377,13 +1419,16 @@ export function createTownVisual(
   addBox(root, 0.08, 0.22, 9.1, 15.03, 5.08, 1.0, trimWhiteMat, false);
 
   /** Window with casing, sill & header. face: '+z' | '-x' | '+x'. */
-  function addCasedWindow(parent: THREE.Object3D, x: number, y: number, z: number, w: number, h: number, face: '+z' | '-x' | '+x', mat: THREE.Material = warmWindowMat, trim: THREE.Material = trimWhiteMat): void {
+  function addCasedWindow(parent: THREE.Object3D, x: number, y: number, z: number, w: number, h: number, face: '+z' | '-z' | '-x' | '+x', mat: THREE.Material = warmWindowMat, trim: THREE.Material = trimWhiteMat): void {
     const along = (dx: number, dy: number, dz: number, sw: number, sh: number, sd: number) => {
-      if (face === '+z') return addBox(parent, sw, sh, sd, x + dx, y + dy, z + dz, trim, false);
+      if (face === '+z' || face === '-z') {
+        const sgn = face === '+z' ? 1 : -1;
+        return addBox(parent, sw, sh, sd, x + dx, y + dy, z + dz * sgn, trim, false);
+      }
       const sgn = face === '+x' ? 1 : -1;
       return addBox(parent, sd, sh, sw, x + dz * sgn, y + dy, z + dx, trim, false);
     };
-    if (face === '+z') addBox(parent, w, h, 0.04, x, y, z + 0.02, mat, false, false);
+    if (face === '+z' || face === '-z') addBox(parent, w, h, 0.04, x, y, z + (face === '+z' ? 0.02 : -0.02), mat, false, false);
     else addBox(parent, 0.04, h, w, x + (face === '+x' ? 0.02 : -0.02), y, z, mat, false, false);
     along(0, h / 2 + 0.1, 0.05, w + 0.42, 0.2, 0.1);
     along(0, -h / 2 - 0.06, 0.08, w + 0.36, 0.08, 0.18);
@@ -1563,68 +1608,6 @@ export function createTownVisual(
   buildPicketSegment(6.8, 8.4, 14.8, 8.4, 1.15);
   buildPicketSegment(6.6, -9.45, 14.8, -9.45, 1.15);
   buildPicketSegment(17.5, -9.45, 20.5, -9.45, 1.15);
-  {
-    const ps = new THREE.Shape();
-    ps.moveTo(-0.045, 0);
-    ps.lineTo(0.045, 0);
-    ps.lineTo(0.045, 0.94);
-    ps.lineTo(0, 1.0);
-    ps.lineTo(-0.045, 0.94);
-    ps.closePath();
-    const pg = new THREE.ExtrudeGeometry(ps, { depth: 0.024, bevelEnabled: false });
-    pg.translate(0, 0, -0.012);
-    pg.rotateY(Math.PI / 2);
-    const pickets = new THREE.InstancedMesh(trackGeo(pg), picketMat, picketSpecs.length);
-    const base = new THREE.Color(0xdcd7cb);
-    picketSpecs.forEach((p, i) => {
-      _dummyObj.position.set(p.x, 0, p.z);
-      _dummyObj.rotation.set(0, p.rot + Math.sin(i * 12.9) * 0.03, Math.sin(i * 7.3) * 0.025);
-      _dummyObj.scale.set(1, p.h * (0.98 + Math.sin(i * 3.1) * 0.02), 1);
-      _dummyObj.updateMatrix();
-      pickets.setMatrixAt(i, _dummyObj.matrix);
-      _tmpColor.copy(base).multiplyScalar(0.86 + ((Math.sin(i * 5.7) + 1) / 2) * 0.16);
-      pickets.setColorAt(i, _tmpColor);
-    });
-    pickets.castShadow = true;
-    pickets.receiveShadow = true;
-    root.add(pickets);
-
-    const railGeo = trackGeo(new THREE.BoxGeometry(0.05, 0.07, 1));
-    const rails = new THREE.InstancedMesh(railGeo, picketMat, railSpecs.length);
-    railSpecs.forEach((r, i) => {
-      _dummyObj.position.set(r.x, r.y, r.z);
-      _dummyObj.rotation.set(0, r.rot, 0);
-      _dummyObj.scale.set(1, 1, r.len);
-      _dummyObj.updateMatrix();
-      rails.setMatrixAt(i, _dummyObj.matrix);
-      rails.setColorAt(i, base);
-    });
-    rails.castShadow = true;
-    root.add(rails);
-
-    const postGeo = trackGeo(new THREE.BoxGeometry(0.1, 1, 0.1));
-    const posts = new THREE.InstancedMesh(postGeo, picketMat, postSpecs.length);
-    const capGeo = trackGeo(new THREE.ConeGeometry(0.1, 0.1, 4));
-    const caps = new THREE.InstancedMesh(capGeo, picketMat, postSpecs.length);
-    postSpecs.forEach((p, i) => {
-      _dummyObj.position.set(p.x, p.h / 2, p.z);
-      _dummyObj.rotation.set(0, 0, 0);
-      _dummyObj.scale.set(1, p.h, 1);
-      _dummyObj.updateMatrix();
-      posts.setMatrixAt(i, _dummyObj.matrix);
-      posts.setColorAt(i, base);
-      _dummyObj.position.set(p.x, p.h + 0.05, p.z);
-      _dummyObj.rotation.set(0, Math.PI / 4, 0);
-      _dummyObj.scale.set(1, 1, 1);
-      _dummyObj.updateMatrix();
-      caps.setMatrixAt(i, _dummyObj.matrix);
-      caps.setColorAt(i, base);
-    });
-    posts.castShadow = true;
-    root.add(posts);
-    root.add(caps);
-  }
-
   // Berry shrubs (clustered blobs + instanced red berries)
   const shrubBlobGeo = trackGeo(new THREE.IcosahedronGeometry(0.42, 1));
   const shrubPositions: [number, number, number][] = [
@@ -1639,7 +1622,7 @@ export function createTownVisual(
     [-13.4, 8.9, 0.6],
   ];
   const berrySpecs: [number, number, number][] = [];
-  for (const [bx, bz, s] of shrubPositions) {
+  function addShrub(bx: number, bz: number, s: number): void {
     for (let k = 0; k < 4; k++) {
       const blob = new THREE.Mesh(shrubBlobGeo, k % 2 === 0 ? bushMat : bushDarkMat);
       const a = k * 1.9 + bx;
@@ -1654,18 +1637,7 @@ export function createTownVisual(
       berrySpecs.push([bx + Math.cos(a) * 0.45 * s, (0.35 + (b % 3) * 0.18) * s, bz + Math.abs(Math.sin(a)) * 0.38 * s + 0.12]);
     }
   }
-  {
-    const berries = new THREE.InstancedMesh(trackGeo(new THREE.SphereGeometry(0.05, 6, 5)), berryMat, berrySpecs.length);
-    berrySpecs.forEach(([x, y, z], i) => {
-      _dummyObj.position.set(x, y, z);
-      _dummyObj.rotation.set(0, 0, 0);
-      _dummyObj.scale.set(1, 1, 1);
-      _dummyObj.updateMatrix();
-      berries.setMatrixAt(i, _dummyObj.matrix);
-    });
-    root.add(berries);
-  }
-
+  for (const [bx, bz, sc] of shrubPositions) addShrub(bx, bz, sc);
   // ========================================================
   // 8. SECOND HOUSE & COVERED SIDE PASSAGE (x: 15.0..21.0)
   // ========================================================
@@ -1762,7 +1734,10 @@ export function createTownVisual(
 
   interface LampEntry {
     def: WorldDef['lamps'][number];
-    light: THREE.PointLight;
+    /** Real light only for lamps with castsLight !== false (see LampZone) */
+    light: THREE.PointLight | null;
+    /** Eased brightness that drives the light, decals and synced reflections */
+    level: number;
     poolMat: THREE.MeshBasicMaterial;
     haloMat: THREE.MeshBasicMaterial;
     halo: THREE.Mesh;
@@ -1772,9 +1747,12 @@ export function createTownVisual(
   const lampEntries: LampEntry[] = [];
 
   for (const lamp of world.lamps) {
-    const pt = new THREE.PointLight(lamp.color, 0, lamp.radius * 1.8, 2);
-    pt.position.set(lamp.x, lamp.y - 0.15, lamp.z);
-    root.add(pt);
+    const castsLight = lamp.castsLight !== false;
+    const pt = castsLight ? new THREE.PointLight(lamp.color, 0, lamp.radius * 1.8, 2) : null;
+    if (pt) {
+      pt.position.set(lamp.x, lamp.y - 0.15, lamp.z);
+      root.add(pt);
+    }
 
     const poolMat = additive(lamp.color, tex.glowTex, 0);
     const pool = new THREE.Mesh(poolGeo, poolMat);
@@ -1820,7 +1798,7 @@ export function createTownVisual(
       const bulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.1, 10, 8)), bulbMat);
       bulb.position.set(-2.38, 3.1, 3.4);
       root.add(bulb);
-      pt.position.set(-2.45, 2.85, 3.4);
+      pt?.position.set(-2.45, 2.85, 3.4);
       halo.position.set(-2.38, 3.05, 3.4);
       // Warm light wash on the brick around/above the door
       for (const [wy, wz, ww, wh] of [
@@ -1850,7 +1828,7 @@ export function createTownVisual(
       }
       halo.scale.setScalar(0.01);
       // Light the pavement under the awning rather than the canvas itself
-      pt.position.set(lamp.x, 1.3, lamp.z + 0.5);
+      pt?.position.set(lamp.x, 1.3, lamp.z + 0.5);
     } else if (lamp.id === 'lamp-loading-bay') {
       // Caged work bulb hanging from the loading-bay rafters
       addCyl(root, 0.01, 0.01, 0.35, lamp.x, lamp.y + 0.15, lamp.z, darkMetalMat, 4, false);
@@ -1865,13 +1843,14 @@ export function createTownVisual(
       const glass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.17, 0.28, 0.17)), bulbMat);
       porchLanternGroup.add(glass);
       halo.position.set(lamp.x, lamp.y, lamp.z);
-    } else {
+    } else if (castsLight) {
       const b = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.1, 8, 6)), bulbMat);
       b.position.set(lamp.x, lamp.y, lamp.z);
       root.add(b);
     }
+    // Decal-only lamps get their fixtures from the Harbour Street builders (kit.lampBulbMat)
 
-    lampEntries.push({ def: lamp, light: pt, poolMat, haloMat, halo, bulbMat, washMats });
+    lampEntries.push({ def: lamp, light: pt, level: 0, poolMat, haloMat, halo, bulbMat, washMats });
   }
 
   for (const r of reflections) r.lamp = lampEntries.find((l) => l.def.id === r.lampId) ?? null;
@@ -1900,6 +1879,263 @@ export function createTownVisual(
   addReflection(-6.45, 2.6, -9.95, 0xffb460, 0.8, 0.35, null, 1.4);
   addReflection(2.21 - 4.5, 1.04, 10.55 - 0.74, 0xff3030, 0.25, 0.4, null, 0.9);
   addReflection(2.21 - 4.5, 1.04, 10.55 + 0.74, 0xff3030, 0.25, 0.4, null, 0.9);
+
+  // ========================================================
+  // 10b. HARBOUR STREET — police station, firehall, hospital & the row across
+  // the street. Built by district modules through a kit of the helpers above.
+  // ========================================================
+  registerFade({
+    key: 'garage',
+    group: garageFadeGroup,
+    minAlpha: 0.12,
+    hideWhenFaded: true,
+    isActive: (st) => st.cat.insideBuildings.includes('garage'),
+  });
+  const stockFade = registerFade({
+    key: 'stock',
+    group: stockFadeGroup,
+    minAlpha: 0.12,
+    hideWhenFaded: true,
+    isActive: (st) => st.cat.insideBuildings.includes('stockroom'),
+  });
+  registerFade({
+    key: 'porch',
+    group: porchFadeGroup,
+    minAlpha: 0.16,
+    hideWhenFaded: false,
+    isActive: (st) => st.cat.insideBuildings.includes('porch'),
+  });
+
+  const extraDynamic: THREE.Object3D[] = [];
+  const updateHooks: ((state: SimulationState, time: number, dt: number) => void)[] = [];
+
+  function makeSignTexture(text: string, o: SignOptions): THREE.CanvasTexture {
+    const W = o.width ?? 512;
+    const H = o.height ?? 128;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = o.bg;
+    ctx.fillRect(0, 0, W, H);
+    if (o.border) {
+      ctx.strokeStyle = o.border;
+      ctx.lineWidth = Math.max(4, H * 0.06);
+      ctx.strokeRect(ctx.lineWidth, ctx.lineWidth, W - ctx.lineWidth * 2, H - ctx.lineWidth * 2);
+    }
+    ctx.fillStyle = o.fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let size = Math.floor(H * 0.62);
+    const family = o.font ?? 'Georgia, "Times New Roman", serif';
+    ctx.font = `bold ${size}px ${family}`;
+    while (ctx.measureText(text).width > W * 0.88 && size > 10) {
+      size -= 2;
+      ctx.font = `bold ${size}px ${family}`;
+    }
+    ctx.fillText(text, W / 2, H / 2 + size * 0.04);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    localTextures.push(t);
+    return t;
+  }
+
+  const kit: TownKit = {
+    root,
+    tex,
+    mats: {
+      brick: brickMat,
+      blueSiding: blueSidingMat,
+      creamSiding: creamSidingMat,
+      shingle: shingleMat,
+      roofTar: roofTarMat,
+      corrugated: corrugatedMat,
+      deck: deckMat,
+      trimWhite: trimWhiteMat,
+      picket: picketMat,
+      timber: timberMat,
+      darkTimber: darkTimberMat,
+      darkMetal: darkMetalMat,
+      enamelGreen: enamelGreenMat,
+      stone: stoneMat,
+      coping: copingMat,
+      foundation: foundationMat,
+      crate: crateMat,
+      bulkhead: bulkheadMat,
+      door: doorMat,
+      navyDoor: navyDoorMat,
+      soil: soilMat,
+      bush: bushMat,
+      bushDark: bushDarkMat,
+      hydrangea: hydrangeaMat,
+      hydrangeaPink: hydrangeaPinkMat,
+      terracotta: terracottaMat,
+      shopWindow: shopWindowMat,
+      warmWindow: warmWindowMat,
+      darkGlass: darkGlassMat,
+      asphalt: asphaltMat,
+      sidewalk: sidewalkMat,
+      curb: curbMat,
+      gutter: gutterMat,
+      grass: grassMat,
+      gravel: gravelMat,
+      grate: grateMat,
+      hvac: hvacMat,
+      awning: awningMat,
+      stepStone: stepStoneMat,
+    },
+    trackGeo,
+    trackMat,
+    std,
+    additive,
+    worldUV,
+    addBox,
+    addCyl,
+    addPlane,
+    addAO,
+    addWallAO: (x1, z, x2, width = 0.9) => addWallAO(x1, z, x2, z, 'z', width),
+    addCasedWindow,
+    createGableRoof,
+    addHydrangeaCluster,
+    addSpruce,
+    addBarrel,
+    buildPicketSegment,
+    addShrub,
+    addPuddle: (x, z, rx, rz, rot, y = 0.022) => {
+      const puddle = new THREE.Mesh(puddleShapeGeo, puddleMat);
+      puddle.scale.set(rx, 1, rz);
+      puddle.rotation.y = rot;
+      puddle.position.set(x, y, z);
+      puddle.renderOrder = 2;
+      puddle.receiveShadow = true;
+      root.add(puddle);
+    },
+    addGrate,
+    addReflection: (x, h, z, color, width, base, lampId = null, length = 1.9) => {
+      addReflection(x, h, z, color, width, base, lampId, length);
+      const r = reflections[reflections.length - 1];
+      r.lamp = lampId ? (lampEntries.find((l) => l.def.id === lampId) ?? null) : null;
+    },
+    buildHatchback,
+    fade,
+    registerFade: (r) => {
+      registerFade(r);
+    },
+    registerOccluderFade: (key, group, boxes) => {
+      registerFade({
+        key,
+        group,
+        minAlpha: 0.18,
+        hideWhenFaded: false,
+        isActive: (st) => isCatOccluded(st, boxes),
+      });
+    },
+    lampBulbMat: (lampId) => {
+      const e = lampEntries.find((l) => l.def.id === lampId);
+      if (!e) throw new Error(`Unknown lamp ${lampId}`);
+      return e.bulbMat;
+    },
+    markDynamic: (obj) => {
+      extraDynamic.push(obj);
+    },
+    onUpdate: (fn) => {
+      updateHooks.push(fn);
+    },
+    makeSignTexture,
+    trackTexture: (t) => {
+      localTextures.push(t);
+    },
+  };
+
+  /** True when the cat's body would be hidden behind any of the boxes from the iso camera. */
+  function isCatOccluded(st: SimulationState, boxes: OccluderBox[]): boolean {
+    const c = st.cat;
+    for (const b of boxes) {
+      if (isOccludedByBox(c.x, c.y + 0.2, c.z, b, 0.5)) return true;
+    }
+    return false;
+  }
+
+  buildStreetscape(kit);
+  buildCivicWest(kit);
+  buildCivicEast(kit);
+  buildSouthRow(kit);
+
+  // Instanced picket fences & shrub berries (built after Harbour Street adds its runs)
+  {
+    const ps = new THREE.Shape();
+    ps.moveTo(-0.045, 0);
+    ps.lineTo(0.045, 0);
+    ps.lineTo(0.045, 0.94);
+    ps.lineTo(0, 1.0);
+    ps.lineTo(-0.045, 0.94);
+    ps.closePath();
+    const pg = new THREE.ExtrudeGeometry(ps, { depth: 0.024, bevelEnabled: false });
+    pg.translate(0, 0, -0.012);
+    pg.rotateY(Math.PI / 2);
+    const pickets = new THREE.InstancedMesh(trackGeo(pg), picketMat, picketSpecs.length);
+    const base = new THREE.Color(0xdcd7cb);
+    picketSpecs.forEach((p, i) => {
+      _dummyObj.position.set(p.x, 0, p.z);
+      _dummyObj.rotation.set(0, p.rot + Math.sin(i * 12.9) * 0.03, Math.sin(i * 7.3) * 0.025);
+      _dummyObj.scale.set(1, p.h * (0.98 + Math.sin(i * 3.1) * 0.02), 1);
+      _dummyObj.updateMatrix();
+      pickets.setMatrixAt(i, _dummyObj.matrix);
+      _tmpColor.copy(base).multiplyScalar(0.86 + ((Math.sin(i * 5.7) + 1) / 2) * 0.16);
+      pickets.setColorAt(i, _tmpColor);
+    });
+    pickets.castShadow = true;
+    pickets.receiveShadow = true;
+    root.add(pickets);
+
+    const railGeo = trackGeo(new THREE.BoxGeometry(0.05, 0.07, 1));
+    const rails = new THREE.InstancedMesh(railGeo, picketMat, railSpecs.length);
+    railSpecs.forEach((r, i) => {
+      _dummyObj.position.set(r.x, r.y, r.z);
+      _dummyObj.rotation.set(0, r.rot, 0);
+      _dummyObj.scale.set(1, 1, r.len);
+      _dummyObj.updateMatrix();
+      rails.setMatrixAt(i, _dummyObj.matrix);
+      rails.setColorAt(i, base);
+    });
+    rails.castShadow = true;
+    root.add(rails);
+
+    const postGeo = trackGeo(new THREE.BoxGeometry(0.1, 1, 0.1));
+    const posts = new THREE.InstancedMesh(postGeo, picketMat, postSpecs.length);
+    const capGeo = trackGeo(new THREE.ConeGeometry(0.1, 0.1, 4));
+    const caps = new THREE.InstancedMesh(capGeo, picketMat, postSpecs.length);
+    postSpecs.forEach((p, i) => {
+      _dummyObj.position.set(p.x, p.h / 2, p.z);
+      _dummyObj.rotation.set(0, 0, 0);
+      _dummyObj.scale.set(1, p.h, 1);
+      _dummyObj.updateMatrix();
+      posts.setMatrixAt(i, _dummyObj.matrix);
+      posts.setColorAt(i, base);
+      _dummyObj.position.set(p.x, p.h + 0.05, p.z);
+      _dummyObj.rotation.set(0, Math.PI / 4, 0);
+      _dummyObj.scale.set(1, 1, 1);
+      _dummyObj.updateMatrix();
+      caps.setMatrixAt(i, _dummyObj.matrix);
+      caps.setColorAt(i, base);
+    });
+    posts.castShadow = true;
+    root.add(posts);
+    root.add(caps);
+  }
+
+  {
+    const berries = new THREE.InstancedMesh(trackGeo(new THREE.SphereGeometry(0.05, 6, 5)), berryMat, berrySpecs.length);
+    berrySpecs.forEach(([x, y, z], i) => {
+      _dummyObj.position.set(x, y, z);
+      _dummyObj.rotation.set(0, 0, 0);
+      _dummyObj.scale.set(1, 1, 1);
+      _dummyObj.updateMatrix();
+      berries.setMatrixAt(i, _dummyObj.matrix);
+    });
+    root.add(berries);
+  }
 
   // ========================================================
   // 11. AUTUMN MAPLE LEAVES (instanced, scattered on curbs, yards & roofs)
@@ -1939,6 +2175,12 @@ export function createTownVisual(
       [-10, 2, -16, -6, 0.035, 30],
       [-13, -3.4, 4.6, 7.3, 4.56, 16],
       [8, 14, 9.6, 14, 0.04, 22],
+      // Harbour Street: both curbs, the far sidewalk and the south-row back yards
+      [-45, -15, 9.4, 10.4, 0.04, 40],
+      [20, 46, 9.4, 10.4, 0.04, 40],
+      [-45, 46, 16.3, 18.9, 0.04, 110],
+      [-45, 46, 26.7, 28.7, 0.035, 60],
+      [21, 30, 6.6, 8.3, 0.035, 18],
     ];
     for (const [x0, x1, z0, z1, y, n] of zones) {
       for (let i = 0; i < n; i++) leafSpots.push([x0 + rnd() * (x1 - x0), y, z0 + rnd() * (z1 - z0)]);
@@ -2074,9 +2316,6 @@ export function createTownVisual(
   }
 
   // Interior fade alpha state
-  let garageShellAlpha = 1;
-  let stockShellAlpha = 1;
-  let porchShellAlpha = 1;
   let doorAngle = 1.35; // starts open
   let wetness = 0.45;
   let shadowFocusX = 0;
@@ -2094,6 +2333,7 @@ export function createTownVisual(
     jumpRing,
     ...foodMeshes.values(),
     ...lampEntries.map((l) => l.halo),
+    ...extraDynamic,
   ]);
   function mergeStatic(container: THREE.Object3D, nested: Set<THREE.Object3D>): void {
     root.updateMatrixWorld(true);
@@ -2104,7 +2344,12 @@ export function createTownVisual(
         if (dynamicRoots.has(child) || nested.has(child)) continue;
         if (child instanceof THREE.Mesh && !(child instanceof THREE.InstancedMesh) && !Array.isArray(child.material) && child.visible) {
           const m = child.material as THREE.Material;
-          const key = `${m.uuid}|${child.castShadow}|${child.receiveShadow}|${child.renderOrder}`;
+          // Root batches are split into three street cells (west civic end | original
+          // block | east end) so frustum culling can skip whole ends of Harbour Street.
+          // Cell edges sit outside the original block, so its batching is unchanged.
+          const wx = child.matrixWorld.elements[12];
+          const cell = container === root ? (wx < -21.5 ? 'w' : wx > 21.5 ? 'e' : 'c') : '';
+          const key = `${m.uuid}|${child.castShadow}|${child.receiveShadow}|${child.renderOrder}|${cell}`;
           let b = buckets.get(key);
           if (!b) {
             b = { mat: m, cast: child.castShadow, receive: child.receiveShadow, order: child.renderOrder, meshes: [] };
@@ -2145,7 +2390,7 @@ export function createTownVisual(
       container.add(batch);
     }
   }
-  const fadeContainers = new Set<THREE.Object3D>([garageFadeGroup, stockFadeGroup, porchFadeGroup]);
+  const fadeContainers = new Set<THREE.Object3D>(fadeEntries.map((e) => e.group));
   mergeStatic(root, fadeContainers);
   for (const fc of fadeContainers) mergeStatic(fc, new Set());
 
@@ -2188,17 +2433,18 @@ export function createTownVisual(
     for (const entry of lampEntries) {
       const isOn = state.simTime >= entry.def.turnsOnAt;
       const k = isOn ? entry.def.intensity * lampsBoost : 0;
-      entry.light.intensity = THREE.MathUtils.lerp(entry.light.intensity, k * 22, damp);
+      entry.level = THREE.MathUtils.lerp(entry.level, k * 22, damp);
+      if (entry.light) entry.light.intensity = entry.level;
       entry.poolMat.opacity = THREE.MathUtils.lerp(entry.poolMat.opacity, k * 0.42, damp);
       entry.haloMat.opacity = THREE.MathUtils.lerp(entry.haloMat.opacity, k * 0.75, damp);
       entry.bulbMat.emissiveIntensity = THREE.MathUtils.lerp(entry.bulbMat.emissiveIntensity, isOn ? 6 : 0.05, damp);
-      for (const wm of entry.washMats) wm.opacity = THREE.MathUtils.lerp(wm.opacity, k * 0.5 * stockShellAlpha, damp);
+      for (const wm of entry.washMats) wm.opacity = THREE.MathUtils.lerp(wm.opacity, k * 0.5 * stockFade.alpha, damp);
     }
     for (const r of reflections) {
       let on = 1;
       if (r.lampId) {
         const e = r.lamp;
-        on = e ? Math.min(1, e.light.intensity / Math.max(0.01, e.def.intensity * 17)) : 0;
+        on = e ? Math.min(1, e.level / Math.max(0.01, e.def.intensity * 17)) : 0;
       }
       r.mat.opacity = r.base * on * (0.35 + wetness * 0.65);
     }
@@ -2208,21 +2454,16 @@ export function createTownVisual(
     doorAngle = THREE.MathUtils.lerp(doorAngle, targetDoorAngle, 1 - Math.exp(-7 * dt));
     doorPivot.rotation.y = doorAngle;
 
-    // 4. Roof & camera-facing shell fade when cat enters an interior volume
-    const inGarage = state.cat.insideBuildings.includes('garage');
-    const inStock = state.cat.insideBuildings.includes('stockroom');
-    const inPorch = state.cat.insideBuildings.includes('porch');
+    // 4. Shell fades: interiors (garage, stockroom, porch, firehall) fade their roof &
+    // camera-facing walls; south-row buildings fade whenever they would hide the cat.
+    for (const e of fadeEntries) {
+      e.alpha = THREE.MathUtils.lerp(e.alpha, e.isActive(state) ? e.minAlpha : 1.0, damp);
+      const mats = fadeSets.get(e.key);
+      if (mats) for (const m of mats) m.opacity = e.alpha;
+      if (e.hideWhenFaded) e.group.visible = e.alpha > 0.15;
+    }
 
-    garageShellAlpha = THREE.MathUtils.lerp(garageShellAlpha, inGarage ? 0.12 : 1.0, damp);
-    for (const m of fadeSets.garage) m.opacity = garageShellAlpha;
-    garageFadeGroup.visible = garageShellAlpha > 0.15;
-
-    stockShellAlpha = THREE.MathUtils.lerp(stockShellAlpha, inStock ? 0.12 : 1.0, damp);
-    for (const m of fadeSets.stock) m.opacity = stockShellAlpha;
-    stockFadeGroup.visible = stockShellAlpha > 0.15;
-
-    porchShellAlpha = THREE.MathUtils.lerp(porchShellAlpha, inPorch ? 0.16 : 1.0, damp);
-    for (const m of fadeSets.porch) m.opacity = porchShellAlpha;
+    for (const hook of updateHooks) hook(state, time, dt);
 
     // 5. Food visibility (disappear once eaten)
     for (const [id, group] of foodMeshes.entries()) {

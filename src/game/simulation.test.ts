@@ -7,7 +7,15 @@ import {
   FIXED_DT,
   stepSimulation,
 } from './simulation';
-import { isJumpPathClear, isPositionValid } from './collision';
+import { getCoverZoneAt, getInsideBuildingIds, isJumpPathClear, isPositionValid } from './collision';
+import { isOccludedByBox } from '../render/occlusion';
+import {
+  AMBULANCE,
+  FIRE_ENGINE,
+  HARBOUR_STREET_FOOTPRINTS,
+  HARBOUR_STREET_LANDMARKS,
+  POLICE_CRUISER,
+} from '../world/harbourStreet';
 import { evaluateWeather, WEATHER_SCHEDULE } from './weather';
 import { getFoodScentRange } from './stealth';
 import { parseProgress } from '../save/progress';
@@ -387,3 +395,114 @@ test('crouching behind a solid obstacle or under car cover hides cat, whereas cr
   assert.equal(state.cat.stealthState, 'hidden');
 });
 
+
+
+/**
+ * Ground-level flood fill from the cat spawn on a 0.25 m grid. Returns a set of
+ * reachable cell keys plus a lookup to test "is anything reachable within r of (x, z)".
+ */
+function floodReachable(doorsClosed: Record<string, boolean>) {
+  const step = 0.25;
+  const { minX, maxX, minZ, maxZ } = FIRST_BLOCK.bounds;
+  const cols = Math.floor((maxX - minX) / step);
+  const rows = Math.floor((maxZ - minZ) / step);
+  const seen = new Uint8Array(cols * rows);
+  const cx = (i: number) => minX + (i + 0.5) * step;
+  const cz = (j: number) => minZ + (j + 0.5) * step;
+  const valid = (i: number, j: number) =>
+    isPositionValid(FIRST_BLOCK, cx(i), 0, cz(j), CAT_RADIUS, CAT_HEIGHT, doorsClosed, false);
+  const si = Math.floor((FIRST_BLOCK.catSpawn.x - minX) / step);
+  const sj = Math.floor((FIRST_BLOCK.catSpawn.z - minZ) / step);
+  assert.ok(valid(si, sj), 'spawn cell must be valid');
+  const queue: number[] = [si + sj * cols];
+  seen[si + sj * cols] = 1;
+  while (queue.length) {
+    const idx = queue.pop()!;
+    const i = idx % cols;
+    const j = (idx - i) / cols;
+    for (const [di, dj] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const ni = i + di;
+      const nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= cols || nj >= rows) continue;
+      const n = ni + nj * cols;
+      if (seen[n] || !valid(ni, nj)) continue;
+      seen[n] = 1;
+      queue.push(n);
+    }
+  }
+  return (x: number, z: number, r: number): boolean => {
+    const i0 = Math.max(0, Math.floor((x - r - minX) / step));
+    const i1 = Math.min(cols - 1, Math.floor((x + r - minX) / step));
+    const j0 = Math.max(0, Math.floor((z - r - minZ) / step));
+    const j1 = Math.min(rows - 1, Math.floor((z + r - minZ) / step));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        if (seen[i + j * cols] && Math.hypot(cx(i) - x, cz(j) - z) <= r) return true;
+      }
+    }
+    return false;
+  };
+}
+
+test('every landmark, bed and food stays reachable on foot from the garage, with the stockroom open or closed', () => {
+  for (const doorsClosed of [{ 'store-service-door': false }, { 'store-service-door': true }]) {
+    const reachable = floodReachable(doorsClosed);
+    for (const lm of FIRST_BLOCK.landmarks) {
+      // The stockroom is legitimately sealed to the alley once its door shuts,
+      // but stays reachable through the cat vent on its north wall.
+      assert.ok(reachable(lm.x, lm.z, lm.discoverRadius), `landmark ${lm.id} reachable (doorsClosed=${JSON.stringify(doorsClosed)})`);
+    }
+    for (const bed of FIRST_BLOCK.beds) {
+      assert.ok(reachable(bed.x, bed.z, bed.radius), `bed ${bed.id} reachable`);
+    }
+    for (const food of FIRST_BLOCK.foods) {
+      assert.ok(reachable(food.x, food.z, food.interactRadius), `food ${food.id} reachable`);
+    }
+  }
+  assert.equal(FIRST_BLOCK.landmarks.length, 12);
+  assert.equal(HARBOUR_STREET_LANDMARKS.length, 5);
+});
+
+test('Harbour Street crawl spots let the cat under parked vehicles and porch decks but stop humans', () => {
+  const doors = { 'store-service-door': false };
+  for (const v of [POLICE_CRUISER, FIRE_ENGINE, AMBULANCE]) {
+    assert.equal(isPositionValid(FIRST_BLOCK, v.x, 0, v.z, CAT_RADIUS, CAT_HEIGHT, doors, false), true, `cat fits under ${v.id}`);
+    assert.equal(isPositionValid(FIRST_BLOCK, v.x, 0, v.z, 0.32, 1.75, doors, true), false, `human blocked by ${v.id}`);
+  }
+  // Red house porch crawlspace (across the street)
+  assert.equal(isPositionValid(FIRST_BLOCK, 7.0, 0, 19.9, CAT_RADIUS, CAT_HEIGHT, doors, false), true);
+  assert.equal(isPositionValid(FIRST_BLOCK, 7.0, 0, 19.9, 0.32, 1.75, doors, true), false);
+
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, POLICE_CRUISER.x, POLICE_CRUISER.z)?.id, 'cover-under-cruiser');
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, FIRE_ENGINE.x, FIRE_ENGINE.z)?.id, 'cover-under-fire-engine');
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, AMBULANCE.x, AMBULANCE.z)?.id, 'cover-under-ambulance');
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, -36.5, 4.0)?.id, 'cover-firehall-bays');
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, 34.0, 8.8)?.id, 'cover-hospital-canopy');
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, -16.75, 17.9)?.id, 'cover-bus-shelter');
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, 7.0, 19.9)?.kind, 'indoor');
+  assert.deepEqual(getInsideBuildingIds(FIRST_BLOCK, -36.5, 4.0), ['firehall']);
+});
+
+test('isOccludedByBox matches the fixed iso view: south-row houses hide the south sidewalk only', () => {
+  const f = HARBOUR_STREET_FOOTPRINTS.sageHouse;
+  const b = { minX: f.minX, maxX: f.maxX, minY: 0, maxY: f.height, minZ: f.minZ, maxZ: f.maxZ };
+  // Cat on the south sidewalk in front of the house: hidden from the camera
+  assert.equal(isOccludedByBox(-0.5, 0.3, 18.0, b), true);
+  // Cat on the north sidewalk by the store: clear view
+  assert.equal(isOccludedByBox(-0.5, 0.3, 8.6, b), false);
+  // Cat in the back yard (between the house and the camera): clear view
+  assert.equal(isOccludedByBox(-0.5, 0.3, 27.5, b), false);
+  // Beside the house: the view ray runs toward +X, so the west gap is hidden
+  // behind the wall while the east gap stays in view
+  assert.equal(isOccludedByBox(-4.0, 0.3, 21.0, b), true);
+  assert.equal(isOccludedByBox(3.5, 0.3, 21.0, b), false);
+  // Padding lets the fade start just before the cat slips behind the wall
+  assert.equal(isOccludedByBox(-0.5, 0.3, 15.5, b), false);
+  assert.equal(isOccludedByBox(-0.5, 0.3, 15.5, b, 0.8), false);
+  assert.equal(isOccludedByBox(-0.5, 0.3, 16.6, b, 0.8), true);
+});
