@@ -1,4 +1,7 @@
 import type { CatState, NeedsState, RunOutcome, WeatherPhase } from '../world/types';
+import { clamp } from './math';
+
+export { clamp };
 
 export const SURVIVAL_CONFIG = {
   initialHunger: 45,
@@ -15,10 +18,6 @@ export const SURVIVAL_CONFIG = {
   warmthDrainExposedWetScale: 0.7,
   warmthDrainAwningWetScale: 0.25,
 } as const;
-
-export function clamp(val: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, val));
-}
 
 export interface SurvivalTickResult {
   outcome: RunOutcome;

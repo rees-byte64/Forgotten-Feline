@@ -19,9 +19,14 @@ import {
 } from '../save/progress';
 import { SoundEngine } from '../audio/soundEngine';
 import { ControlsManager } from '../input/controls';
-import { createManagedRenderer } from '../render/renderer';
+import {
+  createManagedRenderer,
+  type ManagedRenderer,
+  type ResolvedQuality,
+} from '../render/renderer';
+import type { PostFrameParams } from '../render/postShaders';
 import { createProceduralTextures } from '../render/textures';
-import { createTownVisual } from '../render/createTown';
+import { createTownVisual, type TownVisual } from '../render/createTown';
 import { createCatVisual } from '../render/createCat';
 import { createShopkeeperVisual } from '../render/createShopkeeper';
 import { IsometricCameraRig } from '../render/camera';
@@ -137,6 +142,7 @@ export default function ForgottenFelineGame() {
   );
   const [runSummary, setRunSummary] = useState<RunSummarySnapshot | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [resolvedQuality, setResolvedQuality] = useState<ResolvedQuality>('high');
 
   // Authoritative mutable refs shared with the stable Three.js loop (never triggers remount)
   const screenRef = useRef<ScreenState>('title');
@@ -147,6 +153,8 @@ export default function ForgottenFelineGame() {
   const soundRef = useRef<SoundEngine | null>(null);
   const controlsRef = useRef<ControlsManager | null>(null);
   const cameraRigRef = useRef<IsometricCameraRig | null>(null);
+  const managedRef = useRef<ManagedRenderer | null>(null);
+  const townRef = useRef<TownVisual | null>(null);
 
   const syncBodyState = useCallback((next: ScreenState) => {
     screenRef.current = next;
@@ -205,6 +213,11 @@ export default function ForgottenFelineGame() {
       const updated: ProgressRecord = { ...cur, settings: nextSettings };
       persistProgress(updated);
       soundRef.current?.applySettings(nextSettings);
+      if (patch.graphicsQuality !== undefined && managedRef.current) {
+        const nextTier = managedRef.current.setQuality(nextSettings.graphicsQuality);
+        townRef.current?.setQuality(nextTier);
+        setResolvedQuality(nextTier);
+      }
     },
     [persistProgress]
   );
@@ -293,9 +306,9 @@ export default function ForgottenFelineGame() {
 
     // Initialize Three.js Scene & Managed Renderer
     const scene = new THREE.Scene();
-    let managed: ReturnType<typeof createManagedRenderer>;
+    let managed: ManagedRenderer;
     try {
-      managed = createManagedRenderer(container, scene);
+      managed = createManagedRenderer(container, scene, loaded.settings.graphicsQuality);
     } catch {
       setWebglError(
         'WebGL rendering is unavailable in this browser context. Please enable hardware or software WebGL to play Forgotten Feline.'
@@ -307,7 +320,10 @@ export default function ForgottenFelineGame() {
       };
     }
 
-    const { renderer, isSoftwareGl } = managed;
+    managedRef.current = managed;
+    const initialTier = managed.getQuality();
+    setResolvedQuality(initialTier);
+    const { renderer } = managed;
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -321,7 +337,8 @@ export default function ForgottenFelineGame() {
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const textures = createProceduralTextures(maxAniso);
-    const town = createTownVisual(scene, FIRST_BLOCK, textures, isSoftwareGl);
+    const town = createTownVisual(scene, FIRST_BLOCK, textures, initialTier);
+    townRef.current = town;
     const catVisual = createCatVisual(textures.contactShadowTex);
     const clerkVisual = createShopkeeperVisual(textures.contactShadowTex);
     scene.add(catVisual.root);
@@ -343,15 +360,70 @@ export default function ForgottenFelineGame() {
       callbacksRef.current.syncBodyState('title');
     }
 
+    // Reusable post-processing parameter block (zero per-frame allocations)
+    const postParams: PostFrameParams = {
+      time: 0,
+      stormAmount: 0,
+      rainIntensity: 0,
+      sniffAmount: 0,
+      tensionAmount: 0,
+      frostAmount: 0,
+      hiddenAmount: 0,
+    };
+
+    const syncPostParams = (
+      visualSim: SimulationState,
+      mode: ScreenState,
+      t: number,
+      dt: number
+    ) => {
+      const playing = mode === 'playing';
+      const targetStorm =
+        visualSim.weatherPhase === 'storm'
+          ? 1.0
+          : visualSim.weatherPhase === 'warning'
+          ? 0.48
+          : visualSim.weatherPhase === 'clearing'
+          ? 0.18
+          : 0.0;
+      const targetSniff = playing && visualSim.cat.sniffing && !visualSim.cat.resting ? 1.0 : 0.0;
+      const targetTension = !playing
+        ? 0.0
+        : visualSim.shopkeeper.mode === 'APPROACH'
+        ? 1.0
+        : visualSim.shopkeeper.mode === 'ALERT'
+        ? Math.max(0.55, visualSim.shopkeeper.suspicion)
+        : Math.max(0, visualSim.shopkeeper.suspicion - 0.12) * 0.75;
+      const coldNorm = Math.max(0, Math.min(1, (45 - visualSim.needs.warmth) / 40));
+      const targetFrost = playing
+        ? Math.min(1, coldNorm * (0.55 + visualSim.needs.wetness * 0.6) + (visualSim.needs.wetness > 0.65 && visualSim.weatherPhase === 'storm' ? 0.2 : 0))
+        : 0.0;
+      const targetHidden = playing && visualSim.cat.hidden ? 1.0 : 0.0;
+
+      const kFast = dt > 0 ? 1 - Math.exp(-6.5 * dt) : 1;
+      const kSlow = dt > 0 ? 1 - Math.exp(-2.2 * dt) : 1;
+
+      postParams.time = t;
+      postParams.stormAmount += (targetStorm - postParams.stormAmount) * kSlow;
+      postParams.rainIntensity += (visualSim.rainIntensity - postParams.rainIntensity) * kSlow;
+      postParams.sniffAmount += (targetSniff - postParams.sniffAmount) * kFast;
+      postParams.tensionAmount += (targetTension - postParams.tensionAmount) * kFast;
+      postParams.frostAmount += (targetFrost - postParams.frostAmount) * kSlow;
+      postParams.hiddenAmount += (targetHidden - postParams.hiddenAmount) * kFast;
+
+      managed.updatePost(postParams);
+    };
+
     // Paint initial frame synchronously so the live 3D harbour town is visible immediately at t=0ms
     const firstSim = shouldAutostart ? simRef.current : showcase;
     if (!shouldAutostart) animateTitleShowcase(showcase, 0, 0);
     town.update(firstSim, 0, 0.016, progressRef.current.settings.rainParticlesEnabled);
     catVisual.update(firstSim.cat, firstSim.needs.wetness, 0, 0.016);
     clerkVisual.update(firstSim.shopkeeper, 0, 0.016);
+    syncPostParams(firstSim, shouldAutostart ? 'playing' : 'title', 0, 0);
 
-    // Pre-compile shaders on real GPU (skip on software WebGL per threejs skill)
-    if (!isSoftwareGl) {
+    // Pre-compile shaders on real GPU (skip on Low/software WebGL per threejs skill)
+    if (initialTier !== 'low') {
       renderer.compile(scene, camRig.camera);
     }
     managed.render(camRig.camera);
@@ -400,6 +472,7 @@ export default function ForgottenFelineGame() {
         }
         setHud(buildHudSnapshot(simRef.current));
       },
+      getQuality: () => managed.getQuality(),
       /** Test-only: place the cat (ground level) to inspect interiors & framing. */
       teleportCat: (x: number, z: number) => {
         const c = simRef.current.cat;
@@ -419,12 +492,15 @@ export default function ForgottenFelineGame() {
     let visualTime = 0;
     let hudTimer = 0;
 
-    let prevEat = 0;
-    let prevJump = 0;
-    let prevLand = 0;
-    let prevAlert = 0;
-    let prevDoor = 0;
-    let prevRest = 0;
+    let lastSim: SimulationState | null = null;
+    const prevEvents = {
+      eatCount: 0,
+      jumpCount: 0,
+      landCount: 0,
+      alertCount: 0,
+      doorCloseCount: 0,
+      restToggleCount: 0,
+    };
 
     const tick = () => {
       if (disposed) return;
@@ -433,10 +509,16 @@ export default function ForgottenFelineGame() {
       const rawDt = Math.max(0.001, (now - lastNow) / 1000);
       lastNow = now;
       // Clamp dt safely so tab switches never tunnel while software-WebGL keeps responsive pacing
-      const dt = Math.min(rawDt, isSoftwareGl ? 0.12 : 0.05);
+      const dt = Math.min(rawDt, managed.isSoftwareGl ? 0.12 : 0.05);
 
       const mode = screenRef.current;
       const sim = simRef.current;
+
+      // Sync event baselines whenever a new SimulationState is started (Retry, Restart, or Title)
+      if (sim !== lastSim) {
+        lastSim = sim;
+        Object.assign(prevEvents, sim.events);
+      }
 
       if (mode === 'playing') {
         visualTime += dt;
@@ -465,29 +547,29 @@ export default function ForgottenFelineGame() {
         }
 
         // Trigger procedural audio & squash cues on simulation event transitions
-        if (sim.events.eatCount > prevEat) {
-          prevEat = sim.events.eatCount;
+        if (sim.events.eatCount > prevEvents.eatCount) {
+          prevEvents.eatCount = sim.events.eatCount;
           sound.playEat();
         }
-        if (sim.events.jumpCount > prevJump) {
-          prevJump = sim.events.jumpCount;
+        if (sim.events.jumpCount > prevEvents.jumpCount) {
+          prevEvents.jumpCount = sim.events.jumpCount;
           sound.playJump();
         }
-        if (sim.events.landCount > prevLand) {
-          prevLand = sim.events.landCount;
+        if (sim.events.landCount > prevEvents.landCount) {
+          prevEvents.landCount = sim.events.landCount;
           sound.playLand();
           catVisual.triggerLandingSquash();
         }
-        if (sim.events.alertCount > prevAlert) {
-          prevAlert = sim.events.alertCount;
+        if (sim.events.alertCount > prevEvents.alertCount) {
+          prevEvents.alertCount = sim.events.alertCount;
           sound.playAlert();
         }
-        if (sim.events.doorCloseCount > prevDoor) {
-          prevDoor = sim.events.doorCloseCount;
+        if (sim.events.doorCloseCount > prevEvents.doorCloseCount) {
+          prevEvents.doorCloseCount = sim.events.doorCloseCount;
           sound.playDoorClose();
         }
-        if (sim.events.restToggleCount > prevRest) {
-          prevRest = sim.events.restToggleCount;
+        if (sim.events.restToggleCount > prevEvents.restToggleCount) {
+          prevEvents.restToggleCount = sim.events.restToggleCount;
           sound.playRestPurr();
         }
 
@@ -556,20 +638,13 @@ export default function ForgottenFelineGame() {
         }
       } else if (mode === 'title') {
         visualTime += dt;
-        // Reset event trackers whenever back at title
-        prevEat = sim.events.eatCount;
-        prevJump = sim.events.jumpCount;
-        prevLand = sim.events.landCount;
-        prevAlert = sim.events.alertCount;
-        prevDoor = sim.events.doorCloseCount;
-        prevRest = sim.events.restToggleCount;
 
         // Ambient twilight hero framing on Title screen
         animateTitleShowcase(showcase, visualTime, dt);
         camRig.updateTitleHero(visualTime, dt);
       }
 
-      // Sync visual meshes & render frame
+      // Sync visual meshes, post-processing uniforms & render frame
       const activeVisualDt = mode === 'paused' ? 0 : dt;
       const visualSim = mode === 'title' ? showcase : sim;
       town.update(
@@ -580,6 +655,7 @@ export default function ForgottenFelineGame() {
       );
       catVisual.update(visualSim.cat, visualSim.needs.wetness, visualTime, activeVisualDt);
       clerkVisual.update(visualSim.shopkeeper, visualTime, activeVisualDt);
+      syncPostParams(visualSim, mode, visualTime, activeVisualDt);
 
       managed.render(camRig.camera);
       managed.scheduleNext(tick);
@@ -603,6 +679,8 @@ export default function ForgottenFelineGame() {
       town.dispose();
       textures.dispose();
       managed.dispose();
+      managedRef.current = null;
+      townRef.current = null;
       delete (window as unknown as Record<string, unknown>).__FORGOTTEN_FELINE__;
     };
   }, []);
@@ -638,6 +716,7 @@ export default function ForgottenFelineGame() {
         <GameHud
           hud={hud}
           muted={progress.settings.muted}
+          useCssColdVignette={resolvedQuality === 'low'}
           onToggleMute={handleToggleMute}
           onPause={handlePauseToggle}
           onStickChange={(x, y) => controlsRef.current?.setTouchStick(x, y)}

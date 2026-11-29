@@ -9,6 +9,16 @@ import { buildStreetscape } from './district/streetscape';
 import { buildCivicWest } from './district/civicWest';
 import { buildCivicEast } from './district/civicEast';
 import { buildSouthRow } from './district/southRow';
+import type { ResolvedQuality } from './renderer';
+import {
+  createHarbourMist,
+  createHarbourWaterMaterial,
+  createVolumetricLampCones,
+  createWorldShaderUniforms,
+  enhanceRainSlickSurface,
+  enhanceWetGround,
+  enhanceWindFoliage,
+} from './worldShaders';
 
 export interface TownVisual {
   root: THREE.Group;
@@ -18,6 +28,7 @@ export interface TownVisual {
     dt: number,
     rainParticlesEnabled: boolean
   ) => void;
+  setQuality: (tier: ResolvedQuality) => void;
   dispose: () => void;
 }
 
@@ -89,8 +100,12 @@ export function createTownVisual(
   scene: THREE.Scene,
   world: WorldDef,
   tex: ProceduralTextureSet,
-  isSoftwareGl: boolean
+  initialQuality: ResolvedQuality
 ): TownVisual {
+  const isSoftwareGl = initialQuality === 'low';
+  const worldUniforms = createWorldShaderUniforms();
+  worldUniforms.uQuality.value = initialQuality === 'high' ? 2 : initialQuality === 'medium' ? 1 : 0;
+
   const root = new THREE.Group();
   root.name = 'HarbourTownRoot';
 
@@ -147,23 +162,31 @@ export function createTownVisual(
   const KEY_OFFSET = new THREE.Vector3(-7, 22, 10);
   const keyLight = new THREE.DirectionalLight(0xc3c9dc, 1.1);
   keyLight.position.copy(KEY_OFFSET);
+  keyLight.shadow.camera.near = 1;
+  keyLight.shadow.camera.far = 60;
+  keyLight.shadow.camera.left = -17;
+  keyLight.shadow.camera.right = 17;
+  keyLight.shadow.camera.top = 17;
+  keyLight.shadow.camera.bottom = -17;
+  keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 0.03;
+  keyLight.shadow.radius = 3;
   root.add(keyLight);
   root.add(keyLight.target);
-  if (!isSoftwareGl) {
-    const small = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = small ? 1024 : 2048;
-    keyLight.shadow.mapSize.height = small ? 1024 : 2048;
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 60;
-    keyLight.shadow.camera.left = -17;
-    keyLight.shadow.camera.right = 17;
-    keyLight.shadow.camera.top = 17;
-    keyLight.shadow.camera.bottom = -17;
-    keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.normalBias = 0.03;
-    keyLight.shadow.radius = 3;
+
+  function applyShadowQuality(tier: ResolvedQuality): void {
+    const enable = tier !== 'low';
+    keyLight.castShadow = enable;
+    if (enable) {
+      const size = tier === 'high' ? 2048 : 1024;
+      if (keyLight.shadow.mapSize.width !== size) {
+        keyLight.shadow.mapSize.set(size, size);
+        keyLight.shadow.map?.dispose();
+        keyLight.shadow.map = null;
+      }
+    }
   }
+  applyShadowQuality(initialQuality);
 
   // Soft cool fill from the camera side keeps facing walls readable
   const fillLight = new THREE.DirectionalLight(0x9ea8cc, 0.5);
@@ -192,22 +215,28 @@ export function createTownVisual(
     { map: tex.brickMap, bumpMap: tex.brickBump, bumpScale: 2.2, roughness: 0.86, color: 0xf2e4dc },
     1.35
   );
+  enhanceRainSlickSurface(brickMat, worldUniforms, { strength: 0.45 });
   const blueSidingMat = std(
     { map: tex.clapboardBlueMap, bumpMap: tex.clapboardBump, bumpScale: 1.6, roughness: 0.66 },
     2.9
   );
+  enhanceRainSlickSurface(blueSidingMat, worldUniforms, { strength: 0.48 });
   const creamSidingMat = std(
     { map: tex.clapboardSageMap, bumpMap: tex.clapboardBump, bumpScale: 1.6, roughness: 0.7 },
     2.9
   );
+  enhanceRainSlickSurface(creamSidingMat, worldUniforms, { strength: 0.48 });
   const garageWoodMat = std({ map: tex.weatheredWoodMap, roughness: 0.88 }, 3.0);
   const shingleMat = std({ map: tex.shingleRoofMap, roughness: 0.5, metalness: 0.05 }, 3.0);
+  enhanceRainSlickSurface(shingleMat, worldUniforms, { strength: 0.85, beading: true });
   const roofTarMat = std({ map: tex.roofTarMap, roughness: 0.32, metalness: 0.05 }, 6);
+  enhanceRainSlickSurface(roofTarMat, worldUniforms, { strength: 0.9, beading: true });
   const corrugatedMat = std(
     { map: tex.corrugatedMap, roughness: 0.38, metalness: 0.55, side: THREE.DoubleSide },
     2.4,
     true
   );
+  enhanceRainSlickSurface(corrugatedMat, worldUniforms, { strength: 0.75, beading: true });
   const deckMat = std({ map: tex.deckMap, roughness: 0.7 }, 1.2);
   const trimWhiteMat = std({ color: 0xe6e1d6, roughness: 0.6 });
   const picketMat = std({ color: 0xffffff, roughness: 0.7 });
@@ -226,8 +255,11 @@ export function createTownVisual(
   const navyDoorMat = std({ color: 0x24344f, roughness: 0.45 });
   const soilMat = std({ color: 0x2a221d, roughness: 0.95 });
   const bushMat = std({ color: 0x2c4a2e, roughness: 0.85 });
+  enhanceWindFoliage(bushMat, worldUniforms, 0.08);
   const bushDarkMat = std({ color: 0x1e3524, roughness: 0.9 });
+  enhanceWindFoliage(bushDarkMat, worldUniforms, 0.08);
   const spruceMat = std({ color: 0x1b2e2a, roughness: 0.95 });
+  enhanceWindFoliage(spruceMat, worldUniforms, 0.16);
   const hydrangeaMat = std({ color: 0x5f68c4, roughness: 0.75 });
   const hydrangeaPinkMat = std({ color: 0x9a76c6, roughness: 0.75 });
   const terracottaMat = std({ color: 0x9a5536, roughness: 0.8 });
@@ -245,6 +277,7 @@ export function createTownVisual(
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });
+  enhanceWetGround(puddleMat, worldUniforms, { isPuddle: true, rippleScale: 1.4 });
 
   const shopWindowMat = std({
     color: 0xffffff,
@@ -463,6 +496,7 @@ export function createTownVisual(
     roughness: 0.62,
     metalness: 0.06,
   });
+  enhanceWetGround(asphaltMat, worldUniforms, { isPuddle: false, rippleScale: 0.78 });
   // Street (along X) — north curb z 9.69 to the Harbour Street south curb z 17.0
   addPlane(root, 120, 7.6, 0.5, 0.0, 13.35, asphaltMat, 4.5);
   // Loading alley (along Z) & lane north to the garage lot
@@ -470,6 +504,7 @@ export function createTownVisual(
 
   // Sidewalk slabs (thin) with granite curb lips
   const sidewalkMat = std({ map: tex.sidewalkMap, roughness: 0.48, metalness: 0.1, color: 0xd6d8de }, 1.5);
+  enhanceWetGround(sidewalkMat, worldUniforms, { isPuddle: false, rippleScale: 0.52 });
   addBox(root, 16.5, 0.05, 2.0, -6.0, 0.012, 8.6, sidewalkMat, false, true);
   addBox(root, 18.4, 0.05, 1.25, 11.6, 0.012, 9.0, sidewalkMat, false, true);
   addBox(root, 5.4, 0.05, 1.9, 0.0, 0.01, 8.65, sidewalkMat, false, true);
@@ -564,14 +599,7 @@ export function createTownVisual(
   // ========================================================
   // 2. HARBOUR EDGE: water, bulkhead, wharf, boat, spruce
   // ========================================================
-  const waterMat = std({
-    map: tex.waterTex,
-    color: 0xd8c8d0,
-    roughness: 0.1,
-    metalness: 0.3,
-    emissive: 0x38344a,
-    emissiveIntensity: 1.0,
-  });
+  const waterMat = trackMat(createHarbourWaterMaterial(worldUniforms));
   const harbourWater = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(150, 34)), waterMat);
   harbourWater.rotation.x = -Math.PI / 2;
   harbourWater.position.set(0, -0.45, -34);
@@ -1283,6 +1311,7 @@ export function createTownVisual(
         clearcoatRoughness: 0.1,
       })
     );
+    enhanceRainSlickSurface(carPaintMat, worldUniforms, { strength: 0.8, beading: true });
     const trimBlack = std({ color: 0x121419, roughness: 0.5 });
     const profile = new THREE.Shape();
     profile.moveTo(-2.12, 0.55);
@@ -2210,12 +2239,13 @@ export function createTownVisual(
   root.add(scentGroup);
   const scentMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0xffd27a,
+      color: new THREE.Color(1.9, 1.35, 0.55),
       map: tex.glowTex,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.95,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      toneMapped: false,
     })
   );
   const scentWispGeo = trackGeo(new THREE.PlaneGeometry(0.5, 0.5));
@@ -2321,6 +2351,14 @@ export function createTownVisual(
   let shadowFocusX = 0;
   let shadowFocusZ = 0;
 
+  // Volumetric light shafts under streetlamps & drifting low-lying harbour mist (1 draw call each)
+  const lampCones = createVolumetricLampCones(world.lamps, worldUniforms);
+  const harbourMist = createHarbourMist(worldUniforms);
+  lampCones.mesh.visible = initialQuality !== 'low';
+  harbourMist.mesh.visible = initialQuality !== 'low';
+  root.add(lampCones.mesh);
+  root.add(harbourMist.mesh);
+
   // ========================================================
   // 14. STATIC BATCHING — merge every static mesh that shares a material
   // (per container, so fade groups keep fading independently). Cuts draw
@@ -2331,6 +2369,8 @@ export function createTownVisual(
     boatGroup,
     scentGroup,
     jumpRing,
+    lampCones.mesh,
+    harbourMist.mesh,
     ...foodMeshes.values(),
     ...lampEntries.map((l) => l.halo),
     ...extraDynamic,
@@ -2428,9 +2468,21 @@ export function createTownVisual(
     sidewalkMat.roughness = THREE.MathUtils.lerp(0.62, 0.36, wetness);
     puddleMat.opacity = THREE.MathUtils.lerp(0.7, 0.92, wetness);
 
+    // Sync shared GLSL world shader uniforms (zero allocations)
+    worldUniforms.uTime.value = time;
+    worldUniforms.uWetness.value = wetness;
+    worldUniforms.uRainIntensity.value = state.rainIntensity;
+    worldUniforms.uWindIntensity.value = state.windIntensity;
+    if (scene.fog instanceof THREE.Fog) {
+      worldUniforms.uFogColor.value.copy(scene.fog.color);
+      worldUniforms.uFogNear.value = scene.fog.near;
+      worldUniforms.uFogFar.value = scene.fog.far;
+    }
+
     // 2. Switched warm lamps (synchronised 1:1 with simulation schedule)
     const lampsBoost = state.lampsActive ? 1 : 0.8;
-    for (const entry of lampEntries) {
+    for (let i = 0; i < lampEntries.length; i++) {
+      const entry = lampEntries[i];
       const isOn = state.simTime >= entry.def.turnsOnAt;
       const k = isOn ? entry.def.intensity * lampsBoost : 0;
       entry.level = THREE.MathUtils.lerp(entry.level, k * 22, damp);
@@ -2439,7 +2491,9 @@ export function createTownVisual(
       entry.haloMat.opacity = THREE.MathUtils.lerp(entry.haloMat.opacity, k * 0.75, damp);
       entry.bulbMat.emissiveIntensity = THREE.MathUtils.lerp(entry.bulbMat.emissiveIntensity, isOn ? 6 : 0.05, damp);
       for (const wm of entry.washMats) wm.opacity = THREE.MathUtils.lerp(wm.opacity, k * 0.5 * stockFade.alpha, damp);
+      lampCones.updateIntensity(i, Math.min(1, entry.level / 16));
     }
+    if (lampCones.mesh.visible) lampCones.commit();
     for (const r of reflections) {
       let on = 1;
       if (r.lampId) {
@@ -2571,13 +2625,23 @@ export function createTownVisual(
     }
   }
 
+  function setQuality(tier: ResolvedQuality): void {
+    worldUniforms.uQuality.value = tier === 'high' ? 2 : tier === 'medium' ? 1 : 0;
+    lampCones.mesh.visible = tier !== 'low';
+    harbourMist.mesh.visible = tier !== 'low';
+    applyShadowQuality(tier);
+  }
+
   return {
     root,
     update,
+    setQuality,
     dispose: () => {
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of localTextures) t.dispose();
+      lampCones.dispose();
+      harbourMist.dispose();
       rainMesh.dispose();
       splashMesh.dispose();
       leafMesh.dispose();

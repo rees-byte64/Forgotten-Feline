@@ -2,18 +2,12 @@ import type { CatState, ShopkeeperState, WorldDef } from '../world/types';
 import { HUMAN_HEIGHT, HUMAN_RADIUS } from '../world/firstBlock';
 import { hasClearLineOfSight, moveWithCollision } from './collision';
 import { evaluateShopkeeperSight, STEALTH_CONFIG } from './stealth';
+import { normalizeAngle } from './math';
 
 const NPC_ROUTINE_SPEED = 1.45; // m/s
 const NPC_APPROACH_SPEED = 1.85; // m/s
 const NPC_APPROACH_TIMEOUT = 5.5; // seconds before looking around & returning
 const NPC_GUARD_BLOCK_RADIUS = 1.5; // metres from food scrap
-
-function normalizeAngle(a: number): number {
-  let out = a;
-  while (out > Math.PI) out -= Math.PI * 2;
-  while (out < -Math.PI) out += Math.PI * 2;
-  return out;
-}
 
 function rotateToward(current: number, target: number, maxStep: number): number {
   const diff = normalizeAngle(target - current);

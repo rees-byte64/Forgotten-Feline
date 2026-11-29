@@ -1,10 +1,13 @@
 export const PROGRESS_STORAGE_KEY = 'forgotten-feline:progress';
 
+export type GraphicsQuality = 'auto' | 'low' | 'medium' | 'high';
+
 export interface PlayerSettings {
   masterVolume: number; // 0..1
   rainVolume: number; // 0..1
   muted: boolean;
   rainParticlesEnabled: boolean;
+  graphicsQuality: GraphicsQuality;
 }
 
 export interface ProgressRecord {
@@ -21,7 +24,10 @@ export const DEFAULT_SETTINGS: PlayerSettings = {
   rainVolume: 0.7,
   muted: false,
   rainParticlesEnabled: true,
+  graphicsQuality: 'auto',
 };
+
+const VALID_QUALITIES = new Set<GraphicsQuality>(['auto', 'low', 'medium', 'high']);
 
 export function createDefaultProgress(): ProgressRecord {
   return {
@@ -72,6 +78,12 @@ export function parseProgress(raw: string | null | undefined): ProgressRecord {
         ? Math.max(0, Math.min(1, v))
         : fallback;
 
+    const graphicsQuality: GraphicsQuality =
+      typeof rawSettings.graphicsQuality === 'string' &&
+      VALID_QUALITIES.has(rawSettings.graphicsQuality as GraphicsQuality)
+        ? (rawSettings.graphicsQuality as GraphicsQuality)
+        : base.settings.graphicsQuality;
+
     return {
       version: 1,
       firstRainCompleted,
@@ -86,6 +98,7 @@ export function parseProgress(raw: string | null | undefined): ProgressRecord {
           typeof rawSettings.rainParticlesEnabled === 'boolean'
             ? rawSettings.rainParticlesEnabled
             : base.settings.rainParticlesEnabled,
+        graphicsQuality,
       },
     };
   } catch {

@@ -271,8 +271,9 @@ test('shopkeeper detects cat in lit open view, blocks food within 1.5m when appr
   state.cat.x = -1.45;
   state.cat.z = 2.6;
   stepSeconds(state, 2.0);
+  const alertedMode: string = state.shopkeeper.mode;
   assert.ok(
-    state.shopkeeper.mode === 'ALERT' || state.shopkeeper.mode === 'APPROACH',
+    alertedMode === 'ALERT' || alertedMode === 'APPROACH',
     'Shopkeeper should alert/approach cat in bright lamp view'
   );
 
@@ -290,8 +291,9 @@ test('shopkeeper detects cat in lit open view, blocks food within 1.5m when appr
   state.cat.z = -5.5;
   state.cat.lastValidPos = { x: -5.0, y: 0, z: -5.5 };
   stepSeconds(state, 9.0);
+  const returnedMode: string = state.shopkeeper.mode;
   assert.ok(
-    state.shopkeeper.mode === 'RETURN' || state.shopkeeper.mode === 'ROUTINE',
+    returnedMode === 'RETURN' || returnedMode === 'ROUTINE',
     'Shopkeeper should return to routine after losing sight'
   );
 });
@@ -312,13 +314,29 @@ test('persistence parser handles missing and corrupt localStorage safely', () =>
       completedBeds: ['bed-garage'],
       bestClearTimeSec: 312,
       discoveredLandmarks: ['landmark-garage', 'landmark-porch'],
-      settings: { masterVolume: 0.5, rainVolume: 0.4, muted: true, rainParticlesEnabled: false },
+      settings: {
+        masterVolume: 0.5,
+        rainVolume: 0.4,
+        muted: true,
+        rainParticlesEnabled: false,
+        graphicsQuality: 'medium',
+      },
     })
   );
   assert.equal(valid.firstRainCompleted, true);
   assert.equal(valid.bestClearTimeSec, 312);
   assert.equal(valid.settings.muted, true);
   assert.equal(valid.settings.rainParticlesEnabled, false);
+  assert.equal(valid.settings.graphicsQuality, 'medium');
+
+  const invalidQuality = parseProgress(
+    JSON.stringify({
+      version: 1,
+      settings: { graphicsQuality: 'ultra-fake' },
+    })
+  );
+  assert.equal(invalidQuality.settings.graphicsQuality, 'auto');
+  assert.equal(fresh.settings.graphicsQuality, 'auto');
 });
 
 test('crouching in shadows enters hidden state and prevents shopkeeper from seeing cat, while standing exposes cat', () => {
