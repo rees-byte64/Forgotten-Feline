@@ -9,7 +9,6 @@ import {
   Sun,
   Volume2,
   VolumeX,
-  Wind,
 } from 'lucide-react';
 import type {
   HiddenReason,
@@ -68,9 +67,9 @@ function weatherLabel(phase: WeatherPhase): string {
 function WeatherIcon({ phase }: { phase: WeatherPhase }) {
   switch (phase) {
     case 'storm':
-      return <CloudRain className="w-5 h-5 text-[#9bc4ed] shrink-0" aria-hidden="true" />;
+      return <CloudRain className="w-6 h-6 text-[#cfe0f5] shrink-0" aria-hidden="true" />;
     case 'warning':
-      return <Wind className="w-5 h-5 text-[#e5be76] shrink-0" aria-hidden="true" />;
+      return <CloudRain className="w-6 h-6 text-[#cfe0f5] shrink-0" aria-hidden="true" />;
     case 'clearing':
       return <Sun className="w-5 h-5 text-[#f2cd7a] shrink-0" aria-hidden="true" />;
     default:
@@ -149,76 +148,76 @@ export function GameHud({
         />
       )}
 
+      {/* Soft top scrim for legibility over bright roofs (reference look) */}
+      <div
+        className="fixed inset-x-0 top-0 h-36 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(6,10,20,0.62) 0%, rgba(6,10,20,0.28) 55%, rgba(6,10,20,0) 100%)',
+        }}
+      />
+
       {/* TOP BAR: Stats (left) · Weather & Goal (center) · Utility Icons (right) */}
       <div className="hud-safe-top hud-safe-x flex items-start justify-between gap-4">
-        {/* Top-Left: Hunger & Warmth bars matching reference image */}
+        {/* Top-Left: Hunger & Warmth — open labels + long pill bars (reference layout) */}
         <div
-          className="pointer-events-auto rounded-lg px-3.5 py-2.5 border border-[#e6dfd1]/15 min-w-[200px] sm:min-w-[235px]"
-          style={{ backgroundColor: 'rgba(13, 21, 34, 0.78)' }}
+          className="pointer-events-auto min-w-[230px] sm:min-w-[300px] [@media(max-height:500px)]:min-w-[210px]! hud-text-shadow"
           aria-label="Cat survival status"
         >
-          {/* Hunger */}
-          <div className="flex items-center gap-2.5 mb-2">
-            {/* Custom SVG fish icon */}
-            <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-              <path
-                d="M3 12c3.5-4.5 9.5-5 14-1.5l3.5-2.5v8L17 13.5C12.5 17 6.5 16.5 3 12z"
-                fill="#9ab95e"
-                stroke="#0f1724"
-                strokeWidth="1.5"
-                strokeLinejoin="round"
-              />
-              <circle cx="8" cy="11.5" r="1.2" fill="#0f1724" />
-            </svg>
-            <span className="text-xs font-medium text-[#e9e3d7] w-14 shrink-0">
-              Hunger
-            </span>
-            <div className="flex-1 h-2.5 rounded-full bg-[#0a101b] border border-[#dce4ef]/20 overflow-hidden">
+          {(
+            [
+              {
+                key: 'hunger',
+                label: 'Hunger',
+                pct: hungerPct,
+                low: isHungry,
+                fill: isHungry
+                  ? 'linear-gradient(90deg, #c4512f, #e07a45)'
+                  : 'linear-gradient(90deg, #6f9a3a, #a6cc5c)',
+              },
+              {
+                key: 'warmth',
+                label: 'Warmth',
+                pct: warmthPct,
+                low: isCold,
+                fill: isCold
+                  ? 'linear-gradient(90deg, #3f86c9, #7cc0f5)'
+                  : 'linear-gradient(90deg, #d0742a, #f0a24a)',
+              },
+            ] as const
+          ).map((bar) => (
+            <div key={bar.key} className="flex items-center gap-3 mb-2 last:mb-0">
+              <span className="text-[15px] sm:text-[17px] [@media(max-height:500px)]:text-sm! font-medium text-[#f4efe6] w-[68px] sm:w-[78px] shrink-0 tracking-tight">
+                {bar.label}
+              </span>
               <div
-                className="h-full rounded-full transition-[width] duration-150"
-                style={{
-                  width: `${hungerPct}%`,
-                  backgroundColor: isHungry ? '#d96b43' : '#8fb352',
-                }}
-              />
+                role="progressbar"
+                aria-label={bar.label}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={bar.pct}
+                className={`relative flex-1 h-3 sm:h-[14px] rounded-full overflow-hidden border ${
+                  bar.low ? 'border-[#f2c48a]/80 animate-pulse' : 'border-[#e8eef8]/35'
+                }`}
+                style={{ backgroundColor: 'rgba(8, 13, 24, 0.62)' }}
+              >
+                <div
+                  className="h-full rounded-full transition-[width] duration-200"
+                  style={{
+                    width: `${bar.pct}%`,
+                    background: bar.fill,
+                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28)',
+                  }}
+                />
+              </div>
+              <span className="sr-only">{bar.pct}</span>
             </div>
-            <span className="text-[11px] font-mono tabular-nums text-[#c4d0e0] w-7 text-right">
-              {hungerPct}
-            </span>
-          </div>
-
-          {/* Warmth */}
-          <div className="flex items-center gap-2.5">
-            {/* Custom SVG ember/hearth icon */}
-            <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-              <path
-                d="M12 2.5c2.2 3.1 6 6.2 6 11a6 6 0 1 1-12 0c0-2.5 1.3-5.1 3-7 0 1.8 1 2.9 2.2 3.2C11.1 7.2 11.4 4.8 12 2.5z"
-                fill={isCold ? '#6cb2eb' : '#e6943c'}
-                stroke="#0f1724"
-                strokeWidth="1.5"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="text-xs font-medium text-[#e9e3d7] w-14 shrink-0">
-              Warmth
-            </span>
-            <div className="flex-1 h-2.5 rounded-full bg-[#0a101b] border border-[#dce4ef]/20 overflow-hidden">
-              <div
-                className="h-full rounded-full transition-[width] duration-150"
-                style={{
-                  width: `${warmthPct}%`,
-                  backgroundColor: isCold ? '#62a5de' : '#e08b36',
-                }}
-              />
-            </div>
-            <span className="text-[11px] font-mono tabular-nums text-[#c4d0e0] w-7 text-right">
-              {warmthPct}
-            </span>
-          </div>
+          ))}
 
           {/* Stealth Detection Status (Hidden / Caution / Spotted / Visible) */}
           <div
-            className="mt-2 pt-2 border-t border-[#e6dfd1]/12 flex items-center justify-between gap-2"
+            className="mt-2.5 inline-flex items-center gap-2 rounded-full px-2.5 py-1"
+            style={{ backgroundColor: 'rgba(8, 13, 24, 0.5)' }}
             data-testid="stealth-indicator"
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -318,7 +317,7 @@ export function GameHud({
 
           {/* Clean unboxed state text cues (never color-only!) */}
           {(isHungry || isCold || isSoaked || shelterWord) && (
-            <div className="mt-1.5 flex items-center gap-2 text-[11px] text-[#cad6e5]">
+            <div className="mt-1.5 flex items-center gap-2 text-xs text-[#cad6e5]">
               {shelterWord && <span className="text-[#f0c778]">{shelterWord}</span>}
               {isSoaked && <span className="text-[#88c2f2]">Soaked</span>}
               {isHungry && <span className="text-[#eb865e]">Hungry (slower)</span>}
@@ -328,10 +327,16 @@ export function GameHud({
         </div>
 
         {/* Top-Center: Weather Alert & Concise Goal */}
-        <div className="flex flex-col items-center text-center pt-0.5 max-w-xs sm:max-w-md">
-          <div className="flex items-center gap-2 hud-text-shadow">
+        <div
+          className="flex flex-col items-center text-center max-w-xs sm:max-w-md rounded-2xl px-5 py-1.5"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(8,13,24,0.55) 0%, rgba(8,13,24,0.25) 60%, rgba(8,13,24,0) 100%)',
+          }}
+        >
+          <div className="flex items-center gap-2.5 hud-text-shadow">
             <WeatherIcon phase={hud.weatherPhase} />
-            <span className="text-sm sm:text-base font-semibold tracking-tight text-[#f4efe6] whitespace-nowrap">
+            <span className="text-base sm:text-xl [@media(max-height:500px)]:text-base! font-medium tracking-tight text-[#f4efe6] whitespace-nowrap">
               {weatherLabel(hud.weatherPhase)}
             </span>
             <span aria-hidden="true" className="text-[#9cb0c9]">
@@ -402,27 +407,28 @@ export function GameHud({
             if (stickPointerId.current !== e.pointerId) return;
             resetStick();
           }}
-          className="pointer-events-auto relative w-[108px] h-[108px] sm:w-[116px] sm:h-[116px] rounded-full border border-[#e8e2d7]/30 flex items-center justify-center touch-none select-none cursor-pointer"
-          style={{ backgroundColor: 'rgba(16, 25, 40, 0.45)' }}
+          className="pointer-events-auto relative w-[124px] h-[124px] sm:w-[150px] sm:h-[150px] [@media(max-height:500px)]:w-[108px]! [@media(max-height:500px)]:h-[108px]! rounded-full flex items-center justify-center touch-none select-none cursor-pointer backdrop-blur-[2px]"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(20,28,44,0.28) 0%, rgba(20,28,44,0.5) 70%, rgba(20,28,44,0.58) 100%)',
+            boxShadow: 'inset 0 0 0 2px rgba(232,238,248,0.32), 0 4px 18px rgba(0,0,0,0.25)',
+          }}
         >
-          {/* Directional arrow ticks */}
-          <span className="absolute top-2.5 text-[10px] text-[#dce4f0]/55" aria-hidden="true">
-            ▲
-          </span>
-          <span className="absolute bottom-2.5 text-[10px] text-[#dce4f0]/55" aria-hidden="true">
-            ▼
-          </span>
-          <span className="absolute left-3 text-[10px] text-[#dce4f0]/55" aria-hidden="true">
-            ◀
-          </span>
-          <span className="absolute right-3 text-[10px] text-[#dce4f0]/55" aria-hidden="true">
-            ▶
-          </span>
+          {/* Directional chevrons */}
+          <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full" aria-hidden="true">
+            <g fill="rgba(226,233,244,0.6)">
+              <path d="M50 7 L57 16 L43 16 Z" />
+              <path d="M50 93 L57 84 L43 84 Z" />
+              <path d="M7 50 L16 43 L16 57 Z" />
+              <path d="M93 50 L84 43 L84 57 Z" />
+            </g>
+          </svg>
           {/* Movable thumb puck */}
           <div
-            className="w-10 h-10 rounded-full border border-[#f5efe4]/55 shadow-md"
+            className="w-12 h-12 sm:w-[60px] sm:h-[60px] [@media(max-height:500px)]:w-11! [@media(max-height:500px)]:h-11! rounded-full shadow-lg"
             style={{
-              backgroundColor: 'rgba(218, 224, 234, 0.48)',
+              background: 'radial-gradient(circle at 40% 35%, rgba(240,244,250,0.85), rgba(176,188,206,0.7))',
+              boxShadow: '0 3px 10px rgba(0,0,0,0.35), inset 0 0 0 1px rgba(255,255,255,0.5)',
               transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
             }}
           />
@@ -494,24 +500,24 @@ export function GameHud({
               sneakPointerId.current = null;
               onSneakChange(false);
             }}
-            className="w-[68px] h-[68px] sm:w-[76px] sm:h-[76px] rounded-full border flex flex-col items-center justify-center gap-0.5 touch-none select-none transition-colors cursor-pointer"
+            className="w-[80px] h-[80px] sm:w-[104px] sm:h-[104px] [@media(max-height:500px)]:w-[74px]! [@media(max-height:500px)]:h-[74px]! rounded-full border-2 flex flex-col items-center justify-center gap-1 touch-none select-none transition-colors cursor-pointer backdrop-blur-[2px] shadow-[0_4px_18px_rgba(0,0,0,0.3)]"
             style={{
               backgroundColor: hud.sneaking
                 ? 'rgba(217, 140, 58, 0.88)'
-                : 'rgba(15, 23, 36, 0.72)',
+                : 'rgba(14, 20, 34, 0.55)',
               borderColor: hud.sneaking
-                ? 'rgba(255, 232, 184, 0.85)'
-                : 'rgba(235, 228, 215, 0.35)',
+                ? 'rgba(255, 232, 184, 0.9)'
+                : 'rgba(232, 238, 248, 0.6)',
               color: hud.sneaking ? '#101622' : '#f2ede4',
             }}
           >
-            <svg viewBox="0 0 32 20" className="w-8 h-5" aria-hidden="true">
+            <svg viewBox="0 0 32 20" className="w-9 h-6 sm:w-12 sm:h-8 [@media(max-height:500px)]:w-8! [@media(max-height:500px)]:h-5!" aria-hidden="true">
               <path
                 d="M3 13 C6 11, 10 9, 17 10 C21 10.5, 24 8.5, 26 7 L27 4 L29 7 C30.5 8, 30.5 11, 28 12 L25 13 L25 17 L22 17 L21 13.5 L12 13.5 L10 17 L7 17 L8 13 C5.5 13, 3.5 14.5, 2 14 Z"
                 fill="currentColor"
               />
             </svg>
-            <span className="text-[11px] font-medium leading-none">Sneak</span>
+            <span className="text-xs sm:text-[15px] [@media(max-height:500px)]:text-xs! font-medium leading-none">Sneak</span>
           </button>
 
           {/* Sniff Hold Button (bespoke scent wisps icon matching reference image) */}
@@ -535,18 +541,18 @@ export function GameHud({
               sniffPointerId.current = null;
               onSniffChange(false);
             }}
-            className="w-[68px] h-[68px] sm:w-[76px] sm:h-[76px] rounded-full border flex flex-col items-center justify-center gap-0.5 touch-none select-none transition-colors cursor-pointer"
+            className="w-[80px] h-[80px] sm:w-[104px] sm:h-[104px] [@media(max-height:500px)]:w-[74px]! [@media(max-height:500px)]:h-[74px]! rounded-full border-2 flex flex-col items-center justify-center gap-1 touch-none select-none transition-colors cursor-pointer backdrop-blur-[2px] shadow-[0_4px_18px_rgba(0,0,0,0.3)]"
             style={{
               backgroundColor: hud.sniffing
                 ? 'rgba(235, 190, 92, 0.9)'
-                : 'rgba(15, 23, 36, 0.72)',
+                : 'rgba(14, 20, 34, 0.55)',
               borderColor: hud.sniffing
                 ? 'rgba(255, 238, 185, 0.9)'
-                : 'rgba(235, 228, 215, 0.35)',
+                : 'rgba(232, 238, 248, 0.6)',
               color: hud.sniffing ? '#101622' : '#f2ede4',
             }}
           >
-            <svg viewBox="0 0 28 20" className="w-7 h-5" aria-hidden="true">
+            <svg viewBox="0 0 28 20" className="w-8 h-6 sm:w-11 sm:h-8 [@media(max-height:500px)]:w-7! [@media(max-height:500px)]:h-5!" aria-hidden="true">
               <path
                 d="M3 10 H17 C20 10 21 6 18 5 C15.5 4.2 14.5 6.5 15.5 7.5 M5 14 H21 C24 14 25 10.5 22.5 9.5 M6 6 H11.5"
                 fill="none"
@@ -555,7 +561,7 @@ export function GameHud({
                 strokeLinecap="round"
               />
             </svg>
-            <span className="text-[11px] font-medium leading-none">Sniff</span>
+            <span className="text-xs sm:text-[15px] [@media(max-height:500px)]:text-xs! font-medium leading-none">Sniff</span>
           </button>
         </div>
       </div>
