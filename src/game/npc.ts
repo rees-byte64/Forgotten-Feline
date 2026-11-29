@@ -1,0 +1,244 @@
+import type { CatState, ShopkeeperState, WorldDef } from '../world/types';
+import { HUMAN_HEIGHT, HUMAN_RADIUS } from '../world/firstBlock';
+import { hasClearLineOfSight, moveWithCollision } from './collision';
+import { evaluateShopkeeperSight, STEALTH_CONFIG } from './stealth';
+
+const NPC_ROUTINE_SPEED = 1.45; // m/s
+const NPC_APPROACH_SPEED = 1.85; // m/s
+const NPC_APPROACH_TIMEOUT = 5.5; // seconds before looking around & returning
+const NPC_GUARD_BLOCK_RADIUS = 1.5; // metres from food scrap
+
+function normalizeAngle(a: number): number {
+  let out = a;
+  while (out > Math.PI) out -= Math.PI * 2;
+  while (out < -Math.PI) out += Math.PI * 2;
+  return out;
+}
+
+function rotateToward(current: number, target: number, maxStep: number): number {
+  const diff = normalizeAngle(target - current);
+  if (Math.abs(diff) <= maxStep) return normalizeAngle(target);
+  return normalizeAngle(current + Math.sign(diff) * maxStep);
+}
+
+/**
+ * Steps the shopkeeper AI: ROUTINE -> ALERT -> APPROACH -> RETURN.
+ * Returns true if the shopkeeper newly entered ALERT or APPROACH on this tick.
+ */
+export function stepShopkeeper(
+  world: WorldDef,
+  npc: ShopkeeperState,
+  cat: CatState,
+  doorsClosed: Record<string, boolean>,
+  dt: number
+): { newlyAlerted: boolean } {
+  const doorClosed = Boolean(doorsClosed['store-service-door']);
+  const route = doorClosed ? world.shopkeeper.closedRoute : world.shopkeeper.openRoute;
+
+  // If door just closed while shopkeeper was still inside the stockroom, nudge smoothly outside
+  if (doorClosed && npc.x < -3.0 && npc.z > -3.2 && npc.z < 4.4) {
+    npc.x = -1.2;
+    npc.z = 3.35;
+    npc.waypointIndex = 0;
+  }
+
+  // Clamp waypoint index when route swaps
+  if (npc.waypointIndex >= route.length) {
+    npc.waypointIndex = 0;
+  }
+
+  // 1. Evaluate sight & suspicion
+  const sight = evaluateShopkeeperSight(world, npc, cat, doorsClosed);
+  npc.hasLineOfSight = sight.canSee;
+  const prevMode = npc.mode;
+
+  if (sight.canSee) {
+    npc.suspicion = Math.min(1, npc.suspicion + sight.suspicionGainRate * dt);
+    npc.lastSeenPos = { x: cat.x, z: cat.z };
+
+    if (npc.suspicion >= STEALTH_CONFIG.approachThreshold) {
+      npc.mode = 'APPROACH';
+      npc.approachTimer = NPC_APPROACH_TIMEOUT;
+    } else if (npc.suspicion >= STEALTH_CONFIG.alertThreshold && npc.mode === 'ROUTINE') {
+      npc.mode = 'ALERT';
+      npc.pauseTimer = 0.85;
+    }
+  } else {
+    // Prompt decay after breaking line of sight
+    npc.suspicion = Math.max(0, npc.suspicion - STEALTH_CONFIG.suspicionDecayRate * dt);
+    if (npc.mode === 'ALERT' && npc.suspicion <= 0.05) {
+      npc.mode = 'RETURN';
+    }
+  }
+
+  // 2. Execute state behaviour
+  if (npc.mode === 'ROUTINE') {
+    const wp = route[npc.waypointIndex];
+    const dx = wp.x - npc.x;
+    const dz = wp.z - npc.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist < 0.22) {
+      if (wp.lookAngle !== undefined) {
+        npc.facing = rotateToward(npc.facing, wp.lookAngle, 3.2 * dt);
+      }
+      npc.headAngle = Math.sin(npc.pauseTimer * 1.4) * 0.22;
+      npc.pauseTimer += dt;
+      if (npc.pauseTimer >= wp.pauseSeconds) {
+        npc.pauseTimer = 0;
+        npc.waypointIndex = (npc.waypointIndex + 1) % route.length;
+      }
+    } else {
+      const dirX = dx / dist;
+      const dirZ = dz / dist;
+      const step = Math.min(dist, NPC_ROUTINE_SPEED * dt);
+      const moved = moveWithCollision(
+        world,
+        npc.x,
+        0,
+        npc.z,
+        dirX * step,
+        dirZ * step,
+        HUMAN_RADIUS,
+        HUMAN_HEIGHT,
+        doorsClosed,
+        true
+      );
+      npc.distanceWalked += Math.hypot(moved.x - npc.x, moved.z - npc.z);
+      npc.x = moved.x;
+      npc.z = moved.z;
+      npc.facing = rotateToward(npc.facing, Math.atan2(dirX, dirZ), 5.0 * dt);
+      npc.headAngle = rotateToward(npc.headAngle, 0, 4.0 * dt);
+    }
+    // Carries box along loading bay portion of route
+    npc.carryingBox = !doorClosed && (npc.waypointIndex === 2 || npc.waypointIndex === 3 || npc.waypointIndex === 4);
+  } else if (npc.mode === 'ALERT') {
+    npc.carryingBox = false;
+    if (npc.lastSeenPos) {
+      const targetAngle = Math.atan2(npc.lastSeenPos.x - npc.x, npc.lastSeenPos.z - npc.z);
+      npc.facing = rotateToward(npc.facing, targetAngle, 5.5 * dt);
+      npc.headAngle = rotateToward(npc.headAngle, 0, 5.0 * dt);
+    }
+    npc.pauseTimer -= dt;
+    if (!sight.canSee && npc.pauseTimer <= 0 && npc.suspicion < STEALTH_CONFIG.alertThreshold) {
+      npc.mode = 'RETURN';
+    }
+  } else if (npc.mode === 'APPROACH') {
+    npc.carryingBox = false;
+    npc.approachTimer -= dt;
+
+    if (npc.lastSeenPos) {
+      const dx = npc.lastSeenPos.x - npc.x;
+      const dz = npc.lastSeenPos.z - npc.z;
+      const dist = Math.hypot(dx, dz);
+
+      // Keep shopkeeper in alley/street — never enter fenced blue-house yard or cat-only gaps
+      const clampedTargetX = Math.max(-10.0, Math.min(2.2, npc.lastSeenPos.x));
+      const clampedTargetZ = Math.max(-9.5, Math.min(9.0, npc.lastSeenPos.z));
+      const tdx = clampedTargetX - npc.x;
+      const tdz = clampedTargetZ - npc.z;
+      const tDist = Math.hypot(tdx, tdz);
+
+      if (tDist > 0.65 && dist > 1.1) {
+        const step = Math.min(tDist, NPC_APPROACH_SPEED * dt);
+        const moved = moveWithCollision(
+          world,
+          npc.x,
+          0,
+          npc.z,
+          (tdx / tDist) * step,
+          (tdz / tDist) * step,
+          HUMAN_RADIUS,
+          HUMAN_HEIGHT,
+          doorsClosed,
+          true
+        );
+        const deltaMoved = Math.hypot(moved.x - npc.x, moved.z - npc.z);
+        npc.distanceWalked += deltaMoved;
+        npc.x = moved.x;
+        npc.z = moved.z;
+        npc.facing = rotateToward(npc.facing, Math.atan2(tdx, tdz), 6.0 * dt);
+        npc.headAngle = 0;
+
+        // If blocked by obstacle/cat-only gap and cannot see cat, decay approach timer faster
+        if (deltaMoved < 0.005 && !sight.canSee) {
+          npc.approachTimer -= dt * 1.8;
+        }
+      } else {
+        // Reached last seen spot: look around briefly
+        npc.facing = rotateToward(npc.facing, Math.atan2(dx, dz), 4.0 * dt);
+        npc.headAngle = Math.sin(npc.approachTimer * 2.8) * 0.55;
+        if (!sight.canSee) {
+          npc.approachTimer -= dt * 1.2;
+        }
+      }
+    }
+
+    if (npc.approachTimer <= 0 && !sight.canSee) {
+      npc.mode = 'RETURN';
+      npc.suspicion = Math.min(npc.suspicion, 0.2);
+    }
+  } else if (npc.mode === 'RETURN') {
+    const wp = route[npc.waypointIndex];
+    const dx = wp.x - npc.x;
+    const dz = wp.z - npc.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist < 0.35) {
+      npc.mode = 'ROUTINE';
+      npc.pauseTimer = 0;
+    } else {
+      const step = Math.min(dist, NPC_ROUTINE_SPEED * dt);
+      const moved = moveWithCollision(
+        world,
+        npc.x,
+        0,
+        npc.z,
+        (dx / dist) * step,
+        (dz / dist) * step,
+        HUMAN_RADIUS,
+        HUMAN_HEIGHT,
+        doorsClosed,
+        true
+      );
+      npc.distanceWalked += Math.hypot(moved.x - npc.x, moved.z - npc.z);
+      npc.x = moved.x;
+      npc.z = moved.z;
+      npc.facing = rotateToward(npc.facing, Math.atan2(dx, dz), 4.5 * dt);
+      npc.headAngle = rotateToward(npc.headAngle, 0, 4.0 * dt);
+    }
+  }
+
+  const newlyAlerted =
+    (prevMode === 'ROUTINE' || prevMode === 'RETURN') &&
+    (npc.mode === 'ALERT' || npc.mode === 'APPROACH');
+
+  return { newlyAlerted };
+}
+
+/**
+ * Checks whether eating a guarded food source is currently blocked because the
+ * shopkeeper is actively approaching within 1.5 m with clear sight to the cat.
+ */
+export function isFoodBlockedByShopkeeper(
+  world: WorldDef,
+  npc: ShopkeeperState,
+  cat: CatState,
+  foodX: number,
+  foodZ: number,
+  doorsClosed: Record<string, boolean>
+): boolean {
+  if (npc.mode !== 'APPROACH') return false;
+  const distToFood = Math.hypot(npc.x - foodX, npc.z - foodZ);
+  const distToCat = Math.hypot(npc.x - cat.x, npc.z - cat.z);
+  if (Math.min(distToFood, distToCat) > NPC_GUARD_BLOCK_RADIUS) {
+    return false;
+  }
+  return hasClearLineOfSight(
+    world,
+    { x: npc.x, z: npc.z },
+    { x: cat.x, z: cat.z },
+    doorsClosed,
+    cat.y
+  );
+}

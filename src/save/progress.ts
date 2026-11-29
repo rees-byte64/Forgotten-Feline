@@ -1,0 +1,118 @@
+export const PROGRESS_STORAGE_KEY = 'forgotten-feline:progress';
+
+export interface PlayerSettings {
+  masterVolume: number; // 0..1
+  rainVolume: number; // 0..1
+  muted: boolean;
+  rainParticlesEnabled: boolean;
+}
+
+export interface ProgressRecord {
+  version: 1;
+  firstRainCompleted: boolean;
+  completedBeds: string[];
+  bestClearTimeSec: number | null;
+  discoveredLandmarks: string[];
+  settings: PlayerSettings;
+}
+
+export const DEFAULT_SETTINGS: PlayerSettings = {
+  masterVolume: 0.75,
+  rainVolume: 0.7,
+  muted: false,
+  rainParticlesEnabled: true,
+};
+
+export function createDefaultProgress(): ProgressRecord {
+  return {
+    version: 1,
+    firstRainCompleted: false,
+    completedBeds: [],
+    bestClearTimeSec: null,
+    discoveredLandmarks: [],
+    settings: { ...DEFAULT_SETTINGS },
+  };
+}
+
+/**
+ * Safely parses and validates a serialized progress JSON string.
+ * Always falls back to a fresh playable record on corrupt/missing data.
+ */
+export function parseProgress(raw: string | null | undefined): ProgressRecord {
+  if (!raw || typeof raw !== 'string') {
+    return createDefaultProgress();
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') {
+      return createDefaultProgress();
+    }
+    const obj = parsed as Record<string, unknown>;
+    const base = createDefaultProgress();
+
+    const firstRainCompleted = typeof obj.firstRainCompleted === 'boolean' ? obj.firstRainCompleted : false;
+    const completedBeds = Array.isArray(obj.completedBeds)
+      ? obj.completedBeds.filter((x): x is string => typeof x === 'string')
+      : [];
+    const bestClearTimeSec =
+      typeof obj.bestClearTimeSec === 'number' && Number.isFinite(obj.bestClearTimeSec) && obj.bestClearTimeSec > 0
+        ? obj.bestClearTimeSec
+        : null;
+    const discoveredLandmarks = Array.isArray(obj.discoveredLandmarks)
+      ? [...new Set(obj.discoveredLandmarks.filter((x): x is string => typeof x === 'string'))]
+      : [];
+
+    const rawSettings =
+      obj.settings && typeof obj.settings === 'object'
+        ? (obj.settings as Record<string, unknown>)
+        : {};
+
+    const clamp01 = (v: unknown, fallback: number) =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.max(0, Math.min(1, v))
+        : fallback;
+
+    return {
+      version: 1,
+      firstRainCompleted,
+      completedBeds,
+      bestClearTimeSec,
+      discoveredLandmarks,
+      settings: {
+        masterVolume: clamp01(rawSettings.masterVolume, base.settings.masterVolume),
+        rainVolume: clamp01(rawSettings.rainVolume, base.settings.rainVolume),
+        muted: typeof rawSettings.muted === 'boolean' ? rawSettings.muted : base.settings.muted,
+        rainParticlesEnabled:
+          typeof rawSettings.rainParticlesEnabled === 'boolean'
+            ? rawSettings.rainParticlesEnabled
+            : base.settings.rainParticlesEnabled,
+      },
+    };
+  } catch {
+    return createDefaultProgress();
+  }
+}
+
+export function loadProgress(): ProgressRecord {
+  if (typeof window === 'undefined') {
+    return createDefaultProgress();
+  }
+  try {
+    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+    return parseProgress(raw);
+  } catch {
+    return createDefaultProgress();
+  }
+}
+
+export function saveProgress(record: ProgressRecord): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(record));
+    return true;
+  } catch {
+    return false;
+  }
+}

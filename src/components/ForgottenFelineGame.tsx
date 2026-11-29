@@ -1,0 +1,605 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { FIRST_BLOCK } from '../world/firstBlock';
+import type { SimulationState } from '../world/types';
+import {
+  createInitialSimulationState,
+  FIXED_DT,
+  getGoalBannerText,
+  stepSimulation,
+} from '../game/simulation';
+import {
+  createDefaultProgress,
+  loadProgress,
+  saveProgress,
+  type PlayerSettings,
+  type ProgressRecord,
+} from '../save/progress';
+import { SoundEngine } from '../audio/soundEngine';
+import { ControlsManager } from '../input/controls';
+import { createManagedRenderer } from '../render/renderer';
+import { createProceduralTextures } from '../render/textures';
+import { createTownVisual } from '../render/createTown';
+import { createCatVisual } from '../render/createCat';
+import { createShopkeeperVisual } from '../render/createShopkeeper';
+import { IsometricCameraRig } from '../render/camera';
+import { TitleOverlay } from './TitleOverlay';
+import { GameHud, type HudSnapshot } from './GameHud';
+import {
+  OutcomeModal,
+  PauseModal,
+  type RunSummarySnapshot,
+} from './StatusModals';
+
+type ScreenState = 'title' | 'playing' | 'paused' | 'gameover';
+
+function buildHudSnapshot(sim: SimulationState): HudSnapshot {
+  if (typeof document !== 'undefined') {
+    document.body.dataset.stealth = sim.cat.stealthState;
+  }
+  return {
+    simTime: sim.simTime,
+    hunger: sim.needs.hunger,
+    warmth: sim.needs.warmth,
+    wetness: sim.needs.wetness,
+    ateCount: sim.needs.ateCount,
+    weatherPhase: sim.weatherPhase,
+    goalText: getGoalBannerText(sim),
+    shelterStatus: sim.cat.shelterStatus,
+    sneaking: sim.cat.sneaking,
+    sniffing: sim.cat.sniffing,
+    resting: sim.cat.resting,
+    hidden: sim.cat.hidden,
+    hiddenReason: sim.cat.hiddenReason,
+    stealthState: sim.cat.stealthState,
+    exposure: sim.cat.exposure,
+    suspicion: sim.shopkeeper.suspicion,
+    interaction: sim.interaction ? { ...sim.interaction } : null,
+    onboardingHint: sim.onboarding.activeHint,
+    shopkeeperAlertLevel:
+      sim.shopkeeper.mode === 'APPROACH'
+        ? 'approach'
+        : sim.shopkeeper.mode === 'ALERT'
+        ? 'alert'
+        : 'calm',
+  };
+}
+
+export default function ForgottenFelineGame() {
+  const canvasMountRef = useRef<HTMLDivElement | null>(null);
+
+  const [screen, setScreen] = useState<ScreenState>('title');
+  const [progress, setProgress] = useState<ProgressRecord>(() =>
+    createDefaultProgress()
+  );
+  const [hud, setHud] = useState<HudSnapshot>(() =>
+    buildHudSnapshot(createInitialSimulationState(FIRST_BLOCK))
+  );
+  const [runSummary, setRunSummary] = useState<RunSummarySnapshot | null>(null);
+  const [webglError, setWebglError] = useState<string | null>(null);
+
+  // Authoritative mutable refs shared with the stable Three.js loop (never triggers remount)
+  const screenRef = useRef<ScreenState>('title');
+  const progressRef = useRef<ProgressRecord>(createDefaultProgress());
+  const simRef = useRef<SimulationState>(
+    createInitialSimulationState(FIRST_BLOCK)
+  );
+  const soundRef = useRef<SoundEngine | null>(null);
+  const controlsRef = useRef<ControlsManager | null>(null);
+  const cameraRigRef = useRef<IsometricCameraRig | null>(null);
+
+  const syncBodyState = useCallback((next: ScreenState) => {
+    screenRef.current = next;
+    setScreen(next);
+    if (typeof document !== 'undefined') {
+      document.body.dataset.state = next;
+    }
+  }, []);
+
+  const persistProgress = useCallback((next: ProgressRecord) => {
+    progressRef.current = next;
+    setProgress(next);
+    saveProgress(next);
+  }, []);
+
+  const startFreshRun = useCallback(() => {
+    const discovered = progressRef.current.discoveredLandmarks;
+    const fresh = createInitialSimulationState(FIRST_BLOCK, discovered);
+    simRef.current = fresh;
+    setRunSummary(null);
+    setHud(buildHudSnapshot(fresh));
+    controlsRef.current?.clearHeld();
+    soundRef.current?.unlock();
+    soundRef.current?.setPaused(false);
+    syncBodyState('playing');
+  }, [syncBodyState]);
+
+  const handlePauseToggle = useCallback(() => {
+    const cur = screenRef.current;
+    if (cur === 'playing') {
+      controlsRef.current?.clearHeld();
+      soundRef.current?.setPaused(true);
+      syncBodyState('paused');
+    } else if (cur === 'paused') {
+      controlsRef.current?.clearHeld();
+      soundRef.current?.setPaused(false);
+      syncBodyState('playing');
+    }
+  }, [syncBodyState]);
+
+  const handleReturnTitle = useCallback(() => {
+    const discovered = progressRef.current.discoveredLandmarks;
+    const fresh = createInitialSimulationState(FIRST_BLOCK, discovered);
+    simRef.current = fresh;
+    setRunSummary(null);
+    setHud(buildHudSnapshot(fresh));
+    controlsRef.current?.clearHeld();
+    soundRef.current?.setPaused(false);
+    syncBodyState('title');
+  }, [syncBodyState]);
+
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<PlayerSettings>) => {
+      const cur = progressRef.current;
+      const nextSettings: PlayerSettings = { ...cur.settings, ...patch };
+      const updated: ProgressRecord = { ...cur, settings: nextSettings };
+      persistProgress(updated);
+      soundRef.current?.applySettings(nextSettings);
+    },
+    [persistProgress]
+  );
+
+  const handleToggleMute = useCallback(() => {
+    const curMuted = progressRef.current.settings.muted;
+    handleUpdateSettings({ muted: !curMuted });
+  }, [handleUpdateSettings]);
+
+  // Keep latest callbacks in refs so mount-once useEffect stays completely stable
+  const callbacksRef = useRef({
+    startFreshRun,
+    handlePauseToggle,
+    handleToggleMute,
+    persistProgress,
+    syncBodyState,
+  });
+  useEffect(() => {
+    callbacksRef.current = {
+      startFreshRun,
+      handlePauseToggle,
+      handleToggleMute,
+      persistProgress,
+      syncBodyState,
+    };
+  }, [
+    startFreshRun,
+    handlePauseToggle,
+    handleToggleMute,
+    persistProgress,
+    syncBodyState,
+  ]);
+
+  // Mount Three.js scene, audio, controls, and fixed-60Hz simulation loop ONCE
+  useEffect(() => {
+    const container = canvasMountRef.current;
+    if (!container) return;
+
+    // Load saved progress from localStorage safely
+    const loaded = loadProgress();
+    progressRef.current = loaded;
+    setProgress(loaded);
+    simRef.current = createInitialSimulationState(
+      FIRST_BLOCK,
+      loaded.discoveredLandmarks
+    );
+    setHud(buildHudSnapshot(simRef.current));
+
+    // Check ?autostart=1 query param
+    const params = new URLSearchParams(window.location.search);
+    const shouldAutostart = params.get('autostart') === '1';
+
+    // Initialize Web Audio engine
+    const sound = new SoundEngine();
+    sound.applySettings(loaded.settings);
+    soundRef.current = sound;
+
+    // Initialize unified input manager
+    const controls = new ControlsManager({
+      onPause: () => {
+        if (screenRef.current === 'playing' || screenRef.current === 'paused') {
+          callbacksRef.current.handlePauseToggle();
+        }
+      },
+      onMute: () => {
+        callbacksRef.current.handleToggleMute();
+      },
+      onStartKey: () => {
+        if (screenRef.current === 'title') {
+          callbacksRef.current.startFreshRun();
+        }
+      },
+    });
+    controls.attach();
+    controlsRef.current = controls;
+
+    // Pause cleanly on tab hide (visibilitychange)
+    const onVisibilityChange = () => {
+      if (document.hidden && screenRef.current === 'playing') {
+        controls.clearHeld();
+        sound.setPaused(true);
+        callbacksRef.current.syncBodyState('paused');
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    // Initialize Three.js Scene & Managed Renderer
+    const scene = new THREE.Scene();
+    let managed: ReturnType<typeof createManagedRenderer>;
+    try {
+      managed = createManagedRenderer(container, scene);
+    } catch {
+      setWebglError(
+        'WebGL rendering is unavailable in this browser context. Please enable hardware or software WebGL to play Forgotten Feline.'
+      );
+      return () => {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        controls.detach();
+        sound.dispose();
+      };
+    }
+
+    const { renderer, isSoftwareGl } = managed;
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setWebglError('Graphics context was lost. Waiting to restore...');
+    };
+    const onContextRestored = () => {
+      setWebglError(null);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const textures = createProceduralTextures(maxAniso);
+    const town = createTownVisual(scene, FIRST_BLOCK, textures, isSoftwareGl);
+    const catVisual = createCatVisual(textures.contactShadowTex);
+    const clerkVisual = createShopkeeperVisual(textures.contactShadowTex);
+    scene.add(catVisual.root);
+    scene.add(clerkVisual.root);
+
+    const camRig = new IsometricCameraRig(
+      Math.max(1, container.clientWidth),
+      Math.max(1, container.clientHeight)
+    );
+    cameraRigRef.current = camRig;
+
+    if (shouldAutostart) {
+      const s = simRef.current;
+      camRig.snapTo(s.cat.x, s.cat.y + 0.4, s.cat.z);
+      callbacksRef.current.syncBodyState('playing');
+    } else {
+      camRig.snapTo(-2.6, 0.8, 4.4);
+      callbacksRef.current.syncBodyState('title');
+    }
+
+    // Paint initial frame synchronously so the live 3D harbour town is visible immediately at t=0ms
+    town.update(
+      simRef.current,
+      0,
+      0.016,
+      progressRef.current.settings.rainParticlesEnabled
+    );
+    catVisual.update(simRef.current.cat, simRef.current.needs.wetness, 0, 0.016);
+    clerkVisual.update(simRef.current.shopkeeper, 0, 0.016);
+
+    // Pre-compile shaders on real GPU (skip on software WebGL per threejs skill)
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camRig.camera);
+    }
+    renderer.render(scene, camRig.camera);
+
+    // Live ResizeObserver for accurate viewport fitting
+    const handleResize = () => {
+      if (!container) return;
+      const w = Math.max(1, container.clientWidth);
+      const h = Math.max(1, container.clientHeight);
+      camRig.resize(w, h);
+      renderer.setSize(w, h, false);
+      renderer.render(scene, camRig.camera);
+    };
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(container);
+    window.addEventListener('resize', handleResize);
+
+    // Expose invisible programmatic test handle (no visible debug UI)
+    const testApi = {
+      getState: () => ({
+        screen: screenRef.current,
+        simTime: simRef.current.simTime,
+        weatherPhase: simRef.current.weatherPhase,
+        cat: { ...simRef.current.cat },
+        needs: { ...simRef.current.needs },
+        shopkeeper: { ...simRef.current.shopkeeper },
+        outcome: simRef.current.outcome,
+        interaction: simRef.current.interaction,
+      }),
+      advanceTime: (seconds: number) => {
+        const steps = Math.max(1, Math.round(seconds / FIXED_DT));
+        for (let i = 0; i < steps; i++) {
+          stepSimulation(
+            simRef.current,
+            {
+              moveX: 0,
+              moveY: 0,
+              sneak: false,
+              sniff: false,
+              interactPressed: false,
+              jumpPressed: false,
+            },
+            FIXED_DT,
+            FIRST_BLOCK
+          );
+        }
+        setHud(buildHudSnapshot(simRef.current));
+      },
+    };
+    (window as unknown as Record<string, unknown>).__FORGOTTEN_FELINE__ = testApi;
+
+    // Fixed-60Hz simulation loop with capped backlog & throttled React HUD updates
+    let disposed = false;
+    let lastNow = performance.now();
+    let accumulator = 0;
+    let visualTime = 0;
+    let hudTimer = 0;
+
+    let prevEat = 0;
+    let prevJump = 0;
+    let prevLand = 0;
+    let prevAlert = 0;
+    let prevDoor = 0;
+    let prevRest = 0;
+
+    const tick = () => {
+      if (disposed) return;
+
+      const now = performance.now();
+      const rawDt = Math.max(0.001, (now - lastNow) / 1000);
+      lastNow = now;
+      // Clamp dt safely so tab switches never tunnel while software-WebGL keeps responsive pacing
+      const dt = Math.min(rawDt, isSoftwareGl ? 0.12 : 0.05);
+
+      const mode = screenRef.current;
+      const sim = simRef.current;
+
+      if (mode === 'playing') {
+        visualTime += dt;
+        accumulator = Math.min(accumulator + dt, FIXED_DT * 8);
+
+        let newlyDiscoveredAll: string[] = [];
+        while (accumulator >= FIXED_DT && sim.outcome === 'active') {
+          const input = controls.sample();
+          const res = stepSimulation(sim, input, FIXED_DT, FIRST_BLOCK);
+          if (res.newlyDiscovered.length > 0) {
+            newlyDiscoveredAll = newlyDiscoveredAll.concat(res.newlyDiscovered);
+          }
+          accumulator -= FIXED_DT;
+        }
+
+        // Persist any new landmark discoveries immediately
+        if (newlyDiscoveredAll.length > 0) {
+          const cur = progressRef.current;
+          const merged = [
+            ...new Set([...cur.discoveredLandmarks, ...newlyDiscoveredAll]),
+          ];
+          callbacksRef.current.persistProgress({
+            ...cur,
+            discoveredLandmarks: merged,
+          });
+        }
+
+        // Trigger procedural audio & squash cues on simulation event transitions
+        if (sim.events.eatCount > prevEat) {
+          prevEat = sim.events.eatCount;
+          sound.playEat();
+        }
+        if (sim.events.jumpCount > prevJump) {
+          prevJump = sim.events.jumpCount;
+          sound.playJump();
+        }
+        if (sim.events.landCount > prevLand) {
+          prevLand = sim.events.landCount;
+          sound.playLand();
+          catVisual.triggerLandingSquash();
+        }
+        if (sim.events.alertCount > prevAlert) {
+          prevAlert = sim.events.alertCount;
+          sound.playAlert();
+        }
+        if (sim.events.doorCloseCount > prevDoor) {
+          prevDoor = sim.events.doorCloseCount;
+          sound.playDoorClose();
+        }
+        if (sim.events.restToggleCount > prevRest) {
+          prevRest = sim.events.restToggleCount;
+          sound.playRestPurr();
+        }
+
+        // Update ambient rain & wind audio
+        sound.updateAmbience(
+          sim.rainIntensity,
+          sim.windIntensity,
+          sim.cat.shelterStatus !== 'exposed'
+        );
+
+        // Handle outcome transition (Victory / Defeat)
+        if (sim.outcome !== 'active') {
+          controls.clearHeld();
+          const bedObj = FIRST_BLOCK.beds.find((b) => b.id === sim.completedBedId);
+          const summary: RunSummarySnapshot = {
+            outcome: sim.outcome,
+            clearTimeSec: sim.simTime,
+            ateCount: sim.needs.ateCount,
+            completedBedName: bedObj?.name ?? null,
+            discoveredCount: sim.discoveredLandmarks.length,
+            totalLandmarks: FIRST_BLOCK.landmarks.length,
+          };
+          setRunSummary(summary);
+          setHud(buildHudSnapshot(sim));
+
+          if (sim.outcome === 'survived') {
+            sound.playVictory();
+            const cur = progressRef.current;
+            const completedBeds = sim.completedBedId
+              ? [...new Set([...cur.completedBeds, sim.completedBedId])]
+              : cur.completedBeds;
+            const bestTime =
+              cur.bestClearTimeSec === null
+                ? sim.simTime
+                : Math.min(cur.bestClearTimeSec, sim.simTime);
+            callbacksRef.current.persistProgress({
+              ...cur,
+              firstRainCompleted: true,
+              completedBeds,
+              bestClearTimeSec: bestTime,
+              discoveredLandmarks: [
+                ...new Set([
+                  ...cur.discoveredLandmarks,
+                  ...sim.discoveredLandmarks,
+                ]),
+              ],
+            });
+          }
+          callbacksRef.current.syncBodyState('gameover');
+        }
+
+        // Smooth camera follow
+        camRig.updateFollow(
+          sim.cat.x,
+          sim.cat.y,
+          sim.cat.z,
+          sim.cat.facing,
+          dt
+        );
+
+        // Throttle React HUD reconciliation to ~10 Hz (never 60 Hz!)
+        hudTimer += dt;
+        if (hudTimer >= 0.1) {
+          hudTimer = 0;
+          setHud(buildHudSnapshot(sim));
+        }
+      } else if (mode === 'title') {
+        visualTime += dt;
+        // Reset event trackers whenever back at title
+        prevEat = sim.events.eatCount;
+        prevJump = sim.events.jumpCount;
+        prevLand = sim.events.landCount;
+        prevAlert = sim.events.alertCount;
+        prevDoor = sim.events.doorCloseCount;
+        prevRest = sim.events.restToggleCount;
+
+        // Ambient twilight hero framing on Title screen
+        camRig.updateTitleHero(visualTime, dt);
+      }
+
+      // Sync visual meshes & render frame
+      const activeVisualDt = mode === 'paused' ? 0 : dt;
+      town.update(
+        sim,
+        visualTime,
+        activeVisualDt,
+        progressRef.current.settings.rainParticlesEnabled
+      );
+      catVisual.update(sim.cat, sim.needs.wetness, visualTime, activeVisualDt);
+      clerkVisual.update(sim.shopkeeper, visualTime, activeVisualDt);
+
+      renderer.render(scene, camRig.camera);
+      managed.scheduleNext(tick);
+    };
+
+    // Start render loop
+    managed.scheduleNext(tick);
+
+    return () => {
+      disposed = true;
+      managed.cancelPendingFrame();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('resize', handleResize);
+      resizeObserver.disconnect();
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+      controls.detach();
+      sound.dispose();
+      catVisual.dispose();
+      clerkVisual.dispose();
+      town.dispose();
+      textures.dispose();
+      managed.dispose();
+      delete (window as unknown as Record<string, unknown>).__FORGOTTEN_FELINE__;
+    };
+  }, []);
+
+  return (
+    <main className="relative w-screen h-screen overflow-hidden bg-[#0e1624]">
+      {/* Isolated WebGL canvas mount — sibling to React HUD overlays */}
+      <div
+        ref={canvasMountRef}
+        data-testid="game-canvas-mount"
+        className="absolute inset-0 w-full h-full"
+      />
+
+      {/* Graceful WebGL fallback */}
+      {webglError && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-[#0e1624]/95 text-center">
+          <div className="max-w-md space-y-3">
+            <h1 className="font-display text-2xl font-semibold text-[#f5efe4]">
+              Forgotten Feline
+            </h1>
+            <p className="text-sm text-[#c5d1e2]">{webglError}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Title Screen */}
+      {screen === 'title' && !webglError && (
+        <TitleOverlay progress={progress} onStart={startFreshRun} />
+      )}
+
+      {/* Active Gameplay HUD */}
+      {(screen === 'playing' || screen === 'paused') && !webglError && (
+        <GameHud
+          hud={hud}
+          muted={progress.settings.muted}
+          onToggleMute={handleToggleMute}
+          onPause={handlePauseToggle}
+          onStickChange={(x, y) => controlsRef.current?.setTouchStick(x, y)}
+          onSneakChange={(active) => controlsRef.current?.setTouchSneak(active)}
+          onSniffChange={(active) => controlsRef.current?.setTouchSniff(active)}
+          onInteract={() => controlsRef.current?.triggerInteract()}
+        />
+      )}
+
+      {/* Pause Modal */}
+      {screen === 'paused' && (
+        <PauseModal
+          settings={progress.settings}
+          discoveredIds={progress.discoveredLandmarks}
+          onResume={handlePauseToggle}
+          onRestart={startFreshRun}
+          onReturnTitle={handleReturnTitle}
+          onUpdateSettings={handleUpdateSettings}
+        />
+      )}
+
+      {/* Victory / Game Over Modal */}
+      {screen === 'gameover' && runSummary && (
+        <OutcomeModal
+          summary={runSummary}
+          onRetry={startFreshRun}
+          onReturnTitle={handleReturnTitle}
+        />
+      )}
+    </main>
+  );
+}
