@@ -8,10 +8,43 @@ export interface CatVisual {
   dispose: () => void;
 }
 
+const STENCIL_CAT = 1;
+
 /**
- * Builds a composite, articulated black stray cat (12+ parts) pivoted at bottom-center,
- * with a cool dusk rim sheen, wetness gloss response, golden eyes, animated limbs/tail,
- * crouch/jump/curl-up poses, and a restrained silhouette halo behind occluders.
+ * Adds a view-space fresnel rim term to a MeshStandardMaterial. With the
+ * orthographic iso camera the view vector is constant (0,0,1) in view space,
+ * so `1 - normal.z` is an exact, cheap rim factor.
+ */
+function addRimLight(mat: THREE.MeshStandardMaterial, color: number, strength: number) {
+  const uniforms = {
+    uRimColor: { value: new THREE.Color(color) },
+    uRimStrength: { value: strength },
+  };
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uRimColor = uniforms.uRimColor;
+    shader.uniforms.uRimStrength = uniforms.uRimStrength;
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform vec3 uRimColor;\nuniform float uRimStrength;'
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        float rimF = 1.0 - clamp(normal.z, 0.0, 1.0);
+        totalEmissiveRadiance += uRimColor * pow(rimF, 2.6) * uRimStrength;`
+      );
+  };
+  mat.customProgramCacheKey = () => 'cat-rim';
+  return uniforms;
+}
+
+/**
+ * Builds a sleek, articulated black stray cat pivoted at bottom-centre:
+ * slender torso, long legs, small wedge head with tall ears, glowing amber
+ * eyes, a 5-segment tail, a cool fresnel rim so the black coat reads on wet
+ * asphalt, wetness gloss, crouch / jump / curl-up poses, and a stencil-masked
+ * x-ray silhouette that shows only where the cat is hidden behind geometry.
  */
 export function createCatVisual(contactShadowTex: THREE.CanvasTexture): CatVisual {
   const root = new THREE.Group();
@@ -28,70 +61,79 @@ export function createCatVisual(contactShadowTex: THREE.CanvasTexture): CatVisua
     return m;
   };
 
-  // Coat material: deep charcoal-black with cool moonlight sheen; becomes glossier when wet
+  const stencilWrite = (m: THREE.Material) => {
+    m.stencilWrite = true;
+    m.stencilRef = STENCIL_CAT;
+    m.stencilFunc = THREE.AlwaysStencilFunc;
+    m.stencilZPass = THREE.ReplaceStencilOp;
+    return m;
+  };
+
+  // Coat: deep blue-black fur with cool moonlight rim; glossier when wet
   const coatMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x181c26,
-      roughness: 0.72,
-      metalness: 0.08,
-      emissive: 0x162238,
-      emissiveIntensity: 0.32,
+      color: 0x16181f,
+      roughness: 0.62,
+      metalness: 0.05,
     })
   );
+  stencilWrite(coatMat);
+  const rim = addRimLight(coatMat, 0x8fb0e8, 0.55);
 
-  // Rim highlight ridge along spine & ears so black cat reads crisply on wet dark asphalt
-  const rimMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x3b4d6b,
-      roughness: 0.4,
-      metalness: 0.15,
-      emissive: 0x3d557a,
-      emissiveIntensity: 0.45,
-    })
+  const innerEarMat = stencilWrite(
+    trackMat(new THREE.MeshStandardMaterial({ color: 0x3a2a30, roughness: 0.7 }))
+  );
+  const eyeMat = stencilWrite(
+    trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd23a,
+        emissive: 0xffc21a,
+        emissiveIntensity: 2.2,
+        roughness: 0.15,
+      })
+    )
+  );
+  const pupilMat = stencilWrite(
+    trackMat(new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.2 }))
+  );
+  const noseMat = stencilWrite(
+    trackMat(new THREE.MeshStandardMaterial({ color: 0x2a2026, roughness: 0.35 }))
   );
 
-  const eyeMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xffc233,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 1.35,
-      roughness: 0.2,
-    })
-  );
-
-  const noseMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x2d242a,
-      roughness: 0.35,
-    })
-  );
-
-  // Subtle silhouette cue rendered behind occluders (fences, car, walls)
-  const silhouetteMat = trackMat(
+  // X-ray silhouette: drawn only behind occluders and never over visible cat pixels
+  const ghostMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0x7ba4d9,
+      color: 0x86aef0,
       transparent: true,
-      opacity: 0.22,
-      depthTest: false,
+      opacity: 0.34,
       depthWrite: false,
+      depthFunc: THREE.GreaterDepth,
+      fog: false,
     })
   );
+  ghostMat.stencilWrite = true;
+  ghostMat.stencilRef = STENCIL_CAT;
+  ghostMat.stencilFunc = THREE.NotEqualStencilFunc;
+  ghostMat.stencilFail = THREE.KeepStencilOp;
+  ghostMat.stencilZFail = THREE.KeepStencilOp;
+  ghostMat.stencilZPass = THREE.KeepStencilOp;
 
   // Ground contact shadow
   const shadowMat = trackMat(
     new THREE.MeshBasicMaterial({
       map: contactShadowTex,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.6,
       depthWrite: false,
     })
   );
-  const shadowMesh = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.42, 20)), shadowMat);
+  const shadowMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.62, 0.95)), shadowMat);
   shadowMesh.rotation.x = -Math.PI / 2;
-  shadowMesh.position.y = 0.018;
+  shadowMesh.position.y = 0.036;
+  shadowMesh.renderOrder = 2;
   root.add(shadowMesh);
 
-  // Subtle diegetic ground stealth ring (visible when Hidden, Caution, or Spotted)
+  // Diegetic ground stealth ring (Hidden / Caution / Spotted)
   const stealthRingMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0x6ba8dc,
@@ -101,310 +143,324 @@ export function createCatVisual(contactShadowTex: THREE.CanvasTexture): CatVisua
       depthWrite: false,
     })
   );
-  const stealthRing = new THREE.Mesh(
-    trackGeo(new THREE.RingGeometry(0.36, 0.45, 24)),
-    stealthRingMat
-  );
+  const stealthRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.36, 0.44, 32)), stealthRingMat);
   stealthRing.rotation.x = -Math.PI / 2;
-  stealthRing.position.y = 0.024;
+  stealthRing.position.y = 0.04;
   stealthRing.visible = false;
+  stealthRing.renderOrder = 3;
   root.add(stealthRing);
 
-  // Main articulated rig
   const rig = new THREE.Group();
   root.add(rig);
 
-  // Silhouette helper ghost (kept very restrained, only visible when occluded)
-  const silhouetteMesh = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.14, 0.28, 6, 10)),
-    silhouetteMat
-  );
-  silhouetteMesh.rotation.x = Math.PI / 2;
-  silhouetteMesh.position.set(0, 0.22, 0.02);
-  silhouetteMesh.renderOrder = 2;
-  rig.add(silhouetteMesh);
-
-  // Primary silhouette: sculpted torso + haunches + chest
-  const bodyGroup = new THREE.Group();
-  bodyGroup.position.set(0, 0.23, 0);
-  rig.add(bodyGroup);
-
-  const torso = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.125, 0.30, 8, 12)),
-    coatMat
-  );
-  torso.rotation.x = Math.PI / 2;
-  torso.castShadow = true;
-  torso.receiveShadow = true;
-  bodyGroup.add(torso);
-
-  // Subtle cool-lit spine ridge for high figure-ground contrast
-  const spineSheen = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.065, 0.24, 6, 8)),
-    rimMat
-  );
-  spineSheen.rotation.x = Math.PI / 2;
-  spineSheen.position.set(0, 0.072, -0.01);
-  spineSheen.scale.set(1.0, 1.0, 0.42);
-  bodyGroup.add(spineSheen);
-
-  const chest = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.115, 10, 10)), coatMat);
-  chest.position.set(0, 0.01, 0.16);
-  chest.scale.set(0.95, 1.05, 1.0);
-  chest.castShadow = true;
-  bodyGroup.add(chest);
-
-  const haunch = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.125, 10, 10)), coatMat);
-  haunch.position.set(0, 0.01, -0.15);
-  haunch.scale.set(0.98, 1.05, 1.05);
-  haunch.castShadow = true;
-  bodyGroup.add(haunch);
-
-  // Head assembly
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.11, 0.25);
-  bodyGroup.add(headGroup);
-
-  const cranium = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.105, 12, 10)), coatMat);
-  cranium.scale.set(1.02, 0.94, 1.06);
-  cranium.castShadow = true;
-  headGroup.add(cranium);
-
-  const muzzle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 8, 8)), coatMat);
-  muzzle.position.set(0, -0.025, 0.09);
-  muzzle.scale.set(1.05, 0.78, 0.9);
-  headGroup.add(muzzle);
-
-  const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.016, 6, 6)), noseMat);
-  nose.position.set(0, -0.012, 0.135);
-  headGroup.add(nose);
-
-  // Pointed ears
-  const earGeo = trackGeo(new THREE.ConeGeometry(0.042, 0.105, 4));
-  const earL = new THREE.Mesh(earGeo, coatMat);
-  earL.position.set(0.062, 0.095, -0.01);
-  earL.rotation.set(0.12, 0.2, -0.22);
-  earL.castShadow = true;
-  headGroup.add(earL);
-
-  const earR = new THREE.Mesh(earGeo, coatMat);
-  earR.position.set(-0.062, 0.095, -0.01);
-  earR.rotation.set(0.12, -0.2, 0.22);
-  earR.castShadow = true;
-  headGroup.add(earR);
-
-  // Luminous golden eyes
-  const eyeGeo = trackGeo(new THREE.SphereGeometry(0.021, 8, 8));
-  const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeL.position.set(0.046, 0.018, 0.088);
-  eyeL.scale.set(0.95, 1.15, 0.65);
-  headGroup.add(eyeL);
-
-  const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-  eyeR.position.set(-0.046, 0.018, 0.088);
-  eyeR.scale.set(0.95, 1.15, 0.65);
-  headGroup.add(eyeR);
-
-  // Four articulated legs pivoted at hip/shoulder
-  const legGeo = trackGeo(new THREE.CapsuleGeometry(0.032, 0.15, 6, 8));
-  const pawGeo = trackGeo(new THREE.SphereGeometry(0.036, 7, 7));
-
-  function makeLeg(x: number, z: number): THREE.Group {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, -0.04, z);
-    const limb = new THREE.Mesh(legGeo, coatMat);
-    limb.position.y = -0.085;
-    limb.castShadow = true;
-    pivot.add(limb);
-    const paw = new THREE.Mesh(pawGeo, coatMat);
-    paw.position.set(0, -0.17, 0.02);
-    paw.scale.set(1.0, 0.65, 1.25);
-    pivot.add(paw);
-    bodyGroup.add(pivot);
-    return pivot;
+  const coatMeshes: THREE.Mesh[] = [];
+  function coat(geo: THREE.BufferGeometry, parent: THREE.Object3D, mat: THREE.Material = coatMat): THREE.Mesh {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    coatMeshes.push(m);
+    return m;
   }
 
-  const legFL = makeLeg(0.075, 0.15);
-  const legFR = makeLeg(-0.075, 0.15);
-  const legBL = makeLeg(0.08, -0.15);
-  const legBR = makeLeg(-0.08, -0.15);
+  // ---------- Body ----------
+  const bodyGroup = new THREE.Group();
+  bodyGroup.position.set(0, 0.215, 0);
+  rig.add(bodyGroup);
 
-  // Articulated 2-segment tail
-  const tailBase = new THREE.Group();
-  tailBase.position.set(0, 0.04, -0.24);
-  bodyGroup.add(tailBase);
+  const torso = coat(trackGeo(new THREE.CapsuleGeometry(0.088, 0.3, 8, 16)), bodyGroup);
+  torso.rotation.x = Math.PI / 2;
+  torso.scale.set(0.95, 1.0, 1.08);
 
-  const tailSeg1 = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.026, 0.22, 6, 8)),
-    coatMat
-  );
-  tailSeg1.rotation.x = Math.PI / 2;
-  tailSeg1.position.set(0, 0.02, -0.12);
-  tailSeg1.castShadow = true;
-  tailBase.add(tailSeg1);
+  const chest = coat(trackGeo(new THREE.SphereGeometry(0.094, 14, 12)), bodyGroup);
+  chest.position.set(0, 0.0, 0.15);
+  chest.scale.set(0.95, 1.08, 1.0);
 
-  const tailTipPivot = new THREE.Group();
-  tailTipPivot.position.set(0, 0.04, -0.23);
-  tailBase.add(tailTipPivot);
+  const haunchGeo = trackGeo(new THREE.SphereGeometry(0.098, 14, 12));
+  const haunch = coat(haunchGeo, bodyGroup);
+  haunch.position.set(0, 0.012, -0.15);
+  haunch.scale.set(1.0, 1.05, 1.08);
+  // Thigh muscles
+  for (const sx of [-1, 1]) {
+    const thigh = coat(haunchGeo, bodyGroup);
+    thigh.position.set(sx * 0.05, -0.02, -0.14);
+    thigh.scale.set(0.55, 0.85, 0.85);
+  }
 
-  const tailSeg2 = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.021, 0.18, 6, 8)),
-    coatMat
-  );
-  tailSeg2.rotation.x = Math.PI / 2 - 0.35;
-  tailSeg2.position.set(0, 0.03, -0.09);
-  tailTipPivot.add(tailSeg2);
+  // Neck rising to the head
+  const neck = coat(trackGeo(new THREE.CapsuleGeometry(0.052, 0.08, 6, 10)), bodyGroup);
+  neck.position.set(0, 0.07, 0.235);
+  neck.rotation.x = 0.85;
+
+  // ---------- Head ----------
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.125, 0.29);
+  bodyGroup.add(headGroup);
+
+  const cranium = coat(trackGeo(new THREE.SphereGeometry(0.072, 16, 12)), headGroup);
+  cranium.scale.set(1.0, 0.9, 1.04);
+  const cheekGeo = trackGeo(new THREE.SphereGeometry(0.045, 10, 8));
+  for (const sx of [-1, 1]) {
+    const cheek = coat(cheekGeo, headGroup);
+    cheek.position.set(sx * 0.035, -0.022, 0.03);
+  }
+  const muzzle = coat(trackGeo(new THREE.SphereGeometry(0.036, 10, 8)), headGroup);
+  muzzle.position.set(0, -0.025, 0.068);
+  muzzle.scale.set(1.05, 0.78, 0.95);
+  const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.011, 6, 5)), noseMat);
+  nose.position.set(0, -0.012, 0.099);
+  headGroup.add(nose);
+
+  // Tall pointed ears with darker inner ear
+  const earGeo = trackGeo(new THREE.ConeGeometry(0.036, 0.095, 4, 1));
+  const innerEarGeo = trackGeo(new THREE.ConeGeometry(0.022, 0.065, 3, 1));
+  for (const sx of [-1, 1]) {
+    const ear = coat(earGeo, headGroup);
+    ear.position.set(sx * 0.043, 0.072, -0.008);
+    ear.rotation.set(-0.08, sx * 0.5, -sx * 0.26);
+    const inner = new THREE.Mesh(innerEarGeo, innerEarMat);
+    inner.position.set(0, -0.008, 0.012);
+    inner.rotation.y = -sx * 0.5;
+    ear.add(inner);
+  }
+
+  // Glowing almond eyes with slit pupils
+  const eyeGeo = trackGeo(new THREE.SphereGeometry(0.016, 10, 8));
+  const pupilGeo = trackGeo(new THREE.BoxGeometry(0.004, 0.018, 0.004));
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(sx * 0.031, 0.006, 0.058);
+    eye.scale.set(1.2, 0.85, 0.6);
+    eye.rotation.z = sx * 0.25;
+    headGroup.add(eye);
+    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+    pupil.position.set(sx * 0.031, 0.006, 0.0675);
+    headGroup.add(pupil);
+  }
+
+  // ---------- Legs (pivot at shoulder / hip) ----------
+  const upperLegGeo = trackGeo(new THREE.CapsuleGeometry(0.026, 0.09, 6, 8));
+  const lowerLegGeo = trackGeo(new THREE.CapsuleGeometry(0.019, 0.09, 6, 8));
+  const pawGeo = trackGeo(new THREE.SphereGeometry(0.026, 8, 6));
+
+  interface Leg {
+    pivot: THREE.Group;
+    knee: THREE.Group;
+  }
+  function makeLeg(x: number, z: number, back: boolean): Leg {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, -0.01, z);
+    bodyGroup.add(pivot);
+    const upper = coat(upperLegGeo, pivot);
+    upper.position.y = -0.055;
+    if (back) upper.scale.set(1.25, 1.0, 1.3);
+    const knee = new THREE.Group();
+    knee.position.y = -0.11;
+    pivot.add(knee);
+    const lower = coat(lowerLegGeo, knee);
+    lower.position.y = -0.045;
+    const paw = coat(pawGeo, knee);
+    paw.position.set(0, -0.095, 0.012);
+    paw.scale.set(1.0, 0.6, 1.3);
+    return { pivot, knee };
+  }
+  const legFL = makeLeg(0.048, 0.16, false);
+  const legFR = makeLeg(-0.048, 0.16, false);
+  const legBL = makeLeg(0.055, -0.16, true);
+  const legBR = makeLeg(-0.055, -0.16, true);
+
+  // ---------- Tail: 5-segment chain ----------
+  const tailRoot = new THREE.Group();
+  tailRoot.position.set(0, 0.035, -0.235);
+  bodyGroup.add(tailRoot);
+  const tailJoints: THREE.Group[] = [];
+  {
+    let parent: THREE.Object3D = tailRoot;
+    const segLen = 0.068;
+    for (let i = 0; i < 5; i++) {
+      const joint = new THREE.Group();
+      if (i > 0) joint.position.set(0, 0, -segLen);
+      parent.add(joint);
+      const r = 0.019 - i * 0.0018;
+      const seg = coat(trackGeo(new THREE.CapsuleGeometry(r, segLen, 4, 8)), joint);
+      seg.rotation.x = Math.PI / 2;
+      seg.position.z = -segLen / 2;
+      tailJoints.push(joint);
+      parent = joint;
+    }
+  }
+
+  // X-ray ghost twins for every coat mesh (inherit transforms as children)
+  for (const m of coatMeshes) {
+    const ghost = new THREE.Mesh(m.geometry, ghostMat);
+    ghost.renderOrder = 20;
+    ghost.castShadow = false;
+    m.add(ghost);
+  }
 
   // Squash-and-stretch spring state
   let squashY = 1;
   let squashXZ = 1;
-
   function triggerLandingSquash(): void {
-    squashY = 0.74;
-    squashXZ = 1.22;
+    squashY = 0.76;
+    squashXZ = 1.18;
   }
+
+  const setLeg = (leg: Leg, hip: number, knee: number, k: number) => {
+    leg.pivot.rotation.x = THREE.MathUtils.lerp(leg.pivot.rotation.x, hip, k);
+    leg.knee.rotation.x = THREE.MathUtils.lerp(leg.knee.rotation.x, knee, k);
+  };
+
+  const HERO = 1.55;
 
   function update(state: CatState, wetness: number, time: number, dt: number): void {
     root.position.set(state.x, state.y, state.z);
     rig.rotation.y = state.facing;
 
-    // Wet coat becomes visibly glossier & darker; hidden state deepens shadow blend
-    coatMat.roughness = THREE.MathUtils.lerp(0.72, 0.18, wetness);
-    coatMat.metalness = THREE.MathUtils.lerp(0.08, 0.22, wetness);
-    if (state.hidden) {
-      coatMat.emissive.setHex(0x0c192e);
-      coatMat.emissiveIntensity = 0.52;
-      rimMat.emissive.setHex(0x5288bd);
-      rimMat.emissiveIntensity = 0.72;
-      silhouetteMat.opacity = 0.32;
-    } else {
-      coatMat.emissive.setHex(0x162238);
-      coatMat.emissiveIntensity = 0.32;
-      rimMat.emissive.setHex(0x3d557a);
-      rimMat.emissiveIntensity = THREE.MathUtils.lerp(0.42, 0.85, wetness);
-      silhouetteMat.opacity = 0.2;
-    }
+    // Wet coat: glossier, slightly spikier rim; hidden: deeper blend + cooler rim
+    coatMat.roughness = THREE.MathUtils.lerp(0.62, 0.2, wetness);
+    coatMat.metalness = THREE.MathUtils.lerp(0.05, 0.2, wetness);
+    rim.uRimStrength.value = state.hidden ? 0.32 : THREE.MathUtils.lerp(0.55, 0.85, wetness);
+    rim.uRimColor.value.setHex(state.hidden ? 0x5f86c8 : 0x8fb0e8);
+    ghostMat.opacity = state.hidden ? 0.42 : 0.32;
 
     // Diegetic stealth ground ring cues
     if (state.stealthState === 'spotted') {
       stealthRing.visible = true;
       stealthRingMat.color.setHex(0xef6b4a);
-      stealthRingMat.opacity = 0.66;
+      stealthRingMat.opacity = 0.7;
     } else if (state.stealthState === 'caution') {
       stealthRing.visible = true;
       stealthRingMat.color.setHex(0xf5b841);
-      stealthRingMat.opacity = 0.55;
+      stealthRingMat.opacity = 0.6;
     } else if (state.stealthState === 'hidden') {
       stealthRing.visible = true;
       stealthRingMat.color.setHex(0x74b2e6);
-      stealthRingMat.opacity = 0.45;
+      stealthRingMat.opacity = 0.5;
     } else {
       stealthRing.visible = false;
     }
-    stealthRing.position.y = -state.y + 0.024;
+    stealthRing.position.y = -state.y + 0.04;
 
-    // Damped squash-and-stretch recovery
-    const dampK = 1 - Math.exp(-12 * dt);
-    squashY = THREE.MathUtils.lerp(squashY, 1, dampK);
-    squashXZ = THREE.MathUtils.lerp(squashXZ, 1, dampK);
+    const k = 1 - Math.exp(-12 * dt);
+    squashY = THREE.MathUtils.lerp(squashY, 1, k);
+    squashXZ = THREE.MathUtils.lerp(squashXZ, 1, k);
 
-    // Default reset
-    let targetBodyY = 0.23;
+    let targetBodyY = 0.215;
     let bodyPitch = 0;
     let headPitch = 0;
     let headYaw = 0;
-    let tailPitch = 0.32;
-    let tailYaw = Math.sin(time * 2.2) * 0.22;
-    let curlScaleZ = 1.0;
-    let curlScaleX = 1.0;
+    let tailLift = 0.5; // base upward curl of the tail
+    let tailSwish = Math.sin(time * 2.0) * 0.18;
+    let tailCurlYaw = 0;
+    let sx = HERO;
+    let sy = HERO;
+    let sz = HERO;
 
-    const hero = 1.22;
     if (state.pose === 'rest') {
-      // Curled-up warm sleeping ball
-      targetBodyY = 0.12;
-      curlScaleX = 1.32;
-      curlScaleZ = 0.76;
-      headPitch = 0.42;
-      headYaw = 0.55;
-      tailPitch = -0.15;
-      tailYaw = 1.15;
-      legFL.rotation.x = 1.1;
-      legFR.rotation.x = 1.1;
-      legBL.rotation.x = -1.1;
-      legBR.rotation.x = -1.1;
-      // Gentle breathing pulse
-      const breath = Math.sin(time * 2.4) * 0.03;
-      rig.scale.set((curlScaleX + breath) * hero, (0.82 + breath) * hero, (curlScaleZ + breath) * hero);
+      // Curled-up loaf with tail wrapped round
+      targetBodyY = 0.1;
+      headPitch = 0.5;
+      headYaw = 0.7;
+      tailLift = -0.25;
+      tailSwish = 0;
+      tailCurlYaw = 0.55;
+      setLeg(legFL, 1.35, -1.2, k);
+      setLeg(legFR, 1.35, -1.2, k);
+      setLeg(legBL, -1.25, 1.6, k);
+      setLeg(legBR, -1.25, 1.6, k);
+      const breath = Math.sin(time * 2.2) * 0.025;
+      sx = (1.22 + breath) * HERO;
+      sy = (0.82 + breath) * HERO;
+      sz = (0.8 + breath) * HERO;
     } else if (state.pose === 'jump') {
-      targetBodyY = 0.26;
-      const t = state.jump.active
-        ? state.jump.elapsed / Math.max(0.01, state.jump.duration)
-        : 0.5;
-      bodyPitch = THREE.MathUtils.lerp(-0.42, 0.36, t);
-      legFL.rotation.x = -0.75;
-      legFR.rotation.x = -0.68;
-      legBL.rotation.x = 0.85;
-      legBR.rotation.x = 0.78;
-      tailPitch = -0.1;
-      tailYaw = 0;
-      rig.scale.set(0.88 * hero, 1.16 * hero, 1.12 * hero);
+      targetBodyY = 0.24;
+      const t = state.jump.active ? state.jump.elapsed / Math.max(0.01, state.jump.duration) : 0.5;
+      bodyPitch = THREE.MathUtils.lerp(-0.45, 0.35, t);
+      setLeg(legFL, -0.95, 0.4, k);
+      setLeg(legFR, -0.85, 0.35, k);
+      setLeg(legBL, 1.0, -0.2, k);
+      setLeg(legBR, 0.9, -0.15, k);
+      tailLift = 0.05;
+      tailSwish = 0;
+      sx = 0.92 * HERO;
+      sy = 1.06 * HERO;
+      sz = 1.1 * HERO;
     } else if (state.pose === 'sneak') {
-      // Low prowling crouch
-      targetBodyY = 0.165;
-      const gait = state.distanceWalked * 5.8;
+      // Low prowl: belly near ground, head forward, tail low & level
+      targetBodyY = 0.15;
+      const gait = state.distanceWalked * 7.2;
       const moving = Math.hypot(state.vx, state.vz) > 0.08;
-      const stride = moving ? Math.sin(gait) * 0.52 : 0;
-      legFL.rotation.x = stride;
-      legBR.rotation.x = stride;
-      legFR.rotation.x = -stride;
-      legBL.rotation.x = -stride;
-      headPitch = 0.14;
-      tailPitch = -0.18;
-      tailYaw = Math.sin(time * 3.4) * 0.14;
-      rig.scale.set(squashXZ * 1.04 * hero, squashY * 0.84 * hero, squashXZ * 1.08 * hero);
+      const s = moving ? Math.sin(gait) : 0;
+      const c = moving ? Math.cos(gait) : 0;
+      setLeg(legFL, -0.55 + s * 0.45, 0.9 - Math.max(0, c) * 0.4, k);
+      setLeg(legBR, 0.5 + s * 0.45, -0.85 + Math.max(0, c) * 0.4, k);
+      setLeg(legFR, -0.55 - s * 0.45, 0.9 - Math.max(0, -c) * 0.4, k);
+      setLeg(legBL, 0.5 - s * 0.45, -0.85 + Math.max(0, -c) * 0.4, k);
+      headPitch = 0.22;
+      tailLift = -0.05;
+      tailSwish = Math.sin(time * 3.2) * 0.12;
+      sx = squashXZ * HERO;
+      sy = squashY * HERO;
+      sz = squashXZ * 1.04 * HERO;
     } else if (state.pose === 'walk') {
-      // Nimble feline trot synced to distanceWalked
-      const gait = state.distanceWalked * 6.4;
-      const stride = Math.sin(gait) * 0.68;
-      const bob = Math.abs(Math.cos(gait)) * 0.025;
-      targetBodyY = 0.23 + bob;
-      legFL.rotation.x = stride;
-      legBR.rotation.x = stride;
-      legFR.rotation.x = -stride;
-      legBL.rotation.x = -stride;
-      tailPitch = 0.42;
-      tailYaw = Math.sin(gait * 0.5) * 0.28;
-      rig.scale.set(squashXZ * hero, squashY * hero, squashXZ * hero);
+      // Diagonal-pair trot with knee flex & shoulder bob
+      const gait = state.distanceWalked * 7.6;
+      const s = Math.sin(gait);
+      const c = Math.cos(gait);
+      targetBodyY = 0.215 + Math.abs(c) * 0.012;
+      setLeg(legFL, s * 0.55, Math.max(0, c) * 0.7, k);
+      setLeg(legBR, s * 0.5, -Math.max(0, c) * 0.6, k);
+      setLeg(legFR, -s * 0.55, Math.max(0, -c) * 0.7, k);
+      setLeg(legBL, -s * 0.5, -Math.max(0, -c) * 0.6, k);
+      headPitch = 0.05 + Math.sin(gait * 2) * 0.03;
+      tailLift = 0.2;
+      tailSwish = Math.sin(gait * 0.5) * 0.25;
+      sx = squashXZ * HERO;
+      sy = squashY * HERO;
+      sz = squashXZ * HERO;
     } else {
-      // Idle alert stance
-      const idleBreath = Math.sin(time * 2.6) * 0.008;
-      targetBodyY = 0.23 + idleBreath;
-      legFL.rotation.x = THREE.MathUtils.lerp(legFL.rotation.x, 0, dampK);
-      legFR.rotation.x = THREE.MathUtils.lerp(legFR.rotation.x, 0, dampK);
-      legBL.rotation.x = THREE.MathUtils.lerp(legBL.rotation.x, 0, dampK);
-      legBR.rotation.x = THREE.MathUtils.lerp(legBR.rotation.x, 0, dampK);
-      headYaw = state.sniffing ? Math.sin(time * 6.0) * 0.22 : Math.sin(time * 0.9) * 0.12;
-      headPitch = state.sniffing ? 0.28 : 0;
-      rig.scale.set(squashXZ * hero, squashY * hero, squashXZ * hero);
+      // Alert idle stance
+      targetBodyY = 0.215 + Math.sin(time * 2.4) * 0.004;
+      setLeg(legFL, 0, 0, k);
+      setLeg(legFR, 0, 0, k);
+      setLeg(legBL, 0.05, -0.1, k);
+      setLeg(legBR, 0.05, -0.1, k);
+      headYaw = Math.sin(time * 0.8) * 0.25;
+      headPitch = -0.05;
+      tailLift = 0.32;
+      sx = squashXZ * HERO;
+      sy = squashY * HERO;
+      sz = squashXZ * HERO;
     }
 
     if (state.sniffing && state.pose !== 'rest') {
-      headPitch = 0.32;
-      headYaw += Math.sin(time * 7.5) * 0.18;
+      headPitch = 0.38;
+      headYaw += Math.sin(time * 7.5) * 0.2;
     }
 
-    bodyGroup.position.y = THREE.MathUtils.lerp(bodyGroup.position.y, targetBodyY, dampK);
-    bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, bodyPitch, dampK);
-    headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, headPitch, dampK);
-    headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, headYaw, dampK);
-    tailBase.rotation.x = THREE.MathUtils.lerp(tailBase.rotation.x, tailPitch, dampK);
-    tailBase.rotation.y = THREE.MathUtils.lerp(tailBase.rotation.y, tailYaw, dampK);
-    tailTipPivot.rotation.y = Math.sin(time * 3.1 + 0.8) * 0.25;
+    rig.scale.set(sx, sy, sz);
+    bodyGroup.position.y = THREE.MathUtils.lerp(bodyGroup.position.y, targetBodyY, k);
+    bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, bodyPitch, k);
+    headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, headPitch, k);
+    headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, headYaw, k);
 
-    // Shadow shrinks slightly during jump
-    const shadowScale = Math.max(0.5, 1 - state.y * 0.28);
+    // Tail: base lifts, then each joint adds a little more curl & a travelling swish
+    tailRoot.rotation.x = THREE.MathUtils.lerp(tailRoot.rotation.x, tailLift, k);
+    for (let i = 0; i < tailJoints.length; i++) {
+      const j = tailJoints[i];
+      const wave = Math.sin(time * 2.6 - i * 0.7) * tailSwish;
+      // gentle upward hook toward the tip, like the reference silhouette
+      const targetX = i === 0 ? 0 : tailLift > 0.1 ? 0.04 + i * 0.03 : 0.03;
+      j.rotation.x = THREE.MathUtils.lerp(j.rotation.x, targetX, k);
+      j.rotation.y = THREE.MathUtils.lerp(j.rotation.y, wave + tailCurlYaw * (i > 0 ? 1 : 0.4), k);
+    }
+
+    // Contact shadow follows the ground, shrinks during jumps
+    const shadowScale = Math.max(0.5, 1 - state.y * 0.28) * (state.pose === 'rest' ? 1.05 : 1);
     shadowMesh.scale.set(shadowScale, shadowScale, 1);
-    shadowMesh.position.y = -state.y + 0.018;
+    shadowMesh.rotation.z = state.facing;
+    shadowMesh.position.y = -state.y + 0.036;
   }
 
   return {

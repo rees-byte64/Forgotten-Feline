@@ -35,6 +35,64 @@ import {
 
 type ScreenState = 'title' | 'playing' | 'paused' | 'gameover';
 
+/**
+ * Visual-only state for the title screen, staged like the key art: storm
+ * approaching, lamps lit, light drizzle, the clerk by the service door and the
+ * cat prowling along the storefront. Never fed to the simulation.
+ */
+function createTitleShowcaseState(): SimulationState {
+  const s = createInitialSimulationState(FIRST_BLOCK);
+  s.simTime = 140;
+  s.weatherPhase = 'warning';
+  s.rainIntensity = 0.32;
+  s.windIntensity = 0.6;
+  s.lampsActive = true;
+  s.needs.wetness = 0.35;
+  s.shopkeeper.x = -2.55;
+  s.shopkeeper.z = 3.85;
+  s.shopkeeper.facing = Math.PI / 2;
+  s.shopkeeper.headAngle = 0.35;
+  s.shopkeeper.mode = 'ROUTINE';
+  s.shopkeeper.carryingBox = false;
+  s.cat.y = 0;
+  s.cat.z = 8.7;
+  return s;
+}
+
+/** Ping-pong prowl along the sidewalk with short sniffing pauses at each end. */
+function animateTitleShowcase(s: SimulationState, t: number, dt: number): void {
+  const period = 16;
+  const p = t % period;
+  const x0 = -3.6;
+  const x1 = 3.0;
+  const walk = 6.5;
+  const speed = (x1 - x0) / walk;
+  const cat = s.cat;
+  let moving = true;
+  if (p < walk) {
+    cat.x = x0 + p * speed;
+    cat.facing = Math.PI / 2;
+  } else if (p < 8) {
+    cat.x = x1;
+    moving = false;
+    cat.facing = Math.PI / 2 + Math.min(1, (p - walk) / 1.5) * Math.PI;
+  } else if (p < 8 + walk) {
+    cat.x = x1 - (p - 8) * speed;
+    cat.facing = -Math.PI / 2;
+  } else {
+    cat.x = x0;
+    moving = false;
+    cat.facing = -Math.PI / 2 + Math.min(1, (p - 8 - walk) / 1.5) * Math.PI;
+  }
+  cat.z = 8.7;
+  cat.pose = moving ? 'sneak' : 'idle';
+  cat.sneaking = moving;
+  cat.sniffing = !moving;
+  cat.vx = moving ? speed : 0;
+  cat.vz = 0;
+  if (moving) cat.distanceWalked += speed * dt;
+}
+
 function buildHudSnapshot(sim: SimulationState): HudSnapshot {
   if (typeof document !== 'undefined') {
     document.body.dataset.stealth = sim.cat.stealthState;
@@ -269,6 +327,7 @@ export default function ForgottenFelineGame() {
     scene.add(catVisual.root);
     scene.add(clerkVisual.root);
 
+    const showcase = createTitleShowcaseState();
     const camRig = new IsometricCameraRig(
       Math.max(1, container.clientWidth),
       Math.max(1, container.clientHeight)
@@ -280,25 +339,22 @@ export default function ForgottenFelineGame() {
       camRig.snapTo(s.cat.x, s.cat.y + 0.4, s.cat.z);
       callbacksRef.current.syncBodyState('playing');
     } else {
-      camRig.snapTo(-2.6, 0.8, 4.4);
+      camRig.snapTo(-1.2, 0.6, 5.2);
       callbacksRef.current.syncBodyState('title');
     }
 
     // Paint initial frame synchronously so the live 3D harbour town is visible immediately at t=0ms
-    town.update(
-      simRef.current,
-      0,
-      0.016,
-      progressRef.current.settings.rainParticlesEnabled
-    );
-    catVisual.update(simRef.current.cat, simRef.current.needs.wetness, 0, 0.016);
-    clerkVisual.update(simRef.current.shopkeeper, 0, 0.016);
+    const firstSim = shouldAutostart ? simRef.current : showcase;
+    if (!shouldAutostart) animateTitleShowcase(showcase, 0, 0);
+    town.update(firstSim, 0, 0.016, progressRef.current.settings.rainParticlesEnabled);
+    catVisual.update(firstSim.cat, firstSim.needs.wetness, 0, 0.016);
+    clerkVisual.update(firstSim.shopkeeper, 0, 0.016);
 
     // Pre-compile shaders on real GPU (skip on software WebGL per threejs skill)
     if (!isSoftwareGl) {
       renderer.compile(scene, camRig.camera);
     }
-    renderer.render(scene, camRig.camera);
+    managed.render(camRig.camera);
 
     // Live ResizeObserver for accurate viewport fitting
     const handleResize = () => {
@@ -306,8 +362,8 @@ export default function ForgottenFelineGame() {
       const w = Math.max(1, container.clientWidth);
       const h = Math.max(1, container.clientHeight);
       camRig.resize(w, h);
-      renderer.setSize(w, h, false);
-      renderer.render(scene, camRig.camera);
+      managed.setSize(w, h);
+      managed.render(camRig.camera);
     };
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
@@ -343,6 +399,15 @@ export default function ForgottenFelineGame() {
           );
         }
         setHud(buildHudSnapshot(simRef.current));
+      },
+      /** Test-only: place the cat (ground level) to inspect interiors & framing. */
+      teleportCat: (x: number, z: number) => {
+        const c = simRef.current.cat;
+        c.x = x;
+        c.z = z;
+        c.y = 0;
+        c.lastValidPos = { x, y: 0, z };
+        camRig.snapTo(x, 0.4, z);
       },
     };
     (window as unknown as Record<string, unknown>).__FORGOTTEN_FELINE__ = testApi;
@@ -500,21 +565,23 @@ export default function ForgottenFelineGame() {
         prevRest = sim.events.restToggleCount;
 
         // Ambient twilight hero framing on Title screen
+        animateTitleShowcase(showcase, visualTime, dt);
         camRig.updateTitleHero(visualTime, dt);
       }
 
       // Sync visual meshes & render frame
       const activeVisualDt = mode === 'paused' ? 0 : dt;
+      const visualSim = mode === 'title' ? showcase : sim;
       town.update(
-        sim,
+        visualSim,
         visualTime,
         activeVisualDt,
         progressRef.current.settings.rainParticlesEnabled
       );
-      catVisual.update(sim.cat, sim.needs.wetness, visualTime, activeVisualDt);
-      clerkVisual.update(sim.shopkeeper, visualTime, activeVisualDt);
+      catVisual.update(visualSim.cat, visualSim.needs.wetness, visualTime, activeVisualDt);
+      clerkVisual.update(visualSim.shopkeeper, visualTime, activeVisualDt);
 
-      renderer.render(scene, camRig.camera);
+      managed.render(camRig.camera);
       managed.scheduleNext(tick);
     };
 
