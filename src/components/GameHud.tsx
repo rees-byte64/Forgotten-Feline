@@ -43,6 +43,7 @@ export interface HudSnapshot {
 interface GameHudProps {
   hud: HudSnapshot;
   muted: boolean;
+  useCssColdVignette?: boolean;
   onToggleMute: () => void;
   onPause: () => void;
   onStickChange: (x: number, y: number) => void;
@@ -80,6 +81,7 @@ function WeatherIcon({ phase }: { phase: WeatherPhase }) {
 export function GameHud({
   hud,
   muted,
+  useCssColdVignette = false,
   onToggleMute,
   onPause,
   onStickChange,
@@ -138,8 +140,8 @@ export function GameHud({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between">
-      {/* Subtle cold vignette when Warmth drops dangerously low */}
-      {isCold && (
+      {/* Subtle cold vignette fallback when post-processing frost shader is inactive (Low tier) */}
+      {isCold && useCssColdVignette && (
         <div
           className="fixed inset-0 pointer-events-none"
           style={{

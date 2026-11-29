@@ -8,6 +8,7 @@ import type {
 } from '../world/types';
 import { getCoverZoneAt, hasClearLineOfSight, isSolidBlocking } from './collision';
 import { CAT_HEIGHT } from '../world/firstBlock';
+import { normalizeAngle } from './math';
 
 export const STEALTH_CONFIG = {
   humanSightRange: 7.0, // metres
@@ -214,9 +215,7 @@ export function evaluateShopkeeperSight(
   // Check horizontal FOV relative to shopkeeper facing + head turn
   const lookDir = npc.facing + npc.headAngle;
   const angleToCat = Math.atan2(dx, dz);
-  let angleDiff = angleToCat - lookDir;
-  while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-  while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+  const angleDiff = normalizeAngle(angleToCat - lookDir);
 
   // Very close proximity (< 1.1m) has wider peripheral awareness
   const effectiveHalfFov =

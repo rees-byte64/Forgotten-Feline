@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import type { GraphicsQuality } from '../save/progress';
+import { CinematicPostShader, type PostFrameParams } from './postShaders';
+
+export type ResolvedQuality = 'low' | 'medium' | 'high';
 
 /**
  * Detects CPU/software WebGL renderers (SwiftShader, llvmpipe, WARP)
@@ -26,17 +31,42 @@ export function detectSoftwareWebGL(): boolean {
   }
 }
 
-/** `?quality=high|low` overrides GPU detection (useful for capture & testing). */
-function readQualityOverride(): 'high' | 'low' | null {
+/** `?quality=high|medium|low` overrides GPU detection (useful for capture & testing). */
+function readQualityOverride(): ResolvedQuality | null {
   if (typeof window === 'undefined') return null;
   const q = new URLSearchParams(window.location.search).get('quality');
-  return q === 'high' || q === 'low' ? q : null;
+  return q === 'high' || q === 'medium' || q === 'low' ? q : null;
+}
+
+/**
+ * Resolves a user preference (`auto | low | medium | high`) plus URL override
+ * and hardware capability into a concrete render tier.
+ */
+export function resolveGraphicsQuality(
+  pref: GraphicsQuality,
+  actualSoftwareGl: boolean
+): ResolvedQuality {
+  const override = readQualityOverride();
+  if (override) return override;
+  if (pref !== 'auto') return pref;
+  if (actualSoftwareGl) return 'low';
+  const isMobileViewport =
+    typeof window !== 'undefined' &&
+    (Math.min(window.innerWidth, window.innerHeight) < 600 ||
+      (window.matchMedia?.('(pointer: coarse)').matches ?? false));
+  return isMobileViewport ? 'medium' : 'high';
 }
 
 export interface ManagedRenderer {
   renderer: THREE.WebGLRenderer;
-  /** True when we are running the reduced-cost path (no shadows / no bloom). */
+  /** True when running the reduced-cost path (Low tier: no shadows / no post). */
   isSoftwareGl: boolean;
+  /** Active resolved quality tier. */
+  getQuality: () => ResolvedQuality;
+  /** Live quality switch (rebuilds composer passes cleanly without remounting scene). */
+  setQuality: (pref: GraphicsQuality) => ResolvedQuality;
+  /** Updates per-frame display-space post uniforms and dynamic HDR bloom. */
+  updatePost: (params: PostFrameParams) => void;
   envTexture: THREE.Texture | null;
   render: (camera: THREE.Camera) => void;
   setSize: (w: number, h: number) => void;
@@ -102,73 +132,36 @@ function buildDuskEnvironment(): THREE.Scene {
   return env;
 }
 
-/** Subtle cinematic vignette + cool shadow / warm highlight split-tone. */
-const GradeShader = {
-  uniforms: {
-    tDiffuse: { value: null as THREE.Texture | null },
-    uVignette: { value: 0.2 },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float uVignette;
-    varying vec2 vUv;
-    void main() {
-      vec4 col = texture2D(tDiffuse, vUv);
-      float luma = dot(col.rgb, vec3(0.2126, 0.7152, 0.0722));
-      // Split tone: push shadows toward indigo, highlights toward amber
-      vec3 shadowTint = vec3(0.97, 0.97, 1.04);
-      vec3 highTint = vec3(1.06, 1.0, 0.9);
-      col.rgb *= mix(shadowTint, highTint, smoothstep(0.08, 0.7, luma));
-      // Gentle desaturation of the cool ambient so warm practicals carry the colour
-      col.rgb = mix(vec3(luma), col.rgb, 0.86);
-      vec2 d = vUv - 0.5;
-      float v = 1.0 - dot(d, d) * uVignette * 2.2;
-      col.rgb *= clamp(v, 0.0, 1.0);
-      gl_FragColor = col;
-    }
-  `,
-};
-
 /**
- * Creates a configured Three.js WebGLRenderer with ACESFilmic tone mapping,
- * SRGB color space, a dusk PMREM environment, optional bloom + grade
- * post-processing, a software-WebGL guard, and `afterDraw()` loop pacing for
- * headless/software WebGL.
+ * Creates a configured Three.js WebGLRenderer with NeutralToneMapping,
+ * SRGB color space, a dusk PMREM environment, a tiered EffectComposer
+ * (GTAO + HDR UnrealBloom + OutputPass + CinematicPostShader), live quality
+ * switching, and `afterDraw()` fence pacing for software WebGL.
  */
 export function createManagedRenderer(
   container: HTMLElement,
-  scene: THREE.Scene
+  scene: THREE.Scene,
+  initialQualityPref: GraphicsQuality = 'auto'
 ): ManagedRenderer {
-  const override = readQualityOverride();
-  const isSoftwareGl =
-    override === 'high' ? false : override === 'low' ? true : detectSoftwareWebGL();
+  const actualSoftwareGl = detectSoftwareWebGL();
+  let quality: ResolvedQuality = resolveGraphicsQuality(initialQualityPref, actualSoftwareGl);
+  const bloomDisabled =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('bloom') === '0';
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: !isSoftwareGl,
+    antialias: quality !== 'low',
     powerPreference: 'high-performance',
     stencil: true, // cat x-ray silhouette masks against its own visible pixels
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // Neutral keeps the navy/cyan dusk hues (ACES drifts saturated blues to purple)
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 2.0;
-  const isSmallScreen = Math.min(window.innerWidth, window.innerHeight) < 600;
-  renderer.setPixelRatio(
-    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isSmallScreen ? 1.5 : 2)
-  );
-  renderer.shadowMap.enabled = !isSoftwareGl;
+  renderer.toneMappingExposure = 1.95;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const width = Math.max(1, container.clientWidth);
-  const height = Math.max(1, container.clientHeight);
-  renderer.setSize(width, height, false);
+  let curWidth = Math.max(1, container.clientWidth);
+  let curHeight = Math.max(1, container.clientHeight);
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
   renderer.domElement.style.display = 'block';
@@ -181,7 +174,7 @@ export function createManagedRenderer(
     const envScene = buildDuskEnvironment();
     envTexture = pmrem.fromScene(envScene, 0.02).texture;
     scene.environment = envTexture;
-    scene.environmentIntensity = 0.9;
+    scene.environmentIntensity = 0.92;
     envScene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
@@ -193,40 +186,145 @@ export function createManagedRenderer(
     envTexture = null;
   }
 
-  // Post-processing: bloom for lamps / lit windows + colour grade (GPU path only)
+  // Post-processing state (rebuilt cleanly on quality change)
   let composer: EffectComposer | null = null;
+  let composerTarget: THREE.WebGLRenderTarget | null = null;
   let renderPass: RenderPass | null = null;
+  let gtaoPass: GTAOPass | null = null;
   let bloomPass: UnrealBloomPass | null = null;
-  const bloomDisabled =
-    new URLSearchParams(window.location.search).get('bloom') === '0';
-  if (!isSoftwareGl && !bloomDisabled) {
+  let postPass: ShaderPass | null = null;
+
+  function disposeComposer(): void {
+    gtaoPass?.dispose();
+    bloomPass?.dispose();
+    postPass?.dispose();
+    composer?.dispose();
+    composerTarget?.dispose();
+    composer = null;
+    composerTarget = null;
+    renderPass = null;
+    gtaoPass = null;
+    bloomPass = null;
+    postPass = null;
+  }
+
+  function applyPixelRatio(): void {
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const cap = quality === 'low' ? 1 : quality === 'medium' ? 1.5 : 2;
+    renderer.setPixelRatio(Math.min(dpr, cap));
+  }
+
+  function buildPipeline(): void {
+    disposeComposer();
+    applyPixelRatio();
+    renderer.shadowMap.enabled = quality !== 'low';
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setSize(curWidth, curHeight, false);
+
+    if (quality === 'low' || bloomDisabled) {
+      return;
+    }
+
     try {
-      const target = new THREE.WebGLRenderTarget(width, height, {
+      const isWebGL2 = renderer.capabilities.isWebGL2;
+      const samples = quality === 'high' && isWebGL2 ? 4 : 0;
+      composerTarget = new THREE.WebGLRenderTarget(curWidth, curHeight, {
         type: THREE.HalfFloatType,
-        samples: 4,
+        samples,
         stencilBuffer: true,
       });
-      composer = new EffectComposer(renderer, target);
-      renderPass = new RenderPass(scene, new THREE.Camera());
+      composer = new EffectComposer(renderer, composerTarget);
+      composer.setPixelRatio(renderer.getPixelRatio());
+
+      const placeholderCam = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.5, 140);
+      renderPass = new RenderPass(scene, placeholderCam);
       composer.addPass(renderPass);
+
+      // High tier: denoised Ground-Truth Ambient Occlusion tuned for iso diorama scale
+      if (quality === 'high') {
+        gtaoPass = new GTAOPass(scene, placeholderCam, curWidth, curHeight);
+        gtaoPass.output = GTAOPass.OUTPUT.Default;
+        gtaoPass.blendIntensity = 0.68;
+        gtaoPass.updateGtaoMaterial({
+          radius: 0.72,
+          distanceExponent: 1.8,
+          thickness: 1.0,
+          distanceFallOff: 1.0,
+          scale: 1.0,
+          samples: 12,
+          screenSpaceRadius: false,
+        });
+        gtaoPass.updatePdMaterial({
+          lumaPhi: 10,
+          depthPhi: 2,
+          normalPhi: 3,
+          radius: 4,
+          radiusExponent: 1,
+          rings: 2,
+          samples: 8,
+        });
+        composer.addPass(gtaoPass);
+      }
+
+      // Selective HDR Bloom with warm lamp & scent-wisp halation
       bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(width / 2, height / 2),
-        0.55, // strength
-        0.55, // radius
-        1.15 // threshold (HDR, pre-tonemap)
+        new THREE.Vector2(Math.max(1, curWidth / 2), Math.max(1, curHeight / 2)),
+        quality === 'high' ? 0.62 : 0.52,
+        quality === 'high' ? 0.65 : 0.52,
+        1.08
       );
       composer.addPass(bloomPass);
-      composer.addPass(new ShaderPass(GradeShader));
+
+      // Single NeutralToneMapping + linear->sRGB conversion on the HDR buffer
       composer.addPass(new OutputPass());
-      composer.setSize(width, height);
+
+      // Display-space finishing pass: weather split-tone, Sniff noir, tension, frost/rain, CA, grain
+      postPass = new ShaderPass(CinematicPostShader);
+      postPass.uniforms.uChroma.value = quality === 'high' ? 0.0014 : 0.0;
+      postPass.uniforms.uGrain.value = quality === 'high' ? 0.022 : 0.014;
+      composer.addPass(postPass);
+
+      composer.setSize(curWidth, curHeight);
     } catch {
-      composer = null;
+      disposeComposer();
     }
+  }
+
+  buildPipeline();
+
+  function updatePost(params: PostFrameParams): void {
+    if (postPass) {
+      const u = postPass.uniforms;
+      u.uTime.value = params.time;
+      u.uStorm.value = params.stormAmount;
+      u.uRain.value = params.rainIntensity;
+      u.uSniff.value = params.sniffAmount;
+      u.uTension.value = params.tensionAmount;
+      u.uFrost.value = params.frostAmount;
+      u.uHidden.value = params.hiddenAmount;
+    }
+    if (bloomPass) {
+      const baseStrength = quality === 'high' ? 0.62 : 0.52;
+      // Gently boost bloom halation during Sniff mode & storm so warm lamps & golden scents glow
+      bloomPass.strength = baseStrength + params.sniffAmount * 0.2 + params.stormAmount * 0.08;
+    }
+  }
+
+  function setQuality(pref: GraphicsQuality): ResolvedQuality {
+    const next = resolveGraphicsQuality(pref, actualSoftwareGl);
+    if (next !== quality) {
+      quality = next;
+      buildPipeline();
+    }
+    return quality;
   }
 
   function render(camera: THREE.Camera): void {
     if (composer && renderPass) {
       renderPass.camera = camera;
+      if (gtaoPass) {
+        gtaoPass.camera = camera;
+      }
       composer.render();
     } else {
       renderer.render(scene, camera);
@@ -234,10 +332,15 @@ export function createManagedRenderer(
   }
 
   function setSize(w: number, h: number): void {
-    renderer.setSize(w, h, false);
+    curWidth = Math.max(1, w);
+    curHeight = Math.max(1, h);
+    applyPixelRatio();
+    renderer.setSize(curWidth, curHeight, false);
     if (composer) {
-      composer.setSize(w, h);
-      bloomPass?.resolution.set(w / 2, h / 2);
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.setSize(curWidth, curHeight);
+      gtaoPass?.setSize(curWidth, curHeight);
+      bloomPass?.resolution.set(Math.max(1, curWidth / 2), Math.max(1, curHeight / 2));
     }
   }
 
@@ -275,9 +378,8 @@ export function createManagedRenderer(
     }
   }
 
-  // Software GL (real or detected) paces on GPU fences; a forced "high"
-  // override on a software rasteriser also needs fence pacing to stay responsive.
-  const paceOnFences = isSoftwareGl || (override === 'high' && detectSoftwareWebGL());
+  // Software GL (real or detected) paces on GPU fences so headless SwiftShader stays responsive.
+  const paceOnFences = actualSoftwareGl;
 
   function scheduleNext(cb: () => void): void {
     if (paceOnFences) {
@@ -289,7 +391,12 @@ export function createManagedRenderer(
 
   return {
     renderer,
-    isSoftwareGl,
+    get isSoftwareGl() {
+      return quality === 'low';
+    },
+    getQuality: () => quality,
+    setQuality,
+    updatePost,
     envTexture,
     render,
     setSize,
@@ -301,8 +408,7 @@ export function createManagedRenderer(
       if (envTexture) {
         envTexture.dispose();
       }
-      composer?.dispose();
-      bloomPass?.dispose();
+      disposeComposer();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);

@@ -86,7 +86,7 @@ export function PauseModal({
 
         {/* Settings */}
         <div className="border-t border-[#e8dfd1]/12 pt-4 mb-5 space-y-3">
-          <h3 className="text-xs font-semibold text-[#c7d3e3]">Audio & Weather</h3>
+          <h3 className="text-xs font-semibold text-[#c7d3e3]">Audio &amp; Graphics</h3>
           <div className="flex items-center justify-between text-sm">
             <label htmlFor="ff-master-vol" className="text-[#d7dee8]">
               Master volume
@@ -121,6 +121,44 @@ export function PauseModal({
               onChange={(e) => onUpdateSettings({ rainVolume: Number(e.target.value) })}
               className="w-36 accent-[#d98c3a]"
             />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="text-[#d7dee8]">Graphics quality</span>
+            <div
+              className="inline-flex rounded-lg bg-[#111927] p-0.5 border border-[#dce4ef]/12"
+              role="group"
+              aria-label="Graphics quality"
+            >
+              {(
+                [
+                  { id: 'auto', label: 'Auto' },
+                  { id: 'high', label: 'High' },
+                  { id: 'medium', label: 'Med' },
+                  { id: 'low', label: 'Low' },
+                ] as const
+              ).map((opt) => {
+                const active = settings.graphicsQuality === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-quality-option={opt.id}
+                    aria-pressed={active}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onUpdateSettings({ graphicsQuality: opt.id });
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#d98c3a] text-[#101622] font-semibold'
+                        : 'text-[#aebccf] hover:text-[#f2ede4]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <label className="flex items-center justify-between text-sm cursor-pointer">
             <span className="text-[#d7dee8]">Rain streaks visual effect</span>
@@ -211,7 +249,7 @@ export function OutcomeModal({
           <div>
             <div className="text-[11px] text-[#9eb0c7]">Food Eaten</div>
             <div className="text-lg font-mono font-semibold tabular-nums text-[#f5efe4]">
-              {summary.ateCount}/2
+              {summary.ateCount}/{FIRST_BLOCK.foods.length}
             </div>
           </div>
           <div>

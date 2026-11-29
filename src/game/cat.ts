@@ -17,6 +17,7 @@ import {
   moveWithCollision,
 } from './collision';
 import { isFoodBlockedByShopkeeper } from './npc';
+import { normalizeAngle } from './math';
 
 export const CAT_CONFIG = {
   walkSpeed: 2.6, // m/s
@@ -27,13 +28,6 @@ export const CAT_CONFIG = {
 } as const;
 
 const INV_SQRT2 = Math.SQRT1_2;
-
-function normalizeAngle(a: number): number {
-  let out = a;
-  while (out > Math.PI) out -= Math.PI * 2;
-  while (out < -Math.PI) out += Math.PI * 2;
-  return out;
-}
 
 /**
  * Projects camera-relative input (moveX right, moveY up) onto XZ world axes

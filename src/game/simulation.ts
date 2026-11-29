@@ -271,14 +271,12 @@ export function stepSimulation(
     state.simTime,
     state.weatherPhase
   );
-  const preHidden = evaluateCatHiddenState(
-    world,
-    state.cat,
-    state.shopkeeper,
-    state.doorsClosed
-  );
-  state.cat.hidden = preHidden.hidden;
-  state.cat.hiddenReason = preHidden.reason;
+  const applyHidden = () => {
+    const h = evaluateCatHiddenState(world, state.cat, state.shopkeeper, state.doorsClosed);
+    state.cat.hidden = h.hidden;
+    state.cat.hiddenReason = h.reason;
+  };
+  applyHidden();
 
   // Select current best interaction BEFORE executing pressed edges (same selection for label & action)
   state.interaction = selectInteraction(
@@ -288,6 +286,8 @@ export function stepSimulation(
     state.shopkeeper,
     state.doorsClosed
   );
+
+  let actionExecuted = false;
 
   if (input.interactPressed && state.interaction) {
     const act = state.interaction;
@@ -301,6 +301,7 @@ export function stepSimulation(
           state.events.eatCount += 1;
           state.statusMessage = `Ate ${food.name}`;
           state.statusTimer = 2.4;
+          actionExecuted = true;
         }
       }
     } else if (act.kind === 'rest') {
@@ -315,14 +316,8 @@ export function stepSimulation(
       state.events.restToggleCount += 1;
       // Re-evaluate shelter & hidden state immediately when a rest interaction succeeds (Build Plan §3)
       refreshCatShelter(world, state.cat);
-      const postRestHidden = evaluateCatHiddenState(
-        world,
-        state.cat,
-        state.shopkeeper,
-        state.doorsClosed
-      );
-      state.cat.hidden = postRestHidden.hidden;
-      state.cat.hiddenReason = postRestHidden.reason;
+      applyHidden();
+      actionExecuted = true;
     } else if (act.kind === 'jump') {
       const link = world.jumpLinks.find((j) => j.id === act.targetId);
       if (link) {
@@ -330,6 +325,7 @@ export function stepSimulation(
         state.events.jumpCount += 1;
         state.cat.hidden = false;
         state.cat.hiddenReason = 'none';
+        actionExecuted = true;
       }
     }
   } else if (input.jumpPressed && !state.cat.jump.active) {
@@ -340,17 +336,20 @@ export function stepSimulation(
       state.events.jumpCount += 1;
       state.cat.hidden = false;
       state.cat.hiddenReason = 'none';
+      actionExecuted = true;
     }
   }
 
-  // Refresh interaction label after action
-  state.interaction = selectInteraction(
-    world,
-    state.cat,
-    state.needs,
-    state.shopkeeper,
-    state.doorsClosed
-  );
+  // Refresh interaction label only when an action changed state
+  if (actionExecuted) {
+    state.interaction = selectInteraction(
+      world,
+      state.cat,
+      state.needs,
+      state.shopkeeper,
+      state.doorsClosed
+    );
+  }
 
   // 4. Update shopkeeper NPC (respecting cat.hidden!)
   const npcRes = stepShopkeeper(

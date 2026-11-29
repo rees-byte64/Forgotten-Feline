@@ -132,7 +132,7 @@ export function TitleOverlay({ progress, onStart }: TitleOverlayProps) {
             {progress.completedBeds.length > 0 && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>Shelters cleared {progress.completedBeds.length}/2</span>
+                <span>Shelters cleared {progress.completedBeds.length}/{FIRST_BLOCK.beds.length}</span>
               </>
             )}
           </div>

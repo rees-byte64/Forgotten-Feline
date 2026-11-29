@@ -1,4 +1,4 @@
-import type { PlayerSettings } from '../save/progress';
+import { DEFAULT_SETTINGS, type PlayerSettings } from '../save/progress';
 
 /**
  * 100% Procedural Web Audio API synthesizer for Forgotten Feline:
@@ -15,12 +15,7 @@ export class SoundEngine {
   private windFilter: BiquadFilterNode | null = null;
   private initialized = false;
   private suspended = false;
-  private settings: PlayerSettings = {
-    masterVolume: 0.75,
-    rainVolume: 0.7,
-    muted: false,
-    rainParticlesEnabled: true,
-  };
+  private settings: PlayerSettings = { ...DEFAULT_SETTINGS };
 
   public unlock(): void {
     if (typeof window === 'undefined') return;
