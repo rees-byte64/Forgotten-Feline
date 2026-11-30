@@ -88,7 +88,7 @@ The simulation is **pure TypeScript with no DOM or three.js**. The renderer only
 | `src/render/townKit.ts` | The `TownKit` interface: every helper and shared material a district module may use |
 | `src/render/district/archetypes.ts` | Shared district materials (`districtMats`), `buildGableHouse`, `buildFlatBlock`, `addSign`, `windowFor` |
 | `src/render/district/{streetscape,civicWest,civicEast,southRow}.ts` | The Harbour Street builders |
-| `src/render/district/interiors.ts` | `buildInterior(kit, spec, contents)`: floor, wall lining and the `FURNITURE` kind → builder table |
+| `src/render/district/interiors.ts` | `buildInterior(kit, spec, contents)`: layered passes (surfaces → windows → furniture → grounding → life). Procedural seeded textures (floorboards, wallpaper, beadboard, gingham, night view, rain glass, art atlas), `InteriorSpec.windows`, and one instanced FX draw call (steam, dust motes, drip ring) |
 | `src/render/occlusion.ts` | `isOccludedByBox`: an exact, three.js-free camera-occlusion test (see §4) |
 | `src/render/textures.ts` | All procedural `CanvasTexture`s. **There are no external image assets** |
 | `src/render/camera.ts` | Ortho iso rig. The follow clamp is x −43..44, z −13.5..26 |
@@ -242,7 +242,7 @@ Before adding much more:
 
 ---
 
-**Interior cost (headless SwiftShader, 1280×720, calls / triangles):** red-house sidewalk 269 → 278 / 60k; room centre 247 → 267 / 57k (baseline: solid house). Storm inside ≈ 269 / 66k. Keep new interiors to ≲ +20 calls by sharing materials via the cached `interiorMats`.
+**Interior cost (headless SwiftShader, 1280×720, calls / triangles):** red-house room centre 247 (solid house) → 286 / 60k after the detail passes; storm inside 288 / 68k; sidewalk ≈ +9. The detail layers (textured floor/walls, windows, art, decals, FX) cost ~+19 calls over the bare room: each distinct material is one batch. **Measure on a phone (T2) before adding more rooms; if it misses, merge materials first** (e.g. one shared decal/glow atlas, fold `slicker`/`frame`/`upholstery` into one vertex-coloured material).
 
 ## 9. Task list (prioritised)
 

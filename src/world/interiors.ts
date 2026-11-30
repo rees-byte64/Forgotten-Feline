@@ -39,12 +39,25 @@ export interface InteriorProp {
   perch?: { label: string; floor: { x: number; z: number }; top: { x: number; z: number } };
 }
 
+/** A window in a far (-Z / -X) wall; the renderer dresses its inside (night view, curtains, light patch). */
+export interface InteriorWindow {
+  face: Face;
+  /** Centre along the wall: x for -Z, z for -X */
+  at: number;
+  /** Centre height */
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface InteriorSpec {
   buildingId: string;
   label: string;
   f: BuildingFootprint;
   wallT: number;
   gaps: CatGap[];
+  /** Visual only: windows that exist in the walls (must match the exterior's windows) */
+  windows?: InteriorWindow[];
   props: InteriorProp[];
   /** Exposure multiplier inside (indoor cover) */
   shadeFactor: number;

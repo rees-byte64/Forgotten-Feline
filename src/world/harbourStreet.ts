@@ -186,6 +186,11 @@ export const RED_HOUSE_INTERIOR: InteriorSpec = {
   f: F.redHouse,
   wallT: 0.25,
   gaps: [{ face: '+x', at: 24.6, width: 0.85 }],
+  // Matches the front windows in southRow.ts (frontWindows at x 5.6 and 8.4)
+  windows: [
+    { face: '-z', at: 5.6, y: 1.8, w: 1.05, h: 1.45 },
+    { face: '-z', at: 8.4, y: 1.8, w: 1.05, h: 1.45 },
+  ],
   shadeFactor: 0.2,
   props: [
     { id: 'red-house-fridge', kind: 'fridge', minX: 4.75, maxX: 5.45, minZ: 20.75, maxZ: 21.45, h: 1.7, against: '-z' },
@@ -215,12 +220,14 @@ export const RED_HOUSE_INTERIOR: InteriorSpec = {
     },
     { id: 'red-house-table', kind: 'table', minX: 5.7, maxX: 6.9, minZ: 22.3, maxZ: 23.1, h: 0.75, solid: false },
     { id: 'red-house-rug', kind: 'rug', minX: 6.4, maxX: 8.6, minZ: 23.3, maxZ: 24.9, h: 0.02, solid: false },
+    { id: 'red-house-woodbox', kind: 'woodbox', minX: 4.75, maxX: 5.25, minZ: 22.0, maxZ: 22.9, h: 0.32, against: '-x', solid: false },
+    { id: 'red-house-bucket', kind: 'bucket', minX: 8.55, maxX: 8.9, minZ: 22.0, maxZ: 22.35, h: 0.3, solid: false },
     { id: 'red-house-lamp', kind: 'lamp', minX: 4.85, maxX: 5.15, minZ: 25.7, maxZ: 26.0, h: 1.5, against: '-x', solid: false },
   ],
   landmark: {
     id: 'landmark-red-house',
     name: 'Red House Kitchen',
-    description: 'A broken cellar window on the east wall lets a cat slip into a dry, still kitchen. The stove is cold but the floor is not wet.',
+    description: 'A broken cellar window on the east wall lets a cat slip into a dry kitchen. A kettle still sighs on the stove, but nobody is home.',
     x: 7.0,
     z: 23.6,
     discoverRadius: 2.0,
