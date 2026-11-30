@@ -7,6 +7,7 @@ import type {
   LandmarkDef,
   WalkableSurface,
 } from './types';
+import { box, interiorWorldData, perchLinks, type InteriorSpec } from './interiors';
 
 /**
  * Harbour Street expansion — the street continues west (police station,
@@ -138,19 +139,6 @@ export const FIREHALL_BAYS = { minX: -44.6, maxX: -33.9, minZ: -3.6, maxZ: 7.6, 
 export const BUS_SHELTER = { minX: -18.0, maxX: -15.5, minZ: 17.3, maxZ: 18.6, roofY: 2.4 };
 export const RED_HOUSE_PORCH = { minX: 5.2, maxX: 8.8, minZ: 19.2, maxZ: 20.5, deckMinY: 0.6, deckTop: 0.95 };
 
-function box(
-  id: string,
-  minX: number,
-  maxX: number,
-  minY: number,
-  maxY: number,
-  minZ: number,
-  maxZ: number,
-  extra: Partial<Box3D> = {}
-): Box3D {
-  return { id, minX, maxX, minY, maxY, minZ, maxZ, ...extra };
-}
-
 function footprintSolid(f: BuildingFootprint): Box3D {
   return box(`${f.id}-main`, f.minX, f.maxX, 0, f.height, f.minZ, f.maxZ, { occludesSight: true });
 }
@@ -185,6 +173,64 @@ function vehicleSolids(v: VehicleSpot): Box3D[] {
 }
 
 const F = HARBOUR_STREET_FOOTPRINTS;
+
+/**
+ * Red house interior. The cat slips in through a broken cellar window on the
+ * camera-facing +X wall (a lintel gap at z = 24.6); humans cannot follow.
+ * Tall furniture stands against the −X / −Z walls so it never hides the cat.
+ * Inner room: x 4.75..9.25, z 20.75..26.25.
+ */
+export const RED_HOUSE_INTERIOR: InteriorSpec = {
+  buildingId: 'red-house',
+  label: 'Red House Kitchen',
+  f: F.redHouse,
+  wallT: 0.25,
+  gaps: [{ face: '+x', at: 24.6, width: 0.85 }],
+  shadeFactor: 0.2,
+  props: [
+    { id: 'red-house-fridge', kind: 'fridge', minX: 4.75, maxX: 5.45, minZ: 20.75, maxZ: 21.45, h: 1.7, against: '-z' },
+    {
+      id: 'red-house-counter',
+      kind: 'counter',
+      minX: 5.45,
+      maxX: 7.6,
+      minZ: 20.75,
+      maxZ: 21.4,
+      h: 0.9,
+      against: '-z',
+      perch: { label: 'Kitchen Counter', floor: { x: 6.5, z: 22.1 }, top: { x: 6.5, z: 21.1 } },
+    },
+    { id: 'red-house-stove', kind: 'stove', minX: 4.75, maxX: 5.35, minZ: 23.0, maxZ: 23.7, h: 0.85, against: '-x' },
+    { id: 'red-house-bookshelf', kind: 'bookshelf', minX: 4.75, maxX: 5.15, minZ: 24.2, maxZ: 25.5, h: 1.6, against: '-x' },
+    {
+      id: 'red-house-armchair',
+      kind: 'armchair',
+      minX: 8.3,
+      maxX: 9.1,
+      minZ: 25.3,
+      maxZ: 26.1,
+      h: 0.45,
+      against: '+z',
+      perch: { label: 'Armchair', floor: { x: 7.7, z: 25.7 }, top: { x: 8.7, z: 25.7 } },
+    },
+    { id: 'red-house-table', kind: 'table', minX: 5.7, maxX: 6.9, minZ: 22.3, maxZ: 23.1, h: 0.75, solid: false },
+    { id: 'red-house-rug', kind: 'rug', minX: 6.4, maxX: 8.6, minZ: 23.3, maxZ: 24.9, h: 0.02, solid: false },
+    { id: 'red-house-lamp', kind: 'lamp', minX: 4.85, maxX: 5.15, minZ: 25.7, maxZ: 26.0, h: 1.5, against: '-x', solid: false },
+  ],
+  landmark: {
+    id: 'landmark-red-house',
+    name: 'Red House Kitchen',
+    description: 'A broken cellar window on the east wall lets a cat slip into a dry, still kitchen. The stove is cold but the floor is not wet.',
+    x: 7.0,
+    z: 23.6,
+    discoverRadius: 2.0,
+  },
+};
+
+const INTERIOR_SPECS: InteriorSpec[] = [RED_HOUSE_INTERIOR];
+const INTERIOR_DATA = INTERIOR_SPECS.map(interiorWorldData);
+/** Footprint keys replaced by a hollow interior (their solid is built from wall slabs). */
+const HOLLOW_FOOTPRINT_IDS = new Set(INTERIOR_SPECS.map((s) => s.f.id));
 
 /** Decorative-looking but real streetlamps: they switch on with the storm warning. */
 export const STREETLAMP_POSTS: { id: string; x: number; z: number; side: 'north' | 'south' }[] = [
@@ -250,7 +296,8 @@ export const HARBOUR_STREET_SOLIDS: Box3D[] = [
   // ========================
   // SOUTH ROW (across the street)
   // ========================
-  ...SOUTH_ROW_IDS.map((k) => footprintSolid(F[k])),
+  ...SOUTH_ROW_IDS.filter((k) => !HOLLOW_FOOTPRINT_IDS.has(F[k].id)).map((k) => footprintSolid(F[k])),
+  ...INTERIOR_DATA.flatMap((d) => d.solids),
   // Post office drop box on the sidewalk
   box('post-office-dropbox', -37.8, -37.2, 0, 1.2, 18.2, 18.7, { occludesSight: true }),
   // Bus shelter: glass back & side panels (see-through, so no sight occlusion)
@@ -275,6 +322,7 @@ export const HARBOUR_STREET_SURFACES: WalkableSurface[] = [
   { id: 'surface-police-steps', minX: -27.0, maxX: -25.0, minZ: 7.6, maxZ: 8.35, elevation: 0.45, label: 'Station Steps' },
   { id: 'surface-firehall-bench', minX: -34.5, maxX: -33.9, minZ: 0.0, maxZ: 2.2, elevation: 0.48, label: 'Crew Bench' },
   { id: 'surface-hospital-bench', minX: 41.5, maxX: 43.3, minZ: 7.2, maxZ: 7.7, elevation: 0.46, label: 'Garden Bench' },
+  ...INTERIOR_DATA.flatMap((d) => d.surfaces),
 ];
 
 /**
@@ -291,6 +339,7 @@ export const HARBOUR_STREET_COVER: CoverZone[] = [
   { id: 'cover-diner-awning', label: 'Diner Awning', minX: -12.0, maxX: -5.0, minZ: 19.0, maxZ: 20.5, kind: 'awning', shadeFactor: 0.5 },
   { id: 'cover-red-porch', label: 'Red House Porch', minX: RED_HOUSE_PORCH.minX, maxX: RED_HOUSE_PORCH.maxX, minZ: RED_HOUSE_PORCH.minZ, maxZ: RED_HOUSE_PORCH.maxZ, kind: 'indoor', shadeFactor: 0.15 },
   { id: 'cover-corner-shop-awning', label: 'Corner Shop Awning', minX: 30.0, maxX: 36.0, minZ: 19.4, maxZ: 20.5, kind: 'awning', shadeFactor: 0.55 },
+  ...INTERIOR_DATA.flatMap((d) => d.cover),
 ];
 
 export const HARBOUR_STREET_INTERIORS: InteriorVolume[] = [
@@ -302,6 +351,7 @@ export const HARBOUR_STREET_INTERIORS: InteriorVolume[] = [
     minZ: FIREHALL_BAYS.minZ,
     maxZ: FIREHALL_BAYS.maxZ,
   },
+  ...INTERIOR_DATA.flatMap((d) => d.volumes),
 ];
 
 /**
@@ -329,36 +379,11 @@ export const HARBOUR_STREET_LAMPS: LampZone[] = [
   ),
 ];
 
-function perchLinks(
-  id: string,
-  label: string,
-  floor: { x: number; z: number },
-  top: { x: number; y: number; z: number }
-): JumpLink[] {
-  return [
-    {
-      id: `jump-floor-to-${id}`,
-      from: { x: floor.x, y: 0, z: floor.z },
-      to: { ...top },
-      peakY: top.y + 0.6,
-      triggerRadius: 0.95,
-      label: `Jump onto ${label}`,
-    },
-    {
-      id: `jump-${id}-to-floor`,
-      from: { ...top },
-      to: { x: floor.x, y: 0, z: floor.z },
-      peakY: top.y + 0.5,
-      triggerRadius: 0.95,
-      label: 'Jump Down',
-    },
-  ];
-}
-
 export const HARBOUR_STREET_JUMPS: JumpLink[] = [
   ...perchLinks('police-steps', 'Steps', { x: -26.0, z: 9.1 }, { x: -26.0, y: 0.45, z: 8.0 }),
   ...perchLinks('firehall-bench', 'Bench', { x: -35.3, z: 1.1 }, { x: -34.2, y: 0.48, z: 1.1 }),
   ...perchLinks('hospital-bench', 'Bench', { x: 42.4, z: 8.4 }, { x: 42.4, y: 0.46, z: 7.45 }),
+  ...INTERIOR_DATA.flatMap((d) => d.jumps),
 ];
 
 export const HARBOUR_STREET_LANDMARKS: LandmarkDef[] = [
@@ -402,4 +427,5 @@ export const HARBOUR_STREET_LANDMARKS: LandmarkDef[] = [
     z: 19.6,
     discoverRadius: 3.5,
   },
+  ...INTERIOR_DATA.flatMap((d) => d.landmarks),
 ];

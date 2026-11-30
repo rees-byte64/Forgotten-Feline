@@ -7,8 +7,11 @@ import {
   SOUTH_ROW_FRONT_Z,
   type BuildingFootprint,
 } from '../../world/harbourStreet';
+import { RED_HOUSE_INTERIOR } from '../../world/harbourStreet';
+import { innerRect } from '../../world/interiors';
 import type { OccluderBox } from '../occlusion';
 import type { TownKit } from '../townKit';
+import { buildInterior } from './interiors';
 import { addSign, buildFlatBlock, buildGableHouse, districtMats, type MatMap } from './archetypes';
 
 /**
@@ -237,14 +240,28 @@ export function buildSouthRow(kit: TownKit): void {
     });
   }
 
-  // ---------- Red clapboard house with a crawl-under front porch ----------
+  // ---------- Red clapboard house: enterable kitchen + crawl-under front porch ----------
   {
-    const f = F.redHouse;
-    const { g, m } = shell('red-house', f, 2.3);
+    const spec = RED_HOUSE_INTERIOR;
+    const f = spec.f;
+    const key = 'red-house';
+    const mk = (suffix: string): { g: THREE.Group; m: MatMap } => {
+      const g = new THREE.Group();
+      g.name = `Interior:${key}:${suffix}`;
+      kit.root.add(g);
+      const fadeKey = suffix === 'contents' ? key : suffix === 'far' ? `${key}-far` : key;
+      return { g, m: (mat) => kit.fade(fadeKey, mat) };
+    };
+    const near = mk('near');
+    const far = mk('far');
+    const contents = new THREE.Group();
+    contents.name = `Interior:${key}:contents`;
+    kit.root.add(contents);
+
     buildGableHouse(kit, {
       f,
-      parent: g,
-      m,
+      parent: near.g,
+      m: near.m,
       siding: d.redSiding,
       street: '-z',
       ridgeH: 2.3,
@@ -265,8 +282,24 @@ export function buildSouthRow(kit: TownKit): void {
       backDoorX: 7.0,
       chimney: { x: 8.7, z: 24.0 },
       doorMat: kit.std({ color: 0xe6e1d6, roughness: 0.5 }),
+      hollow: { spec, far: far.g, mFar: far.m },
     });
-    // Porch deck, posts & shed roof (collision: red-house-porch-*) — part of the fade
+    buildInterior(kit, spec, contents);
+    kit.registerInterior({
+      buildingId: spec.buildingId,
+      near: near.g,
+      nearKey: key,
+      far: far.g,
+      farKey: `${key}-far`,
+      contents,
+      occluders: [{ minX: f.minX, maxX: f.maxX, minY: 0, maxY: f.height + 2.3, minZ: f.minZ, maxZ: f.maxZ }],
+      inner: innerRect(spec),
+      roofY: f.height + 2.3,
+    });
+
+    // Porch deck, posts & shed roof (collision: red-house-porch-*) — street side, so part of `far`
+    const g = far.g;
+    const m = far.m;
     const P = RED_HOUSE_PORCH;
     const pcx = (P.minX + P.maxX) / 2;
     const pcz = (P.minZ + P.maxZ) / 2;
@@ -279,6 +312,8 @@ export function buildSouthRow(kit: TownKit): void {
     kit.addBox(g, 1.6, P.deckMinY, 0.02, P.minX + 0.85, P.deckMinY / 2, P.minZ + 0.02, m(d.lattice), false, false);
     kit.addBox(g, 1.0, P.deckMinY, 0.02, P.maxX - 0.55, P.deckMinY / 2, P.minZ + 0.02, m(d.lattice), false, false);
     kit.addAO(pcx, pcz, 4.0, 2.0, 0.024, 0.7);
+    // Dark AO under the cellar window so the cat's way in reads from the camera
+    kit.addAO(f.maxX + 0.3, RED_HOUSE_INTERIOR.gaps[0].at, 0.9, 1.3, 0.026, 0.8);
     // Porch steps toward the sidewalk (visual)
     kit.addBox(kit.root, 1.1, 0.3, 0.3, 7.0, 0.15, 19.05, mats.deck);
     // Woodpile out back

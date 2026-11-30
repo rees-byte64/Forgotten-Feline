@@ -15,7 +15,9 @@ import {
   HARBOUR_STREET_FOOTPRINTS,
   HARBOUR_STREET_LANDMARKS,
   POLICE_CRUISER,
+  RED_HOUSE_INTERIOR,
 } from '../world/harbourStreet';
+import { gapRects, innerRect, wallSlabs } from '../world/interiors';
 import { evaluateWeather, WEATHER_SCHEDULE } from './weather';
 import { getFoodScentRange } from './stealth';
 import { parseProgress } from '../save/progress';
@@ -419,7 +421,17 @@ test('crouching behind a solid obstacle or under car cover hides cat, whereas cr
  * Ground-level flood fill from the cat spawn on a 0.25 m grid. Returns a set of
  * reachable cell keys plus a lookup to test "is anything reachable within r of (x, z)".
  */
-function floodReachable(doorsClosed: Record<string, boolean>) {
+interface FloodActor {
+  radius: number;
+  height: number;
+  isHuman: boolean;
+  start: { x: number; z: number };
+}
+const CAT_ACTOR: FloodActor = { radius: CAT_RADIUS, height: CAT_HEIGHT, isHuman: false, start: FIRST_BLOCK.catSpawn };
+/** Humans start on the road in front of the buildings (z 9.69..17 is open street). */
+const HUMAN_ACTOR: FloodActor = { radius: 0.32, height: 1.75, isHuman: true, start: { x: -14, z: 13.3 } };
+
+function floodReachable(doorsClosed: Record<string, boolean>, actor: FloodActor = CAT_ACTOR) {
   const step = 0.25;
   const { minX, maxX, minZ, maxZ } = FIRST_BLOCK.bounds;
   const cols = Math.floor((maxX - minX) / step);
@@ -428,9 +440,9 @@ function floodReachable(doorsClosed: Record<string, boolean>) {
   const cx = (i: number) => minX + (i + 0.5) * step;
   const cz = (j: number) => minZ + (j + 0.5) * step;
   const valid = (i: number, j: number) =>
-    isPositionValid(FIRST_BLOCK, cx(i), 0, cz(j), CAT_RADIUS, CAT_HEIGHT, doorsClosed, false);
-  const si = Math.floor((FIRST_BLOCK.catSpawn.x - minX) / step);
-  const sj = Math.floor((FIRST_BLOCK.catSpawn.z - minZ) / step);
+    isPositionValid(FIRST_BLOCK, cx(i), 0, cz(j), actor.radius, actor.height, doorsClosed, actor.isHuman);
+  const si = Math.floor((actor.start.x - minX) / step);
+  const sj = Math.floor((actor.start.z - minZ) / step);
   assert.ok(valid(si, sj), 'spawn cell must be valid');
   const queue: number[] = [si + sj * cols];
   seen[si + sj * cols] = 1;
@@ -482,8 +494,8 @@ test('every landmark, bed and food stays reachable on foot from the garage, with
       assert.ok(reachable(food.x, food.z, food.interactRadius), `food ${food.id} reachable`);
     }
   }
-  assert.equal(FIRST_BLOCK.landmarks.length, 12);
-  assert.equal(HARBOUR_STREET_LANDMARKS.length, 5);
+  assert.equal(FIRST_BLOCK.landmarks.length, 13);
+  assert.equal(HARBOUR_STREET_LANDMARKS.length, 6);
 });
 
 test('Harbour Street crawl spots let the cat under parked vehicles and porch decks but stop humans', () => {
@@ -523,4 +535,85 @@ test('isOccludedByBox matches the fixed iso view: south-row houses hide the sout
   assert.equal(isOccludedByBox(-0.5, 0.3, 15.5, b), false);
   assert.equal(isOccludedByBox(-0.5, 0.3, 15.5, b, 0.8), false);
   assert.equal(isOccludedByBox(-0.5, 0.3, 16.6, b, 0.8), true);
+});
+
+
+const DOORS_OPEN = { 'store-service-door': false };
+
+test('red house interior: cat-only gap, indoor cover, sealed walls', () => {
+  const spec = RED_HOUSE_INTERIOR;
+  const gap = gapRects(spec)[0];
+  const gx = (gap.minX + gap.maxX) / 2;
+  const gz = (gap.minZ + gap.maxZ) / 2;
+  const valid = (x: number, z: number, human: boolean) =>
+    human
+      ? isPositionValid(FIRST_BLOCK, x, 0, z, 0.32, 1.75, DOORS_OPEN, true)
+      : isPositionValid(FIRST_BLOCK, x, 0, z, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false);
+
+  // The cat fits through the gap; a human does not
+  assert.equal(valid(gx, gz, false), true, 'cat passes the gap');
+  assert.equal(valid(gx, gz, true), false, 'human blocked in the gap');
+
+  // Gap meets the grid rule (>= 0.8 m) and the lintel is cat-high, human-blocking, sight-clear
+  assert.ok(spec.gaps[0].width >= 0.8);
+  const lintel = FIRST_BLOCK.solids.find((b) => b.id === `${spec.buildingId}-gap-lintel-0`)!;
+  assert.ok(lintel.minY > CAT_HEIGHT && lintel.minY <= 0.62);
+  assert.equal(lintel.blocksHuman, true);
+  assert.ok(!lintel.occludesSight);
+
+  // Room centre: indoor cover, inside volume, nothing else
+  const inner = innerRect(spec);
+  const cx = (inner.minX + inner.maxX) / 2;
+  const cz = (inner.minZ + inner.maxZ) / 2;
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, cx, cz)?.kind, 'indoor');
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, cx, cz)?.id, `cover-${spec.buildingId}`);
+  assert.deepEqual(getInsideBuildingIds(FIRST_BLOCK, cx, cz), [spec.buildingId]);
+  // Just outside the wall: no indoor cover from this room
+  assert.notEqual(getCoverZoneAt(FIRST_BLOCK, spec.f.maxX + 0.6, 22.0)?.id, `cover-${spec.buildingId}`);
+  // The entrance volume fades the shell as the cat reaches the gap
+  assert.deepEqual(getInsideBuildingIds(FIRST_BLOCK, spec.f.maxX + 0.4, gz), [spec.buildingId]);
+  assert.deepEqual(getInsideBuildingIds(FIRST_BLOCK, spec.f.maxX + 1.2, gz), []);
+});
+
+test('red house perimeter is sealed except across the gap', () => {
+  const spec = RED_HOUSE_INTERIOR;
+  const f = spec.f;
+  const walls = FIRST_BLOCK.solids.filter((b) => b.id.startsWith(`${spec.buildingId}-wall-`));
+  const covered = (x: number, z: number) => walls.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+  const gaps = gapRects(spec);
+  const inGap = (x: number, z: number) => gaps.some((g) => x >= g.minX && x <= g.maxX && z >= g.minZ && z <= g.maxZ);
+  // Sample the wall mid-line every 0.05 m
+  const t = spec.wallT / 2;
+  for (let x = f.minX + 0.01; x <= f.maxX; x += 0.05) {
+    for (const z of [f.minZ + t, f.maxZ - t]) assert.ok(covered(x, z) || inGap(x, z), `wall hole at (${x.toFixed(2)}, ${z})`);
+  }
+  for (let z = f.minZ + 0.01; z <= f.maxZ; z += 0.05) {
+    for (const x of [f.minX + t, f.maxX - t]) assert.ok(covered(x, z) || inGap(x, z), `wall hole at (${x}, ${z.toFixed(2)})`);
+  }
+  assert.ok(wallSlabs(spec).length >= 5);
+});
+
+test('red house: cat reaches the kitchen on foot, humans never do', () => {
+  const spec = RED_HOUSE_INTERIOR;
+  const catReach = floodReachable(DOORS_OPEN, CAT_ACTOR);
+  const humanReach = floodReachable(DOORS_OPEN, HUMAN_ACTOR);
+  const lm = spec.landmark!;
+  assert.ok(catReach(lm.x, lm.z, lm.discoverRadius), 'cat reaches the kitchen landmark');
+  assert.ok(catReach(6.5, 22.1, 0.3), 'cat reaches the counter jump point');
+  assert.ok(catReach(7.7, 25.7, 0.3), 'cat reaches the armchair jump point');
+  assert.ok(!humanReach(lm.x, lm.z, 0.3), 'human cannot reach the kitchen');
+  assert.ok(humanReach(-14, 13.3, 0.3), 'human flood fill sanity: street reachable');
+});
+
+test('red house: walking in through the gap ends indoors', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  state.cat.x = 10.4;
+  state.cat.z = 24.6;
+  state.cat.y = 0;
+  state.cat.lastValidPos = { x: 10.4, y: 0, z: 24.6 };
+  // moveX -0.7071 / moveY 0.7071 projects to world -X under the iso camera
+  stepSeconds(state, 2.0, { ...IDLE_INPUT, moveX: -0.7071, moveY: 0.7071 });
+  assert.ok(state.cat.x < RED_HOUSE_INTERIOR.f.maxX - RED_HOUSE_INTERIOR.wallT - 0.2, `cat entered, x=${state.cat.x.toFixed(2)}`);
+  assert.ok(state.cat.insideBuildings.includes('red-house'));
+  assert.equal(state.cat.shelterStatus, 'indoor');
 });
