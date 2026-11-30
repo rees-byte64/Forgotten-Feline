@@ -22,6 +22,8 @@ Read this before changing anything. It covers the current state of the game, how
 | 5 Make the town worth revisiting (fish shop, enterable house, neighbour, dog, day cycle, second storm) | **Not started**. See §9 |
 | 6 Polish (animation, audio, menus, mobile perf) | **Not started**. See §9 |
 
+**Enterable interiors (phase 0, in progress):** the **red house** (south row) now has a real kitchen. The cat slips in through a broken cellar window on its +X wall; humans cannot. It is dry, indoor cover only (no bed, no food). The shared pipeline is in place; the remaining buildings are still solid boxes. See §7 "Add an enterable interior (hollow shell)" and the roadmap below it.
+
 **The Harbour Street expansion** (latest commit on `ccr-a33aa75b-629q16`) added:
 - **West end:** a police station with a parked cruiser the cat can crawl under, and a firehall whose open bays the cat can enter, with a fire engine to crawl under.
 - **East end:** a yellow saltbox house, and a three-storey hospital with an emergency canopy and an ambulance to crawl under.
@@ -71,6 +73,7 @@ The simulation is **pure TypeScript with no DOM or three.js**. The renderer only
 |---|---|
 | `src/world/types.ts` | All shared types: `WorldDef`, `Box3D`, `CoverZone`, `LampZone`, `SimulationState`, … |
 | `src/world/firstBlock.ts` | `FIRST_BLOCK: WorldDef`, the original block. Harbour Street arrays are spread into the end of each list |
+| `src/world/interiors.ts` | `InteriorSpec` (walls, cat gaps, props) → `interiorWorldData()` gives solids, perch surfaces and jump links, indoor cover, interior volumes and landmark. `wallSlabs`/`gapRects`/`innerRect` are also used by the renderer |
 | `src/world/harbourStreet.ts` | Expansion data. `HARBOUR_STREET_FOOTPRINTS` is the **single source of truth** for building boxes, used by both collision and rendering. Also vehicle spots, canopy/bay/shelter/porch extents, solids, surfaces, cover, interiors, lamps, jumps and landmarks |
 | `src/game/simulation.ts` | `createInitialSimulationState`, `stepSimulation` (fixed 60 Hz), goal banner text |
 | `src/game/cat.ts` | Movement, jump-link selection, interaction targeting, shelter refresh |
@@ -85,6 +88,7 @@ The simulation is **pure TypeScript with no DOM or three.js**. The renderer only
 | `src/render/townKit.ts` | The `TownKit` interface: every helper and shared material a district module may use |
 | `src/render/district/archetypes.ts` | Shared district materials (`districtMats`), `buildGableHouse`, `buildFlatBlock`, `addSign`, `windowFor` |
 | `src/render/district/{streetscape,civicWest,civicEast,southRow}.ts` | The Harbour Street builders |
+| `src/render/district/interiors.ts` | `buildInterior(kit, spec, contents)`: layered passes (surfaces → windows → furniture → grounding → life). Procedural seeded textures (floorboards, wallpaper, beadboard, gingham, night view, rain glass, art atlas), `InteriorSpec.windows`, and one instanced FX draw call (steam, dust motes, drip ring) |
 | `src/render/occlusion.ts` | `isOccludedByBox`: an exact, three.js-free camera-occlusion test (see §4) |
 | `src/render/textures.ts` | All procedural `CanvasTexture`s. **There are no external image assets** |
 | `src/render/camera.ts` | Ortho iso rig. The follow clamp is x −43..44, z −13.5..26 |
@@ -194,6 +198,19 @@ Every value lives in plain config objects: `SURVIVAL_CONFIG`, `WEATHER_SCHEDULE`
 3. Keep the back and west walls, floor and furniture permanent.
 4. The firehall is the reference implementation.
 
+**Add an enterable interior (hollow shell)** — supersedes the firehall pattern for south-row and other buildings whose *street front is the −Z wall*:
+1. Write an `InteriorSpec` (see `RED_HOUSE_INTERIOR`): footprint, `wallT` 0.25, a `CatGap` on a camera-facing (+X/+Z) wall with **width ≥ 0.8** (the 0.25 m flood-fill grid fails below ~0.7), props (tall ones only against −X/−Z), shade factor and a landmark. Add it to `INTERIOR_SPECS` in `harbourStreet.ts`: its solids, perches, cover, volumes and landmark are spread in for you, and the building's old `footprintSolid` is dropped automatically.
+2. In the district module make **three groups** and call `buildGableHouse({ hollow: { spec, far, mFar } })`:
+   - `near` (key `K`): +Z/+X walls, roof, chimney. Ghosts when inside or occluded; hidden only when inside.
+   - `far` (key `K-far`): −Z/−X walls and street-side trim (porch, awning). Ghosts when occluded and *not* inside; stays solid as the backdrop when inside.
+   - `contents`: `buildInterior(kit, spec, contents)`. Plain materials, drawn only while inside.
+   Then call `kit.registerInterior({...})`. **Do not also call `shell()`/`registerOccluderFade` for the same key.**
+3. A permanent far wall would hide the cat on the sidewalk: never skip the near/far split.
+4. Contents are never `markDynamic` (one draw call per mesh) and never left loose in `root` (merged into the never-culled centre cell); `registerInterior` batches them as their own container.
+5. Rain streaks are suppressed inside the room volume while the cat is indoors; the indoor `CoverZone` must be the inner rectangle only.
+6. Tests: copy the `red house` tests (gap passable by cat / blocked for human, sealed perimeter, flood fill for cat and human, walk-in). `floodReachable` takes an actor.
+**Roadmap (advisor-reviewed):** P1 laundromat (lint hatch) and diner (torn screen door) · P1.5 painted "peek" window textures for non-enterable buildings (static iso image, no extra geometry) · P2 police ground floor and saltbox · leave the hose tower, blue house, second house and store alone (invariant 3 / T9). Interiors are *dry, not warm*: they stop the warmth drain but never restore it, and add no beds or food.
+
 **Add a vehicle:** create a `VehicleSpot` and spread `vehicleSolids(v)` into the solids. For the visual, use `kit.buildHatchback` (cars) or copy `buildFireEngine` / `buildAmbulance`. Keep everything below `chassisMinY` empty except the wheels.
 
 ---
@@ -224,6 +241,8 @@ Before adding much more:
 - **Shrubs are the triangle hogs** (4 × 80-triangle icospheres each).
 
 ---
+
+**Interior cost (headless SwiftShader, 1280×720, calls / triangles):** red-house room centre 247 (solid house) → 286 / 60k after the detail passes; storm inside 288 / 68k; sidewalk ≈ +9. The detail layers (textured floor/walls, windows, art, decals, FX) cost ~+19 calls over the bare room: each distinct material is one batch. **Measure on a phone (T2) before adding more rooms; if it misses, merge materials first** (e.g. one shared decal/glow atlas, fold `slicker`/`frame`/`upholstery` into one vertex-coloured material).
 
 ## 9. Task list (prioritised)
 

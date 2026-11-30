@@ -343,6 +343,10 @@ export function createTownVisual(
     alpha: number;
   }
   const fadeEntries: FadeEntry[] = [];
+  /** Enterable buildings: `contents` is only drawn while the cat is inside (eased, so it lingers while the shell fades back). */
+  const interiorEntries: { buildingId: string; contents: THREE.Object3D; level: number }[] = [];
+  /** Room volumes where rain streaks are suppressed (the roof is hidden while inside, so rain would fall through it). */
+  const rainShields: { minX: number; maxX: number; minZ: number; maxZ: number; top: number }[] = [];
   function registerFade(r: FadeRegistration): FadeEntry {
     const entry: FadeEntry = { ...r, alpha: 1 };
     fadeEntries.push(entry);
@@ -2051,6 +2055,27 @@ export function createTownVisual(
     registerFade: (r) => {
       registerFade(r);
     },
+    registerInterior: (r) => {
+      const inside = (st: SimulationState) => st.cat.insideBuildings.includes(r.buildingId);
+      registerFade({
+        key: r.nearKey,
+        group: r.near,
+        minAlpha: 0.12,
+        hideWhenFaded: true,
+        hideIf: inside,
+        isActive: (st) => inside(st) || isCatOccluded(st, r.occluders),
+      });
+      registerFade({
+        key: r.farKey,
+        group: r.far,
+        minAlpha: 0.18,
+        hideWhenFaded: false,
+        isActive: (st) => !inside(st) && isCatOccluded(st, r.occluders),
+      });
+      r.contents.visible = false;
+      interiorEntries.push({ buildingId: r.buildingId, contents: r.contents, level: 0 });
+      rainShields.push({ ...r.inner, top: r.roofY });
+    },
     registerOccluderFade: (key, group, boxes) => {
       registerFade({
         key,
@@ -2430,7 +2455,8 @@ export function createTownVisual(
       container.add(batch);
     }
   }
-  const fadeContainers = new Set<THREE.Object3D>(fadeEntries.map((e) => e.group));
+  // Interior contents are batched as their own container: culled/hidden as a unit, never merged into the centre cell.
+  const fadeContainers = new Set<THREE.Object3D>([...fadeEntries.map((e) => e.group), ...interiorEntries.map((i) => i.contents)]);
   mergeStatic(root, fadeContainers);
   for (const fc of fadeContainers) mergeStatic(fc, new Set());
 
@@ -2514,7 +2540,11 @@ export function createTownVisual(
       e.alpha = THREE.MathUtils.lerp(e.alpha, e.isActive(state) ? e.minAlpha : 1.0, damp);
       const mats = fadeSets.get(e.key);
       if (mats) for (const m of mats) m.opacity = e.alpha;
-      if (e.hideWhenFaded) e.group.visible = e.alpha > 0.15;
+      if (e.hideWhenFaded) e.group.visible = e.alpha > 0.15 || (e.hideIf ? !e.hideIf(state) : false);
+    }
+    for (const ie of interiorEntries) {
+      ie.level = THREE.MathUtils.lerp(ie.level, state.cat.insideBuildings.includes(ie.buildingId) ? 1 : 0, damp);
+      ie.contents.visible = ie.level > 0.02;
     }
 
     for (const hook of updateHooks) hook(state, time, dt);
@@ -2587,6 +2617,19 @@ export function createTownVisual(
           rainY[i] = 11.5 + (i % 4) * 0.9;
           rainX[i] = cx + (((i * 37 + Math.floor(time * 7)) % 100) / 100 - 0.5) * 30;
           rainZ[i] = cz + (((i * 71 + Math.floor(time * 3)) % 100) / 100 - 0.5) * 30;
+        }
+        let sheltered = false;
+        for (const rs of rainShields) {
+          if (rainY[i] < rs.top && rainX[i] > rs.minX && rainX[i] < rs.maxX && rainZ[i] > rs.minZ && rainZ[i] < rs.maxZ) {
+            sheltered = true;
+            break;
+          }
+        }
+        if (sheltered) {
+          _dummyObj.scale.set(0, 0, 0);
+          _dummyObj.updateMatrix();
+          rainMesh.setMatrixAt(i, _dummyObj.matrix);
+          continue;
         }
         _dummyObj.position.set(rainX[i], rainY[i], rainZ[i]);
         _dummyObj.rotation.set(0, 0, windSkew);

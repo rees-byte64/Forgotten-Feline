@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BuildingFootprint } from '../../world/harbourStreet';
+import { DEFAULT_LINTEL_Y, gapRects, wallSlabs, type InteriorSpec, type WallSlab } from '../../world/interiors';
 import type { SignOptions, TownKit } from '../townKit';
 
 /** Maps a shared material to its fade-group clone (or returns it unchanged). */
@@ -174,6 +175,12 @@ export interface GableHouseOpts {
   chimney?: { x: number; z: number };
   doorMat?: THREE.Material;
   roofMat?: THREE.Material;
+  /**
+   * Build the walls as real slabs (from the interior spec) instead of one solid box.
+   * `parent`/`m` are the near group (+Z/+X walls, roof); `far`/`mFar` take the -Z/-X walls.
+   * Street-side detail goes with whichever group owns the street face.
+   */
+  hollow?: { spec: InteriorSpec; far: THREE.Object3D; mFar: MatMap };
 }
 
 /** Clapboard house with a gable end to the street (ridge along Z), like the blue house. */
@@ -186,43 +193,105 @@ export function buildGableHouse(kit: TownKit, o: GableHouseOpts): void {
   const cz = (f.minZ + f.maxZ) / 2;
   const H = f.height;
   const trim = m(mats.trimWhite);
-  addBox(parent, w, H, d, cx, H / 2, cz, m(o.siding));
-  addBox(parent, w + 0.12, 0.5, d + 0.12, cx, 0.25, cz, m(mats.foundation), false);
-  for (const sx of [f.minX + 0.02, f.maxX - 0.02]) {
-    for (const sz of [f.minZ + 0.02, f.maxZ - 0.02]) {
-      addBox(parent, 0.18, H - 0.45, 0.18, sx, 0.45 + (H - 0.45) / 2, sz, trim);
-    }
-  }
+  const hollow = o.hollow;
+  // Per-face ownership: with a hollow shell the -Z/-X faces live in `far`
   const front = o.street === '+z' ? f.maxZ : f.minZ;
   const back = o.street === '+z' ? f.minZ : f.maxZ;
   const backFace: '+z' | '-z' = o.street === '+z' ? '-z' : '+z';
   const out = o.street === '+z' ? 1 : -1;
+  const frontP = hollow && o.street === '-z' ? hollow.far : parent;
+  const frontM = hollow && o.street === '-z' ? hollow.mFar : m;
+  const backP = hollow && o.street === '+z' ? hollow.far : parent;
+  const backM = hollow && o.street === '+z' ? hollow.mFar : m;
+  const frontTrim = frontM(mats.trimWhite);
+  const backTrim = backM(mats.trimWhite);
+
+  if (hollow) {
+    const { spec, far, mFar } = hollow;
+    const sidingNear = m(o.siding);
+    const sidingFar = mFar(o.siding);
+    const slabBox = (parentObj: THREE.Object3D, s: WallSlab, y0: number, y1: number, grow: number, mat: THREE.Material, shadow = true) =>
+      addBox(
+        parentObj,
+        s.maxX - s.minX + grow * 2,
+        y1 - y0,
+        s.maxZ - s.minZ + grow * 2,
+        (s.minX + s.maxX) / 2,
+        (y0 + y1) / 2,
+        (s.minZ + s.maxZ) / 2,
+        mat,
+        shadow
+      );
+    for (const slab of wallSlabs(spec)) {
+      const isNear = slab.face === '+x' || slab.face === '+z';
+      slabBox(isNear ? parent : far, slab, 0, H, 0, isNear ? sidingNear : sidingFar);
+      slabBox(isNear ? parent : far, slab, 0, 0.5, 0.06, isNear ? m(mats.foundation) : mFar(mats.foundation), false);
+    }
+    // Wall above each gap, plus a white frame so the opening reads from the camera
+    for (const r of gapRects(spec)) {
+      const isNear = r.face === '+x' || r.face === '+z';
+      const p = isNear ? parent : far;
+      const mm = isNear ? m : mFar;
+      const y0 = r.gap.lintelY ?? DEFAULT_LINTEL_Y;
+      slabBox(p, r, y0, H, 0, mm(o.siding));
+      // Dark backing inside the opening so it reads as a way in (dropped with the shell once inside)
+      const inset = 0.03;
+      const dark = mm(mats.darkMetal);
+      if (r.face === '+x') addBox(p, 0.02, y0, r.maxZ - r.minZ, r.minX + inset, y0 / 2, (r.minZ + r.maxZ) / 2, dark, false, false);
+      else if (r.face === '+z') addBox(p, r.maxX - r.minX, y0, 0.02, (r.minX + r.maxX) / 2, y0 / 2, r.minZ + inset, dark, false, false);
+      slabBox(p, r, y0 - 0.07, y0, 0.03, mm(mats.trimWhite), false);
+      const alongX = r.face === '+z' || r.face === '-z';
+      const jamb = (sx: number, sz: number) =>
+        addBox(p, alongX ? 0.07 : r.maxX - r.minX + 0.06, y0, alongX ? r.maxZ - r.minZ + 0.06 : 0.07, sx, y0 / 2, sz, mm(mats.trimWhite), false);
+      if (alongX) {
+        jamb(r.minX - 0.035, (r.minZ + r.maxZ) / 2);
+        jamb(r.maxX + 0.035, (r.minZ + r.maxZ) / 2);
+      } else {
+        jamb((r.minX + r.maxX) / 2, r.minZ - 0.035);
+        jamb((r.minX + r.maxX) / 2, r.maxZ + 0.035);
+      }
+    }
+    for (const sx of [f.minX + 0.02, f.maxX - 0.02]) {
+      for (const sz of [f.minZ + 0.02, f.maxZ - 0.02]) {
+        const farCorner = sx < cx && sz < cz;
+        addBox(farCorner ? far : parent, 0.18, H - 0.45, 0.18, sx, 0.45 + (H - 0.45) / 2, sz, farCorner ? mFar(mats.trimWhite) : trim);
+      }
+    }
+  } else {
+    addBox(parent, w, H, d, cx, H / 2, cz, m(o.siding));
+    addBox(parent, w + 0.12, 0.5, d + 0.12, cx, 0.25, cz, m(mats.foundation), false);
+    for (const sx of [f.minX + 0.02, f.maxX - 0.02]) {
+      for (const sz of [f.minZ + 0.02, f.maxZ - 0.02]) {
+        addBox(parent, 0.18, H - 0.45, 0.18, sx, 0.45 + (H - 0.45) / 2, sz, trim);
+      }
+    }
+  }
 
   for (const win of o.frontWindows) {
-    kit.addCasedWindow(parent, win.at, win.y, front, win.w ?? 1.05, win.h ?? 1.45, o.street, m(win.mat ?? mats.warmWindow), trim);
+    kit.addCasedWindow(frontP, win.at, win.y, front, win.w ?? 1.05, win.h ?? 1.45, o.street, frontM(win.mat ?? mats.warmWindow), frontTrim);
   }
   for (const win of o.backWindows ?? []) {
-    kit.addCasedWindow(parent, win.at, win.y, back, win.w ?? 1.0, win.h ?? 1.4, backFace, m(win.mat ?? mats.warmWindow), trim);
+    kit.addCasedWindow(backP, win.at, win.y, back, win.w ?? 1.0, win.h ?? 1.4, backFace, backM(win.mat ?? mats.warmWindow), backTrim);
   }
   for (const win of o.sideWindows ?? []) {
     kit.addCasedWindow(parent, f.maxX, win.y, win.at, win.w ?? 1.0, win.h ?? 1.35, '+x', m(win.mat ?? mats.warmWindow), trim);
   }
   // Attic windows on both gable ends
-  kit.addCasedWindow(parent, cx, H + o.ridgeH * 0.36, front, 0.62, 0.78, o.street, m(mats.warmWindow), trim);
-  kit.addCasedWindow(parent, cx, H + o.ridgeH * 0.36, back, 0.62, 0.78, backFace, m(mats.darkGlass), trim);
+  kit.addCasedWindow(frontP, cx, H + o.ridgeH * 0.36, front, 0.62, 0.78, o.street, frontM(mats.warmWindow), frontTrim);
+  kit.addCasedWindow(backP, cx, H + o.ridgeH * 0.36, back, 0.62, 0.78, backFace, backM(mats.darkGlass), backTrim);
 
   // Front door with glass lite, casing & a small stoop
-  const door = m(o.doorMat ?? mats.navyDoor);
-  addBox(parent, 0.95, 2.1, 0.06, o.doorX, 1.55, front + out * 0.03, door, false);
-  addBox(parent, 0.5, 0.55, 0.04, o.doorX, 2.05, front + out * 0.065, m(mats.warmWindow), false, false);
-  addBox(parent, 1.25, 0.14, 0.1, o.doorX, 2.68, front + out * 0.06, trim, false);
-  addBox(parent, 1.4, 0.24, 0.7, o.doorX, 0.37, front + out * 0.35, m(mats.deck));
+  const door = frontM(o.doorMat ?? mats.navyDoor);
+  addBox(frontP, 0.95, 2.1, 0.06, o.doorX, 1.55, front + out * 0.03, door, false);
+  addBox(frontP, 0.5, 0.55, 0.04, o.doorX, 2.05, front + out * 0.065, frontM(mats.warmWindow), false, false);
+  addBox(frontP, 1.25, 0.14, 0.1, o.doorX, 2.68, front + out * 0.06, frontTrim, false);
+  addBox(frontP, 1.4, 0.24, 0.7, o.doorX, 0.37, front + out * 0.35, frontM(mats.deck));
   if (o.backDoorX !== undefined) {
     const bOut = -out;
-    addBox(parent, 0.9, 2.0, 0.06, o.backDoorX, 1.5, back + bOut * 0.03, m(mats.door), false);
-    addBox(parent, 1.15, 0.12, 0.1, o.backDoorX, 2.56, back + bOut * 0.06, trim, false);
-    addBox(parent, 1.3, 0.22, 0.75, o.backDoorX, 0.36, back + bOut * 0.38, m(mats.deck));
-    addBox(parent, 1.3, 0.12, 0.45, o.backDoorX, 0.12, back + bOut * 0.88, m(mats.deck));
+    addBox(backP, 0.9, 2.0, 0.06, o.backDoorX, 1.5, back + bOut * 0.03, backM(mats.door), false);
+    addBox(backP, 1.15, 0.12, 0.1, o.backDoorX, 2.56, back + bOut * 0.06, backTrim, false);
+    addBox(backP, 1.3, 0.22, 0.75, o.backDoorX, 0.36, back + bOut * 0.38, backM(mats.deck));
+    addBox(backP, 1.3, 0.12, 0.45, o.backDoorX, 0.12, back + bOut * 0.88, backM(mats.deck));
   }
 
   const origin = new THREE.Vector3(cx, H, cz);

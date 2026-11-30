@@ -56,7 +56,31 @@ export interface FadeRegistration {
   minAlpha: number;
   /** Hide the whole group once it is nearly transparent (interiors) */
   hideWhenFaded: boolean;
+  /** With hideWhenFaded: only hide while this holds (otherwise a faded shell stays visible as a ghost) */
+  hideIf?: (state: SimulationState) => boolean;
   isActive: (state: SimulationState) => boolean;
+}
+
+/**
+ * An enterable building. Three containers, because a south-row building's street
+ * front is its far (-Z) wall, which hides the cat on the sidewalk:
+ *  - near:     +Z/+X walls, roof, everything above the eaves. Ghosts when it would hide the
+ *              cat and while the cat is inside, and hides entirely only when inside.
+ *  - far:      -Z/-X walls and street-side trim. Ghosts when it would hide the cat from
+ *              outside; stays solid as the room's backdrop when the cat is inside.
+ *  - contents: floor, wall lining, furniture. Visible only while the cat is inside.
+ */
+export interface InteriorRegistration {
+  buildingId: string;
+  near: THREE.Object3D;
+  nearKey: string;
+  far: THREE.Object3D;
+  farKey: string;
+  contents: THREE.Object3D;
+  occluders: OccluderBox[];
+  /** Inner room rectangle: rain streaks are suppressed below roofY inside it */
+  inner: { minX: number; maxX: number; minZ: number; maxZ: number };
+  roofY: number;
 }
 
 export interface SignOptions {
@@ -153,6 +177,8 @@ export interface TownKit {
   fade: <T extends THREE.Material>(key: string, mat: T) => T;
   /** Register a shell group to fade (interior entry or camera occlusion) */
   registerFade: (r: FadeRegistration) => void;
+  /** Register an enterable building's near/far/contents containers (see InteriorRegistration) */
+  registerInterior: (r: InteriorRegistration) => void;
   /** Convenience: register a fade that triggers when any box hides the cat from the camera */
   registerOccluderFade: (key: string, group: THREE.Object3D, boxes: OccluderBox[]) => void;
   /** Bulb material that brightens in sync with a gameplay lamp's schedule */
