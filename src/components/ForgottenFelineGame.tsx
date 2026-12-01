@@ -473,6 +473,7 @@ export default function ForgottenFelineGame() {
         setHud(buildHudSnapshot(simRef.current));
       },
       getQuality: () => managed.getQuality(),
+      getRenderScale: () => managed.getRenderScale(),
       /** Test-only: place the cat (ground level) to inspect interiors & framing. */
       teleportCat: (x: number, z: number) => {
         const c = simRef.current.cat;
@@ -508,6 +509,7 @@ export default function ForgottenFelineGame() {
       const now = performance.now();
       const rawDt = Math.max(0.001, (now - lastNow) / 1000);
       lastNow = now;
+      managed.reportFrame(rawDt);
       // Clamp dt safely so tab switches never tunnel while software-WebGL keeps responsive pacing
       const dt = Math.min(rawDt, managed.isSoftwareGl ? 0.12 : 0.05);
 

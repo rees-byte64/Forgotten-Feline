@@ -36,3 +36,36 @@ body {
   padding-left: max(16px, env(safe-area-inset-left));
   padding-right: max(16px, env(safe-area-inset-right));
 }
+
+/*
+ * Touch vs keyboard controls. The on-screen stick and Sneak/Sniff buttons
+ * show on any device with a touch screen; mouse + keyboard-only screens get
+ * a compact key legend instead.
+ */
+.desktop-only {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .touch-only {
+    display: none !important;
+  }
+  .desktop-only {
+    display: flex;
+  }
+}
+
+/*
+ * Large-screen UI scale. The HUD and menus are laid out in px for ~1280x720;
+ * on a 1080p-class monitor they read small, so scale them up. `zoom` keeps
+ * layout, hit-testing and fixed positioning consistent (unlike transform).
+ */
+@media (min-width: 1600px) and (min-height: 880px) {
+  .ui-scale {
+    zoom: 1.25;
+  }
+}
+@media (min-width: 2400px) and (min-height: 1300px) {
+  .ui-scale {
+    zoom: 1.6;
+  }
+}

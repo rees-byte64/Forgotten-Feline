@@ -55,6 +55,7 @@ The game exposes an invisible test handle at `window.__FORGOTTEN_FELINE__`:
 | Call | Use |
 |---|---|
 | `getState()` | `{ screen, simTime, weatherPhase, cat, needs, shopkeeper, outcome, interaction }` |
+| `getRenderScale()` | `{ pixelRatio, adaptiveStep }`: drawing-buffer pixel ratio and adaptive-resolution step (0 = full) |
 | `teleportCat(x, z)` | Puts the cat at ground level and snaps the camera to it |
 | `advanceTime(seconds)` | Steps the simulation with idle input (e.g. jump to the storm with `advanceTime(185)`) |
 
@@ -235,6 +236,13 @@ Every value lives in plain config objects: `SURVIVAL_CONFIG`, `WEATHER_SCHEDULE`
 | Porch | 176 → 216 | 32k → 62k |
 | Side passage | 129 → 187 | 30k → 63k |
 | New areas (firehall, hospital, south sidewalk) | n/a → 183–222 | n/a → 59–63k |
+
+**Display targets (desktop 1080p and a high-DPI phone in landscape):**
+- **Pixel ratio:** high and medium render at up to 2× (`renderer.ts`), low at 1×; every post-processed tier uses 4× MSAA. A phone in landscape (~832×384 CSS) at 2× is ~1.3 MP, fewer pixels than a 1080p desktop frame.
+- **Adaptive resolution:** `reportFrame` drops the pixel ratio in steps (1 → 0.85 → 0.72 → 0.6 of the tier's ratio) after two 1.5 s windows under 45 fps, and climbs back after eight vsync-bound windows. Disabled on software GL, so headless tests always see step 0.
+- **Framing:** `IsometricCameraRig.frustumFor(aspect)` shows 10 m tall but never more than 18 m across (and at least 8 m across on tall screens), so wide, short phone screens zoom in instead of shrinking the cat.
+- **UI:** `.touch-only` (stick, Sneak/Sniff) shows on any touch-capable device; `.desktop-only` (key legend) on mouse + keyboard. `.ui-scale` zooms HUD, title and modals 1.25× at ≥1600×880 and 1.6× at ≥2400×1300. Tapping Play on a touch device requests fullscreen and a landscape lock (`src/components/immersive.ts`).
+- **Untested on hardware:** all of this was verified in headless Chromium with emulated viewports; real-device fps is still task T2.
 
 Things that keep this budget:
 - No new `PointLight`s.

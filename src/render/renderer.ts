@@ -70,6 +70,14 @@ export interface ManagedRenderer {
   envTexture: THREE.Texture | null;
   render: (camera: THREE.Camera) => void;
   setSize: (w: number, h: number) => void;
+  /**
+   * Feed the real (unclamped) frame interval every frame. Drives adaptive
+   * resolution: the pixel ratio steps down when the device can't hold
+   * ~45 fps and back up once it has headroom. No-op on software GL.
+   */
+  reportFrame: (rawDt: number) => void;
+  /** Current drawing-buffer pixel ratio and adaptive step (for tests / diagnostics). */
+  getRenderScale: () => { pixelRatio: number; adaptiveStep: number };
   afterDraw: (cb: () => void) => void;
   cancelPendingFrame: () => void;
   scheduleNext: (cb: () => void) => void;
@@ -208,10 +216,18 @@ export function createManagedRenderer(
     postPass = null;
   }
 
+  // Adaptive resolution steps, as fractions of the tier's pixel ratio
+  const RES_STEPS = [1, 0.85, 0.72, 0.6];
+  let resStep = 0;
+
   function applyPixelRatio(): void {
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const cap = quality === 'low' ? 1 : quality === 'medium' ? 1.5 : 2;
-    renderer.setPixelRatio(Math.min(dpr, cap));
+    // Medium (phones/tablets) renders at up to 2x: on a ~3.5x phone panel
+    // 1.5x looked visibly soft. 2x of an 832x384 landscape viewport is
+    // still fewer pixels than a 1080p desktop frame.
+    const cap = quality === 'low' ? 1 : 2;
+    const base = Math.min(dpr, cap);
+    renderer.setPixelRatio(Math.max(Math.min(base, 0.75), base * RES_STEPS[resStep]));
   }
 
   function buildPipeline(): void {
@@ -227,7 +243,10 @@ export function createManagedRenderer(
 
     try {
       const isWebGL2 = renderer.capabilities.isWebGL2;
-      const samples = quality === 'high' && isWebGL2 ? 4 : 0;
+      // MSAA on every post-processed tier: without it Medium had no
+      // anti-aliasing at all (the canvas' own AA doesn't reach the composer
+      // target). 4x MSAA resolves on-chip on mobile tile-based GPUs.
+      const samples = isWebGL2 ? 4 : 0;
       composerTarget = new THREE.WebGLRenderTarget(curWidth, curHeight, {
         type: THREE.HalfFloatType,
         samples,
@@ -344,6 +363,58 @@ export function createManagedRenderer(
     }
   }
 
+  // ---- Adaptive resolution ----
+  // Averages frame time over 1.5 s windows. Two slow windows (< 45 fps) drop
+  // one step; eight fast windows (>= ~57 fps, i.e. vsync-bound) climb one,
+  // unless that step failed within the last 45 s (prevents oscillation).
+  let frameAcc = 0;
+  let frameCount = 0;
+  let slowWindows = 0;
+  let fastWindows = 0;
+  let warmup = 4; // seconds: ignore shader compilation at boot / after a change
+  const stepBlockedUntil = RES_STEPS.map(() => 0);
+
+  function changeStep(next: number): void {
+    resStep = next;
+    slowWindows = 0;
+    fastWindows = 0;
+    warmup = 1.5;
+    setSize(curWidth, curHeight);
+  }
+
+  function reportFrame(rawDt: number): void {
+    if (actualSoftwareGl || quality === 'low') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (rawDt > 0.25) return; // hitch, tab switch or breakpoint, not load
+    if (warmup > 0) {
+      warmup -= rawDt;
+      return;
+    }
+    frameAcc += rawDt;
+    frameCount++;
+    if (frameAcc < 1.5) return;
+    const avg = frameAcc / frameCount;
+    frameAcc = 0;
+    frameCount = 0;
+    if (avg > 1 / 45) {
+      slowWindows++;
+      fastWindows = 0;
+    } else if (avg < 1 / 57) {
+      fastWindows++;
+      slowWindows = 0;
+    } else {
+      slowWindows = 0;
+      fastWindows = 0;
+    }
+    const now = performance.now();
+    if (slowWindows >= 2 && resStep < RES_STEPS.length - 1) {
+      stepBlockedUntil[resStep] = now + 45000;
+      changeStep(resStep + 1);
+    } else if (fastWindows >= 8 && resStep > 0 && now > stepBlockedUntil[resStep - 1]) {
+      changeStep(resStep - 1);
+    }
+  }
+
   let rafId = 0;
   let timerId = 0;
 
@@ -400,6 +471,8 @@ export function createManagedRenderer(
     envTexture,
     render,
     setSize,
+    reportFrame,
+    getRenderScale: () => ({ pixelRatio: renderer.getPixelRatio(), adaptiveStep: resStep }),
     afterDraw,
     cancelPendingFrame,
     scheduleNext,
