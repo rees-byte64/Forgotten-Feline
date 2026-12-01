@@ -33,7 +33,7 @@ export function PauseModal({
 }: PauseModalProps) {
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4"
+      className="ui-scale fixed inset-0 z-30 flex items-center justify-center p-4"
       style={{ backgroundColor: 'rgba(8, 14, 24, 0.78)' }}
       role="dialog"
       aria-modal="true"
@@ -217,7 +217,7 @@ export function OutcomeModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4"
+      className="ui-scale fixed inset-0 z-30 flex items-center justify-center p-4"
       style={{ backgroundColor: 'rgba(8, 14, 24, 0.8)' }}
       role="dialog"
       aria-modal="true"

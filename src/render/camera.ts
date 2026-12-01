@@ -21,7 +21,7 @@ export class IsometricCameraRig {
   private readonly isoOffset = new THREE.Vector3(22, 22, 22);
 
   constructor(width: number, height: number) {
-    const aspect = Math.max(0.5, width / Math.max(1, height));
+    const aspect = Math.max(0.2, width / Math.max(1, height));
     const halfH = this.frustumHeight / 2;
     const halfW = halfH * aspect;
     this.camera = new THREE.OrthographicCamera(
@@ -36,11 +36,25 @@ export class IsometricCameraRig {
     this.applyCameraTransform();
   }
 
+  /**
+   * Visible world height (m) for a viewport aspect. Close, diorama-like
+   * framing of 10 m tall, but never more than 18 m across: on a wide, short
+   * phone held landscape (aspect ~2.2-2.5) a fixed height showed ~23 m of
+   * street and shrank the cat to ~22 CSS px. Tall screens keep at least
+   * 8 m across so the street stays readable.
+   */
+  static frustumFor(aspect: number): number {
+    const MAX_VIEW_W = 18;
+    const MIN_VIEW_W = 8;
+    let h = Math.min(10, MAX_VIEW_W / aspect);
+    h = Math.max(h, Math.min(16, MIN_VIEW_W / aspect));
+    return Math.max(6.4, h);
+  }
+
   public resize(width: number, height: number): void {
-    this.aspect = Math.max(0.5, width / Math.max(1, height));
-    // Close, diorama-like framing (reference art) — slightly tighter on phones
-    // so the cat stays legible around the touch controls.
-    this.baseFrustum = width < 900 ? 9.2 : 10.0;
+    // Real aspect (the old 0.5 floor squashed the image on tall screens)
+    this.aspect = Math.max(0.2, width / Math.max(1, height));
+    this.baseFrustum = IsometricCameraRig.frustumFor(this.aspect);
     this.applyProjection();
   }
 

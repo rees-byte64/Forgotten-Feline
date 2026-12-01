@@ -38,13 +38,13 @@ Read this before changing anything. It covers the current state of the game, how
 ```sh
 bun install                         # bun.lock is the lockfile (npm also works)
 npm run dev                         # next dev → http://localhost:3000
-bun test src/game/simulation.test.ts   # 14 tests, ~0.3 s  (there is no "test" npm script yet — see task T1)
+bun test src/game/simulation.test.ts   # 18 tests, ~0.8 s  (there is no "test" npm script yet — see task T1)
 npx tsc --noEmit                    # see "known tsc noise" below
 npx eslint src
 npx next build                      # production build (output: standalone)
 ```
 
-- **Known `tsc` noise:** there are 4 pre-existing `TS2367` errors in `src/game/simulation.test.ts`, in the shopkeeper-mode comparisons around lines 275 and 294. TypeScript narrows `shopkeeper.mode` across a function call that mutates it. They are not real bugs. Any *other* error is yours. Fixing these is task T1.
+- **`tsc`:** currently clean (0 errors, checked with the incremental cache deleted). The 4 `TS2367` narrowing errors this file used to list no longer reproduce. Any error is yours.
 - **Production server:** `next.config.ts` uses `output: 'standalone'`, so `next start` prints a warning but still works. If you rebuild while a server is running, **kill the old `next-server` process first**. Otherwise it serves stale chunk names and the page never boots.
 - **`?autostart=1`:** skips the title screen.
 
@@ -55,6 +55,7 @@ The game exposes an invisible test handle at `window.__FORGOTTEN_FELINE__`:
 | Call | Use |
 |---|---|
 | `getState()` | `{ screen, simTime, weatherPhase, cat, needs, shopkeeper, outcome, interaction }` |
+| `getRenderScale()` | `{ pixelRatio, adaptiveStep }`: drawing-buffer pixel ratio and adaptive-resolution step (0 = full) |
 | `teleportCat(x, z)` | Puts the cat at ground level and snaps the camera to it |
 | `advanceTime(seconds)` | Steps the simulation with idle input (e.g. jump to the storm with `advanceTime(185)`) |
 
@@ -92,7 +93,9 @@ The simulation is **pure TypeScript with no DOM or three.js**. The renderer only
 | `src/render/occlusion.ts` | `isOccludedByBox`: an exact, three.js-free camera-occlusion test (see §4) |
 | `src/render/textures.ts` | All procedural `CanvasTexture`s. **There are no external image assets** |
 | `src/render/camera.ts` | Ortho iso rig. The follow clamp is x −43..44, z −13.5..26 |
-| `src/render/createCat.ts`, `createShopkeeper.ts`, `renderer.ts` | Character meshes and the WebGL renderer setup |
+| `src/render/createCat.ts` | The player cat: **one skinned coat mesh** over a bone rig (see invariant 16). Loft, sculpt and hair generators, fur-rim and pupil shader hooks, pose animation and foot planting |
+| `src/render/characterTextures.ts` | Procedural cat fur / iris and shopkeeper fabric textures |
+| `createShopkeeper.ts`, `renderer.ts` | Shopkeeper mesh and the WebGL renderer setup |
 | `src/components/*.tsx` | React HUD, title and modals. `ForgottenFelineGame.tsx` owns the loop and the test handle |
 | `src/game/simulation.test.ts` | `node:test`-style tests, run with `bun test` |
 
@@ -128,6 +131,11 @@ The simulation is **pure TypeScript with no DOM or three.js**. The renderer only
     - **Inconsistency to know about:** the original blue house and second house do **not** occlusion-fade. They rely on the cat's silhouette cue instead. See T9.
 14. **World-scale UVs:** a material made with `std(params, tile)` gets planar UVs of `tile` metres per repeat whenever it is used with `addBox` or `addPlane`. Never set `texture.repeat` for those textures.
 15. **Wet reflections** (`kit.addReflection`) land at about (x + h, z + h) from the light. Only add them where that point is wet asphalt or pavement.
+16. **The cat is one skinned mesh.** Every coat part (torso+neck loft, sculpted head, ear shells, lids, one continuous loft per leg, paws, tail) is merged by `SkinnedGeometryBuilder` into a single `SkinnedMesh`, bound to the rig that `update()` animates (`bodyGroup`, `chestGroup`, `legFL.pivot`, `tailJoints`, … are `THREE.Bone`s). Inner ears, eyes, nose and hairs are four more skinned meshes on the same skeleton, and the x-ray ghost is one skinned twin of the coat: about 7 draw calls in all.
+    - **Adding a part:** build its geometry in a bone's bind frame and `coatB.add(geo, mat(bone), weights, shade)`. Don't add loose child meshes to bones; each costs a draw call plus a ghost and a shadow pass.
+    - **Rest transforms are the bind pose.** Changing a bone's constructed position or an offset constant (`FORE_ELBOW`, `HIND_HOCK`, …) moves the geometry with it; changing a pose number in `update()` does not.
+    - **Foot planting:** after posing, `update()` shifts `bodyGroup` so the lowest paw contact (heel/pad/toe per paw) sits at `state.y`. Standing poses are pinned both ways; `rest` is only pushed up; `jump` is skipped. New poses therefore need plausible leg angles, not an exact body height.
+    - **Pupil and eyeshine:** `uPupil` follows `state.exposure` (slit under lamps, round in the dark, wide when alarmed). Night eyeshine shows through dilated pupils only.
 
 ---
 
@@ -229,6 +237,13 @@ Every value lives in plain config objects: `SURVIVAL_CONFIG`, `WEATHER_SCHEDULE`
 | Side passage | 129 → 187 | 30k → 63k |
 | New areas (firehall, hospital, south sidewalk) | n/a → 183–222 | n/a → 59–63k |
 
+**Display targets (desktop 1080p and a high-DPI phone in landscape):**
+- **Pixel ratio:** high and medium render at up to 2× (`renderer.ts`), low at 1×; every post-processed tier uses 4× MSAA. A phone in landscape (~832×384 CSS) at 2× is ~1.3 MP, fewer pixels than a 1080p desktop frame.
+- **Adaptive resolution:** `reportFrame` drops the pixel ratio in steps (1 → 0.85 → 0.72 → 0.6 of the tier's ratio) after two 1.5 s windows under 45 fps, and climbs back after eight vsync-bound windows. Disabled on software GL, so headless tests always see step 0.
+- **Framing:** `IsometricCameraRig.frustumFor(aspect)` shows 10 m tall but never more than 18 m across (and at least 8 m across on tall screens), so wide, short phone screens zoom in instead of shrinking the cat.
+- **UI:** `.touch-only` (stick, Sneak/Sniff) shows on any touch-capable device; `.desktop-only` (key legend) on mouse + keyboard. `.ui-scale` zooms HUD, title and modals 1.25× at ≥1600×880 and 1.6× at ≥2400×1300. Tapping Play on a touch device requests fullscreen and a landscape lock (`src/components/immersive.ts`).
+- **Untested on hardware:** all of this was verified in headless Chromium with emulated viewports; real-device fps is still task T2.
+
 Things that keep this budget:
 - No new `PointLight`s.
 - Instanced fences, leaves and berries.
@@ -241,6 +256,8 @@ Before adding much more:
 - **Shrubs are the triangle hogs** (4 × 80-triangle icospheres each).
 
 ---
+
+**Cat cost (same setup, calls / triangles, old segmented cat → skinned cat):** spawn 229 / 54k → 106 / 64k; walk 224 / 56k → 101 / 66k; storm 355 / 76k → 232 / 86k; porch bed 321 / 73k → 198 / 83k. The old cat was ~60 coat meshes, each with an x-ray twin and a shadow pass; the skinned cat is ~7 calls. Tessellation is tuned for ~60 px on screen; raise loft samples / sphere segments only if the cat is ever shown much closer.
 
 **Interior cost (headless SwiftShader, 1280×720, calls / triangles):** red-house room centre 247 (solid house) → 286 / 60k after the detail passes; storm inside 288 / 68k; sidewalk ≈ +9. The detail layers (textured floor/walls, windows, art, decals, FX) cost ~+19 calls over the bare room: each distinct material is one batch. **Measure on a phone (T2) before adding more rooms; if it misses, merge materials first** (e.g. one shared decal/glow atlas, fold `slicker`/`frame`/`upholstery` into one vertex-coloured material).
 

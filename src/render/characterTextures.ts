@@ -53,100 +53,144 @@ function mulberry32(seed: number): () => number {
 }
 
 /**
- * Procedural PBR textures for the black stray cat:
- * - Directional fur-strand albedo, bump, and roughness maps (deep blue-black with subtle silver-slate sheen)
- * - Radial golden-amber feline iris with dark limbal ring and crisp vertical slit pupil
+ * Procedural PBR textures for the black stray cat.
+ *
+ * - Fur albedo / bump / roughness (512², seamless). Strands run along +V so
+ *   the cat geometry, whose V coordinate follows each body part's length,
+ *   gets fur that flows from nose to tail and down the legs. Mostly blue-black
+ *   with a few rust-brown undercoat strands and cool silver guard hairs, the
+ *   way a black coat actually reads under mixed light. Tiles once per
+ *   `CAT_FUR_TILE_METRES` of (pre-scale) surface; the geometry supplies
+ *   metre-scaled UVs, so `repeat` stays at 1.
+ * - Iris only (no pupil, no catchlight): the eye shader draws a pupil that
+ *   dilates with darkness and alarm, plus a corneal highlight. The iris is
+ *   drawn as a 1:2 ellipse because the eye sphere's U spans 360° and V only
+ *   180°, so it lands circular on the eyeball.
  */
 export function createCatTextures(): CatTextureSet {
   const rand = mulberry32(4217);
+  const S = 512;
 
-  // 1. Fur Albedo, Bump & Roughness (256x256 seamless directional strands)
-  const [albedoC, aCtx] = makeCanvas(256, 256);
-  const [bumpC, bCtx] = makeCanvas(256, 256);
-  const [roughC, rCtx] = makeCanvas(256, 256);
+  const [albedoC, aCtx] = makeCanvas(S, S);
+  const [bumpC, bCtx] = makeCanvas(S, S);
+  const [roughC, rCtx] = makeCanvas(S, S);
 
-  aCtx.fillStyle = '#151821';
-  aCtx.fillRect(0, 0, 256, 256);
-  bCtx.fillStyle = '#707070';
-  bCtx.fillRect(0, 0, 256, 256);
-  rCtx.fillStyle = '#a8a8a8';
-  rCtx.fillRect(0, 0, 256, 256);
+  aCtx.fillStyle = '#121419';
+  aCtx.fillRect(0, 0, S, S);
+  bCtx.fillStyle = '#6a6a6a';
+  bCtx.fillRect(0, 0, S, S);
+  rCtx.fillStyle = '#b0b0b0';
+  rCtx.fillRect(0, 0, S, S);
 
-  for (let i = 0; i < 2400; i++) {
-    const x = rand() * 256;
-    const y = rand() * 256;
-    const len = 7 + rand() * 14;
-    const tilt = (rand() - 0.5) * 2.4;
-    const shade = rand();
-
-    // Albedo strand: deep midnight charcoal with occasional cool moonlight guard hairs
-    const lum = Math.floor(16 + shade * 24);
-    const blue = Math.min(255, lum + 10);
-    aCtx.strokeStyle = `rgba(${lum}, ${lum + 3}, ${blue}, 0.55)`;
-    aCtx.lineWidth = 0.8 + rand() * 1.1;
-    aCtx.beginPath();
-    aCtx.moveTo(x, y);
-    aCtx.lineTo(x + tilt, y + len);
-    aCtx.stroke();
-
-    // Bump strand: raised hair shafts
-    const bVal = Math.floor(95 + shade * 145);
-    bCtx.strokeStyle = `rgba(${bVal}, ${bVal}, ${bVal}, 0.65)`;
-    bCtx.lineWidth = 1.0 + rand() * 0.9;
-    bCtx.beginPath();
-    bCtx.moveTo(x, y);
-    bCtx.lineTo(x + tilt, y + len);
-    bCtx.stroke();
-
-    // Roughness strand: slight specular variation along hair flow
-    const rVal = Math.floor(120 + (1 - shade) * 90);
-    rCtx.strokeStyle = `rgba(${rVal}, ${rVal}, ${rVal}, 0.5)`;
-    rCtx.lineWidth = 1.1;
-    rCtx.beginPath();
-    rCtx.moveTo(x, y);
-    rCtx.lineTo(x + tilt, y + len);
-    rCtx.stroke();
+  // Soft low-frequency mottling so large areas don't look like flat plastic
+  for (let i = 0; i < 90; i++) {
+    const x = rand() * S;
+    const y = rand() * S;
+    const r = 30 + rand() * 70;
+    const light = rand() > 0.5;
+    for (const ox of [-S, 0, S]) {
+      for (const oy of [-S, 0, S]) {
+        const g = aCtx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        g.addColorStop(0, light ? 'rgba(40, 40, 48, 0.10)' : 'rgba(4, 4, 7, 0.14)');
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        aCtx.fillStyle = g;
+        aCtx.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+    }
   }
 
-  // 2. Feline Golden-Amber Iris (128x128)
-  const [irisC, iCtx] = makeCanvas(128, 128);
-  const cx = 64;
-  const cy = 64;
-  const grad = iCtx.createRadialGradient(cx, cy, 8, cx, cy, 60);
-  grad.addColorStop(0.0, '#fff29c');
-  grad.addColorStop(0.28, '#f7be38');
-  grad.addColorStop(0.68, '#d98418');
-  grad.addColorStop(0.88, '#5a3108');
-  grad.addColorStop(1.0, '#140c06');
-  iCtx.fillStyle = grad;
-  iCtx.fillRect(0, 0, 128, 128);
+  // Draws a strand on every canvas, wrapped at the edges so the tile is seamless
+  const strand = (
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    dx: number,
+    len: number
+  ) => {
+    for (const ox of [-S, 0, S]) {
+      for (const oy of [-S, 0, S]) {
+        const sx = x + ox;
+        const sy = y + oy;
+        if (sx < -20 || sx > S + 20 || sy < -40 || sy > S + 40) continue;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(sx + dx * 0.2, sy + len * 0.5, sx + dx, sy + len);
+        ctx.stroke();
+      }
+    }
+  };
 
-  // Radial iris fibers
-  for (let i = 0; i < 64; i++) {
-    const ang = (i / 64) * Math.PI * 2;
-    iCtx.strokeStyle = i % 2 === 0 ? 'rgba(255, 240, 160, 0.28)' : 'rgba(90, 42, 6, 0.25)';
-    iCtx.lineWidth = 1.4;
+  for (let i = 0; i < 16000; i++) {
+    const x = rand() * S;
+    const y = rand() * S;
+    const len = 6 + rand() * 13;
+    const dx = (rand() - 0.5) * 3.2;
+    const shade = rand();
+    const kind = rand();
+
+    // Albedo: blue-black body hair; ~8% rust undercoat; ~3% silver guard hairs
+    if (kind < 0.08) {
+      aCtx.strokeStyle = `rgba(${30 + shade * 14}, ${22 + shade * 9}, ${18 + shade * 6}, 0.5)`;
+    } else if (kind > 0.97) {
+      aCtx.strokeStyle = `rgba(${62 + shade * 30}, ${66 + shade * 30}, ${80 + shade * 30}, 0.35)`;
+    } else {
+      const lum = Math.floor(10 + shade * 22);
+      aCtx.strokeStyle = `rgba(${lum}, ${lum + 2}, ${lum + 7}, 0.6)`;
+    }
+    aCtx.lineWidth = 0.6 + rand() * 0.9;
+    strand(aCtx, x, y, dx, len);
+
+    // Bump: raised hair shafts, darker roots between them
+    const bVal = Math.floor(80 + shade * 160);
+    bCtx.strokeStyle = `rgba(${bVal}, ${bVal}, ${bVal}, 0.6)`;
+    bCtx.lineWidth = 0.8 + rand() * 0.8;
+    strand(bCtx, x, y, dx, len);
+
+    // Roughness: guard hairs are glossier than the woolly undercoat
+    const rVal = kind > 0.97 ? 90 : Math.floor(140 + (1 - shade) * 80);
+    rCtx.strokeStyle = `rgba(${rVal}, ${rVal}, ${rVal}, 0.5)`;
+    rCtx.lineWidth = 1.0;
+    strand(rCtx, x, y, dx, len);
+  }
+
+  // Golden-amber iris with a green-yellow collarette near the pupil
+  const [irisC, iCtx] = makeCanvas(128, 128);
+  iCtx.fillStyle = '#120a04';
+  iCtx.fillRect(0, 0, 128, 128);
+  iCtx.save();
+  iCtx.translate(64, 64);
+  iCtx.scale(0.5, 1);
+  const R = 40;
+  const grad = iCtx.createRadialGradient(0, 0, 2, 0, 0, R);
+  grad.addColorStop(0.0, '#dfe88a');
+  grad.addColorStop(0.2, '#e9d24a');
+  grad.addColorStop(0.45, '#f0b02c');
+  grad.addColorStop(0.75, '#d9851a');
+  grad.addColorStop(0.9, '#8a4a0e');
+  grad.addColorStop(0.97, '#2a1505');
+  grad.addColorStop(1.0, '#120a04');
+  iCtx.fillStyle = grad;
+  iCtx.beginPath();
+  iCtx.arc(0, 0, R, 0, Math.PI * 2);
+  iCtx.fill();
+  // Radial iris fibres (crypts and furrows)
+  for (let i = 0; i < 90; i++) {
+    const ang = (i / 90) * Math.PI * 2 + rand() * 0.04;
+    const r0 = 4 + rand() * 6;
+    const r1 = R * (0.75 + rand() * 0.2);
+    iCtx.strokeStyle =
+      rand() > 0.5 ? 'rgba(255, 236, 150, 0.22)' : 'rgba(80, 36, 4, 0.28)';
+    iCtx.lineWidth = 0.8 + rand() * 1.2;
     iCtx.beginPath();
-    iCtx.moveTo(cx + Math.cos(ang) * 14, cy + Math.sin(ang) * 14);
-    iCtx.lineTo(cx + Math.cos(ang) * 54, cy + Math.sin(ang) * 54);
+    iCtx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+    iCtx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
     iCtx.stroke();
   }
+  iCtx.restore();
 
-  // Crisp vertical feline slit pupil
-  iCtx.fillStyle = '#050507';
-  iCtx.beginPath();
-  iCtx.ellipse(cx, cy, 9.5, 42, 0, 0, Math.PI * 2);
-  iCtx.fill();
-
-  // Bright window/moonlight catchlight
-  iCtx.fillStyle = 'rgba(255, 252, 240, 0.92)';
-  iCtx.beginPath();
-  iCtx.ellipse(cx - 16, cy - 16, 7.5, 5.5, -0.4, 0, Math.PI * 2);
-  iCtx.fill();
-
-  const furAlbedo = finalizeCharTex(albedoC, true, 3, 3);
-  const furBump = finalizeCharTex(bumpC, false, 3, 3);
-  const furRoughness = finalizeCharTex(roughC, false, 3, 3);
+  const furAlbedo = finalizeCharTex(albedoC, true, 1, 1);
+  const furBump = finalizeCharTex(bumpC, false, 1, 1);
+  const furRoughness = finalizeCharTex(roughC, false, 1, 1);
   const irisMap = finalizeCharTex(irisC, true, 1, 1);
   irisMap.wrapS = THREE.ClampToEdgeWrapping;
   irisMap.wrapT = THREE.ClampToEdgeWrapping;

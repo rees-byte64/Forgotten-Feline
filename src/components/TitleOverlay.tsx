@@ -4,6 +4,7 @@ import React from 'react';
 import type { ProgressRecord } from '../save/progress';
 import { FIRST_BLOCK } from '../world/firstBlock';
 import { formatSimClock } from '../game/weather';
+import { enterImmersiveMode } from './immersive';
 
 interface TitleOverlayProps {
   progress: ProgressRecord;
@@ -16,7 +17,7 @@ export function TitleOverlay({ progress, onStart }: TitleOverlayProps) {
 
   return (
     <div
-      className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between"
+      className="ui-scale fixed inset-0 z-20 pointer-events-none flex flex-col justify-between"
       style={{
         background:
           'radial-gradient(ellipse 56% 68% at 18% 36%, rgba(9, 15, 26, 0.78) 0%, rgba(9, 15, 26, 0.36) 55%, rgba(9, 15, 26, 0.04) 100%)',
@@ -110,6 +111,7 @@ export function TitleOverlay({ progress, onStart }: TitleOverlayProps) {
             data-start="true"
             onClick={(e) => {
               e.currentTarget.blur();
+              enterImmersiveMode();
               onStart();
             }}
             className="px-6 py-3 rounded-lg bg-[#d98c3a] hover:bg-[#e59b49] active:bg-[#c27a2e] text-[#111722] font-semibold text-base tracking-tight shadow-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f7d08a] cursor-pointer whitespace-nowrap shrink-0"
@@ -141,8 +143,11 @@ export function TitleOverlay({ progress, onStart }: TitleOverlayProps) {
 
       {/* Bottom flat borderless control hint strip */}
       <div className="hud-safe-bottom hud-safe-x pb-4 flex justify-center">
-        <p className="text-xs sm:text-[13px] text-[#c7d3e3]/90 hud-text-shadow text-center tracking-wide">
+        <p className="desktop-only text-xs sm:text-[13px] text-[#c7d3e3]/90 hud-text-shadow text-center tracking-wide">
           WASD / Arrows Move · Shift Sneak · Q Sniff · E Interact · Space Jump · Esc Pause
+        </p>
+        <p className="touch-only text-xs sm:text-[13px] text-[#c7d3e3]/90 hud-text-shadow text-center tracking-wide">
+          Left stick to move · hold Sneak or Sniff · tap the prompt to eat, jump or rest
         </p>
       </div>
     </div>

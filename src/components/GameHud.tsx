@@ -139,7 +139,7 @@ export function GameHud({
       : null;
 
   return (
-    <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between">
+    <div className="ui-scale fixed inset-0 z-10 pointer-events-none flex flex-col justify-between">
       {/* Subtle cold vignette fallback when post-processing frost shader is inactive (Low tier) */}
       {isCold && useCssColdVignette && (
         <div
@@ -152,7 +152,7 @@ export function GameHud({
 
       {/* Soft top scrim for legibility over bright roofs (reference look) */}
       <div
-        className="fixed inset-x-0 top-0 h-36 pointer-events-none"
+        className="fixed inset-x-0 top-0 h-[min(9rem,24vh)] pointer-events-none"
         style={{
           background:
             'linear-gradient(180deg, rgba(6,10,20,0.62) 0%, rgba(6,10,20,0.28) 55%, rgba(6,10,20,0) 100%)',
@@ -409,7 +409,7 @@ export function GameHud({
             if (stickPointerId.current !== e.pointerId) return;
             resetStick();
           }}
-          className="pointer-events-auto relative w-[124px] h-[124px] sm:w-[150px] sm:h-[150px] [@media(max-height:500px)]:w-[108px]! [@media(max-height:500px)]:h-[108px]! rounded-full flex items-center justify-center touch-none select-none cursor-pointer backdrop-blur-[2px]"
+          className="touch-only pointer-events-auto relative w-[124px] h-[124px] sm:w-[150px] sm:h-[150px] [@media(max-height:500px)]:w-[108px]! [@media(max-height:500px)]:h-[108px]! rounded-full flex items-center justify-center touch-none select-none cursor-pointer backdrop-blur-[2px]"
           style={{
             background:
               'radial-gradient(circle, rgba(20,28,44,0.28) 0%, rgba(20,28,44,0.5) 70%, rgba(20,28,44,0.58) 100%)',
@@ -450,6 +450,34 @@ export function GameHud({
 
         {/* Bottom-Right: Context Action + Sneak + Sniff circular buttons */}
         <div className="pointer-events-auto flex items-end gap-2.5 sm:gap-3">
+          {/* Keyboard legend replaces the touch buttons on mouse + keyboard screens */}
+          <div
+            className="desktop-only flex-col items-end gap-1.5 text-[13px] text-[#e9e2d6] hud-text-shadow"
+            aria-label="Keyboard controls"
+          >
+            {(
+              [
+                ['Shift', 'Sneak', hud.sneaking],
+                ['Q', 'Sniff', hud.sniffing],
+                ['Space', 'Jump', false],
+                ['WASD', 'Move', false],
+              ] as const
+            ).map(([key, label, active]) => (
+              <div key={label} className="flex items-center gap-2">
+                <span className={active ? 'text-[#f6c873] font-medium' : ''}>{label}</span>
+                <kbd
+                  className="min-w-[44px] text-center rounded-md border px-1.5 py-0.5 font-mono text-[11px] transition-colors"
+                  style={{
+                    backgroundColor: active ? 'rgba(229, 164, 78, 0.9)' : 'rgba(13, 21, 34, 0.78)',
+                    borderColor: active ? 'rgba(255, 220, 160, 0.9)' : 'rgba(230, 223, 209, 0.22)',
+                    color: active ? '#101622' : '#ece6dc',
+                  }}
+                >
+                  {key}
+                </kbd>
+              </div>
+            ))}
+          </div>
           {/* Context Action Button (Eat / Rest / Jump) when reachable */}
           {hud.interaction && (
             <button
@@ -502,7 +530,7 @@ export function GameHud({
               sneakPointerId.current = null;
               onSneakChange(false);
             }}
-            className="w-[80px] h-[80px] sm:w-[104px] sm:h-[104px] [@media(max-height:500px)]:w-[74px]! [@media(max-height:500px)]:h-[74px]! rounded-full border-2 flex flex-col items-center justify-center gap-1 touch-none select-none transition-colors cursor-pointer backdrop-blur-[2px] shadow-[0_4px_18px_rgba(0,0,0,0.3)]"
+            className="touch-only w-[80px] h-[80px] sm:w-[104px] sm:h-[104px] [@media(max-height:500px)]:w-[74px]! [@media(max-height:500px)]:h-[74px]! rounded-full border-2 flex flex-col items-center justify-center gap-1 touch-none select-none transition-colors cursor-pointer backdrop-blur-[2px] shadow-[0_4px_18px_rgba(0,0,0,0.3)]"
             style={{
               backgroundColor: hud.sneaking
                 ? 'rgba(217, 140, 58, 0.88)'
@@ -543,7 +571,7 @@ export function GameHud({
               sniffPointerId.current = null;
               onSniffChange(false);
             }}
-            className="w-[80px] h-[80px] sm:w-[104px] sm:h-[104px] [@media(max-height:500px)]:w-[74px]! [@media(max-height:500px)]:h-[74px]! rounded-full border-2 flex flex-col items-center justify-center gap-1 touch-none select-none transition-colors cursor-pointer backdrop-blur-[2px] shadow-[0_4px_18px_rgba(0,0,0,0.3)]"
+            className="touch-only w-[80px] h-[80px] sm:w-[104px] sm:h-[104px] [@media(max-height:500px)]:w-[74px]! [@media(max-height:500px)]:h-[74px]! rounded-full border-2 flex flex-col items-center justify-center gap-1 touch-none select-none transition-colors cursor-pointer backdrop-blur-[2px] shadow-[0_4px_18px_rgba(0,0,0,0.3)]"
             style={{
               backgroundColor: hud.sniffing
                 ? 'rgba(235, 190, 92, 0.9)'
