@@ -318,8 +318,9 @@ export function createTownVisual(
       })
     );
 
-  // Fade-able material clones for roof / camera-facing shell reveal
-  // Keyed by fade group: 'garage' | 'stock' | 'porch' | 'firehall' | south-row ids …
+  // Fade-able material clones for roof / camera-facing shell reveal & building occlusion
+  // Keyed by fade group: 'garage' | 'stock' | 'porch' | 'blue-house' | 'store-main' | ...
+  const OCCLUDER_MIN_ALPHA = 0.065;
   const fadeSets = new Map<string, THREE.Material[]>();
   const fadeCache = new Map<string, THREE.Material>();
   function fade<T extends THREE.Material>(key: string, mat: T): T {
@@ -327,7 +328,12 @@ export function createTownVisual(
     let m = fadeCache.get(id) as T | undefined;
     if (!m) {
       m = trackMat(mat.clone() as T);
-      m.transparent = true;
+      m.userData.baseOpacity = mat.opacity;
+      m.userData.baseTransparent = mat.transparent;
+      m.userData.baseDepthWrite = mat.depthWrite;
+      if (m instanceof THREE.MeshStandardMaterial) {
+        m.userData.baseEmissiveIntensity = m.emissiveIntensity;
+      }
       let list = fadeSets.get(key);
       if (!list) {
         list = [];
@@ -730,9 +736,13 @@ export function createTownVisual(
   // 3. OLD GARAGE (x: -11.5..-3.5, z: -16.0..-10.0) — enterable, roof/front fade
   // ========================================================
   addPlane(root, 7.6, 5.6, -7.5, 0.02, -13.0, std({ color: 0x3c3f46, roughness: 0.9 }));
-  // Permanent back & left walls
-  addBox(root, 8.0, 3.2, 0.4, -7.5, 1.6, -15.8, garageWoodMat);
-  addBox(root, 0.4, 3.2, 6.0, -11.3, 1.6, -13.0, garageWoodMat);
+  // Permanent back & left walls (fade to 80% transparent only when cat is outside behind garage)
+  const garageFarGroup = new THREE.Group();
+  garageFarGroup.name = 'GarageFarShell';
+  root.add(garageFarGroup);
+  const gfWood = fade('garage-far', garageWoodMat);
+  addBox(garageFarGroup, 8.0, 3.2, 0.4, -7.5, 1.6, -15.8, gfWood);
+  addBox(garageFarGroup, 0.4, 3.2, 6.0, -11.3, 1.6, -13.0, gfWood);
   // Workbench, tools & tyre
   addBox(root, 1.15, 0.08, 3.1, -10.4, 0.88, -13.8, timberMat);
   addBox(root, 1.0, 0.8, 0.08, -10.4, 0.44, -15.3, darkTimberMat);
@@ -805,13 +815,14 @@ export function createTownVisual(
   root.add(garageGapMarker);
   // Leaning ladder against the north end of the east wall
   {
+    const gTimber = fade('garage', timberMat);
     const ladder = new THREE.Group();
     ladder.position.set(-3.2, 0, -15.3);
     ladder.rotation.z = 0.18;
-    root.add(ladder);
-    addBox(ladder, 0.06, 2.9, 0.06, 0, 1.45, -0.22, timberMat);
-    addBox(ladder, 0.06, 2.9, 0.06, 0, 1.45, 0.22, timberMat);
-    for (let i = 0; i < 7; i++) addBox(ladder, 0.05, 0.05, 0.44, 0, 0.3 + i * 0.38, 0, timberMat, false);
+    garageFadeGroup.add(ladder);
+    addBox(ladder, 0.06, 2.9, 0.06, 0, 1.45, -0.22, gTimber);
+    addBox(ladder, 0.06, 2.9, 0.06, 0, 1.45, 0.22, gTimber);
+    for (let i = 0; i < 7; i++) addBox(ladder, 0.05, 0.05, 0.44, 0, 0.3 + i * 0.38, 0, gTimber, false);
   }
 
   // ========================================================
@@ -910,53 +921,65 @@ export function createTownVisual(
   // ========================================================
   // 4. CORNER STORE (x: -13.5..-3.0, z: -3.2..+7.6)
   // ========================================================
+  const storeMainGroup = new THREE.Group();
+  storeMainGroup.name = 'CornerStoreMainShell';
+  root.add(storeMainGroup);
+  const sm = <T extends THREE.Material>(mat: T) => fade('store-main', mat);
+  const smBrick = sm(brickMat);
+  const smTar = sm(roofTarMat);
+  const smCoping = sm(copingMat);
+  const smMetal = sm(darkMetalMat);
+  const smTrim = sm(trimWhiteMat);
+  const smShopWindow = sm(shopWindowMat);
+
   const sBrick = fade('stock', brickMat);
   const sTar = fade('stock', roofTarMat);
   const sCoping = fade('stock', copingMat);
   const sMetal = fade('stock', darkMetalMat);
 
   // Solid retail front & west back block
-  addBox(root, 10.5, 4.5, 3.2, -8.25, 2.25, 6.0, brickMat);
-  addBox(root, 3.3, 4.5, 7.6, -11.85, 2.25, 0.6, brickMat);
+  addBox(storeMainGroup, 10.5, 4.5, 3.2, -8.25, 2.25, 6.0, smBrick);
+  addBox(storeMainGroup, 3.3, 4.5, 7.6, -11.85, 2.25, 0.6, smBrick);
   // Stone foundation band on visible faces
-  addBox(root, 10.6, 0.42, 0.08, -8.25, 0.21, 7.62, foundationMat, false);
-  addBox(root, 0.08, 0.42, 3.2, -2.98, 0.21, 6.0, foundationMat, false);
+  addBox(storeMainGroup, 10.6, 0.42, 0.08, -8.25, 0.21, 7.62, sm(foundationMat), false);
+  addBox(storeMainGroup, 0.08, 0.42, 3.2, -2.98, 0.21, 6.0, sm(foundationMat), false);
   // Decorative brick cornice band
-  addBox(root, 10.6, 0.16, 0.1, -8.25, 4.1, 7.63, brickMat, false);
-  addBox(root, 0.1, 0.16, 3.25, -2.97, 4.1, 6.0, brickMat, false);
+  addBox(storeMainGroup, 10.6, 0.16, 0.1, -8.25, 4.1, 7.63, smBrick, false);
+  addBox(storeMainGroup, 0.1, 0.16, 3.25, -2.97, 4.1, 6.0, smBrick, false);
 
   // Flat tar roof (retail + back block) with parapet & stone coping
-  addBox(root, 10.4, 0.04, 3.2, -8.25, 4.52, 6.0, roofTarMat, false, true);
-  addBox(root, 3.2, 0.04, 7.6, -11.85, 4.52, 0.6, roofTarMat, false, true);
+  addBox(storeMainGroup, 10.4, 0.04, 3.2, -8.25, 4.52, 6.0, smTar, false, true);
+  addBox(storeMainGroup, 3.2, 0.04, 7.6, -11.85, 4.52, 0.6, smTar, false, true);
   function parapet(parent: THREE.Object3D, w: number, d: number, x: number, z: number, wall: THREE.Material, cap: THREE.Material): void {
     addBox(parent, w, 0.42, d, x, 4.71, z, wall);
     addBox(parent, w + 0.08, 0.07, d + 0.08, x, 4.95, z, cap, false);
   }
-  parapet(root, 10.5, 0.22, -8.25, 7.49, brickMat, copingMat);
-  parapet(root, 0.22, 10.8, -13.39, 2.2, brickMat, copingMat);
-  parapet(root, 0.22, 3.2, -3.11, 6.0, brickMat, copingMat);
-  parapet(root, 3.3, 0.22, -11.85, -3.09, brickMat, copingMat);
+  parapet(storeMainGroup, 10.5, 0.22, -8.25, 7.49, smBrick, smCoping);
+  parapet(storeMainGroup, 0.22, 10.8, -13.39, 2.2, smBrick, smCoping);
+  parapet(storeMainGroup, 0.22, 3.2, -3.11, 6.0, smBrick, smCoping);
+  parapet(storeMainGroup, 3.3, 0.22, -11.85, -3.09, smBrick, smCoping);
 
   // Rooftop HVAC unit with grille & fan, vent stacks, roof hatch
   const hvacMat = std({ color: 0x8b9096, roughness: 0.45, metalness: 0.6 });
-  addBox(root, 1.5, 1.0, 1.2, -10.6, 5.04, 5.8, hvacMat);
-  for (let i = 0; i < 6; i++) addBox(root, 1.3, 0.05, 0.03, -10.6, 4.72 + i * 0.12, 6.41, darkMetalMat, false, false);
-  addCyl(root, 0.42, 0.42, 0.06, -10.6, 5.56, 5.8, darkMetalMat, 18, false);
-  addCyl(root, 0.11, 0.11, 1.2, -7.3, 5.1, 6.3, darkMetalMat, 10);
-  addCyl(root, 0.17, 0.17, 0.1, -7.3, 5.72, 6.3, darkMetalMat, 10, false);
-  addCyl(root, 0.08, 0.08, 0.8, -6.2, 4.9, 5.2, darkMetalMat, 8);
-  addBox(root, 0.9, 0.28, 0.9, -12.0, 4.66, 2.2, hvacMat);
+  addBox(storeMainGroup, 1.5, 1.0, 1.2, -10.6, 5.04, 5.8, sm(hvacMat));
+  for (let i = 0; i < 6; i++) addBox(storeMainGroup, 1.3, 0.05, 0.03, -10.6, 4.72 + i * 0.12, 6.41, smMetal, false, false);
+  addCyl(storeMainGroup, 0.42, 0.42, 0.06, -10.6, 5.56, 5.8, smMetal, 18, false);
+  addCyl(storeMainGroup, 0.11, 0.11, 1.2, -7.3, 5.1, 6.3, smMetal, 10);
+  addCyl(storeMainGroup, 0.17, 0.17, 0.1, -7.3, 5.72, 6.3, smMetal, 10, false);
+  addCyl(storeMainGroup, 0.08, 0.08, 0.8, -6.2, 4.9, 5.2, smMetal, 8);
+  addBox(storeMainGroup, 0.9, 0.28, 0.9, -12.0, 4.66, 2.2, sm(hvacMat));
   // Roof puddles
+  const smPuddle = sm(puddleMat);
   for (const [rx, rz, s] of [
     [-6.2, 6.6, 0.8],
     [-9.0, 5.0, 0.6],
     [-11.6, -0.6, 0.7],
   ] as [number, number, number][]) {
-    const p = new THREE.Mesh(puddleShapeGeo, puddleMat);
+    const p = new THREE.Mesh(puddleShapeGeo, smPuddle);
     p.scale.set(s, 1, s * 0.6);
     p.position.set(rx, 4.55, rz);
     p.renderOrder = 2;
-    root.add(p);
+    storeMainGroup.add(p);
   }
 
   // Storefront: framed display windows, glass door, green bulkhead panels
@@ -965,33 +988,34 @@ export function createTownVisual(
     [-6.0, 3.2],
   ];
   for (const [wx, ww] of storeWindows) {
-    addBox(root, ww, 2.1, 0.06, wx, 1.8, 7.63, shopWindowMat, false, false);
-    addBox(root, ww + 0.3, 0.16, 0.16, wx, 2.92, 7.66, trimWhiteMat, false);
-    addBox(root, ww + 0.36, 0.08, 0.26, wx, 0.72, 7.7, trimWhiteMat, false);
-    addBox(root, 0.14, 2.2, 0.14, wx - ww / 2 - 0.07, 1.8, 7.66, trimWhiteMat, false);
-    addBox(root, 0.14, 2.2, 0.14, wx + ww / 2 + 0.07, 1.8, 7.66, trimWhiteMat, false);
-    addBox(root, ww, 0.3, 0.08, wx, 0.52, 7.64, bulkheadMat, false);
+    addBox(storeMainGroup, ww, 2.1, 0.06, wx, 1.8, 7.63, smShopWindow, false, false);
+    addBox(storeMainGroup, ww + 0.3, 0.16, 0.16, wx, 2.92, 7.66, smTrim, false);
+    addBox(storeMainGroup, ww + 0.36, 0.08, 0.26, wx, 0.72, 7.7, smTrim, false);
+    addBox(storeMainGroup, 0.14, 2.2, 0.14, wx - ww / 2 - 0.07, 1.8, 7.66, smTrim, false);
+    addBox(storeMainGroup, 0.14, 2.2, 0.14, wx + ww / 2 + 0.07, 1.8, 7.66, smTrim, false);
+    addBox(storeMainGroup, ww, 0.3, 0.08, wx, 0.52, 7.64, sm(bulkheadMat), false);
   }
   // Recessed shop door with glass & transom
-  addBox(root, 1.0, 2.3, 0.05, -8.4, 1.17, 7.61, std({ color: 0x2c4639, roughness: 0.5 }), false, false);
-  addBox(root, 0.66, 1.3, 0.04, -8.4, 1.45, 7.64, shopWindowMat, false, false);
-  addBox(root, 1.12, 0.36, 0.05, -8.4, 2.55, 7.63, shopWindowMat, false, false);
-  addBox(root, 1.24, 0.1, 0.14, -8.4, 2.78, 7.66, trimWhiteMat, false);
-  addBox(root, 0.03, 0.18, 0.05, -8.0, 1.2, 7.67, std({ color: 0xc9a44a, metalness: 0.9, roughness: 0.3 }), false);
+  addBox(storeMainGroup, 1.0, 2.3, 0.05, -8.4, 1.17, 7.61, sm(std({ color: 0x2c4639, roughness: 0.5 })), false, false);
+  addBox(storeMainGroup, 0.66, 1.3, 0.04, -8.4, 1.45, 7.64, smShopWindow, false, false);
+  addBox(storeMainGroup, 1.12, 0.36, 0.05, -8.4, 2.55, 7.63, smShopWindow, false, false);
+  addBox(storeMainGroup, 1.24, 0.1, 0.14, -8.4, 2.78, 7.66, smTrim, false);
+  addBox(storeMainGroup, 0.03, 0.18, 0.05, -8.0, 1.2, 7.67, sm(std({ color: 0xc9a44a, metalness: 0.9, roughness: 0.3 })), false);
 
   // Striped awning with scalloped valance & support rods
   const awningMat = std({ map: tex.awningStripeMap, roughness: 0.78, side: THREE.DoubleSide }, 4.2);
   {
+    const smAwning = sm(awningMat);
     const L = Math.hypot(1.65, 0.62);
     const tilt = Math.atan2(0.62, 1.65);
     const g = new THREE.BoxGeometry(10.2, 0.05, L);
     worldUV(g, 4.2, -8.2, 0, 0);
-    const awning = new THREE.Mesh(trackGeo(g), awningMat);
+    const awning = new THREE.Mesh(trackGeo(g), smAwning);
     awning.position.set(-8.2, 3.06, 8.44);
     awning.rotation.x = tilt;
     awning.castShadow = true;
     awning.receiveShadow = true;
-    root.add(awning);
+    storeMainGroup.add(awning);
     // Scalloped valance
     const vs = new THREE.Shape();
     const W = 10.2;
@@ -1007,12 +1031,12 @@ export function createTownVisual(
     vs.closePath();
     const vg = new THREE.ShapeGeometry(vs, 4);
     worldUV(vg, 4.2, -8.2, 0, 0);
-    const valance = new THREE.Mesh(trackGeo(vg), awningMat);
+    const valance = new THREE.Mesh(trackGeo(vg), smAwning);
     valance.position.set(-8.2, 2.78, 9.27);
     valance.castShadow = true;
-    root.add(valance);
+    storeMainGroup.add(valance);
     for (const rx of [-12.9, -8.2, -3.5]) {
-      const rod = addCyl(root, 0.022, 0.022, 1.9, rx, 2.62, 8.4, darkMetalMat, 6, false);
+      const rod = addCyl(storeMainGroup, 0.022, 0.022, 1.9, rx, 2.62, 8.4, smMetal, 6, false);
       rod.rotation.x = Math.PI / 2 - 0.42;
     }
   }
@@ -1039,8 +1063,8 @@ export function createTownVisual(
   addHydrangeaCluster(root, -10.8, 0.52, 7.84, 6, 2.0, hydrangeaMat);
 
   // Downspout & conduit along the alley wall
-  addCyl(root, 0.06, 0.06, 4.5, -2.92, 2.25, 7.45, darkMetalMat, 8);
-  addCyl(root, 0.035, 0.035, 3.8, -2.94, 3.62, 5.3, darkMetalMat, 6, false).rotation.x = Math.PI / 2;
+  addCyl(storeMainGroup, 0.06, 0.06, 4.5, -2.92, 2.25, 7.45, smMetal, 8);
+  addCyl(storeMainGroup, 0.035, 0.035, 3.8, -2.94, 3.62, 5.3, smMetal, 6, false).rotation.x = Math.PI / 2;
 
   // Stockroom interior floor, shelves, stock
   addPlane(root, 7.2, 7.4, -6.6, 0.022, 0.6, std({ color: 0x4a3f36, roughness: 0.8 }));
@@ -1056,11 +1080,16 @@ export function createTownVisual(
   addBox(root, 0.6, 0.45, 0.6, -5.1, 0.82, -1.5, crateMat);
   addCyl(root, 0.08, 0.08, 0.12, -6.4, 4.0, 0.8, std({ color: 0xffe3a6, emissive: 0xffc46b, emissiveIntensity: 4 }), 8, false);
 
-  // Stockroom north wall (permanent) with cat-only vent exit
-  addBox(root, 3.3, 4.5, 0.4, -8.55, 2.25, -3.0, brickMat);
-  addBox(root, 2.5, 4.5, 0.4, -4.25, 2.25, -3.0, brickMat);
-  addBox(root, 1.4, 3.92, 0.4, -6.2, 2.52, -3.0, brickMat);
-  addBox(root, 1.48, 0.08, 0.48, -6.2, 0.58, -3.0, darkMetalMat, false, false);
+  // Stockroom north wall (permanent inside, fades when cat is outside behind it) with cat-only vent exit
+  const stockFarGroup = new THREE.Group();
+  stockFarGroup.name = 'StockroomFarShell';
+  root.add(stockFarGroup);
+  const sfBrick = fade('stock-far', brickMat);
+  const sfMetal = fade('stock-far', darkMetalMat);
+  addBox(stockFarGroup, 3.3, 4.5, 0.4, -8.55, 2.25, -3.0, sfBrick);
+  addBox(stockFarGroup, 2.5, 4.5, 0.4, -4.25, 2.25, -3.0, sfBrick);
+  addBox(stockFarGroup, 1.4, 3.92, 0.4, -6.2, 2.52, -3.0, sfBrick);
+  addBox(stockFarGroup, 1.48, 0.08, 0.48, -6.2, 0.58, -3.0, sfMetal, false, false);
   const exitSpillMat = additive(0x6f9fe0, tex.glowTex, 0.45);
   const exitSpill = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.5, 1.5)), exitSpillMat);
   exitSpill.rotation.x = -Math.PI / 2;
@@ -1089,7 +1118,7 @@ export function createTownVisual(
   const doorPivot = new THREE.Group();
   doorPivot.position.set(-3.12, 0, 2.72);
   root.add(doorPivot);
-  const doorLeaf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 2.32, 1.34)), doorMat);
+  const doorLeaf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 2.32, 1.34)), fade('stock', doorMat));
   doorLeaf.position.set(0, 1.16, 0.67);
   doorLeaf.castShadow = true;
   doorPivot.add(doorLeaf);
@@ -1118,29 +1147,33 @@ export function createTownVisual(
   })();
   const doorGlass = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(0.1, 0.55, 0.48)),
-    std({ map: wireGlassTex, emissive: 0xffffff, emissiveMap: wireGlassTex, emissiveIntensity: 0.9, roughness: 0.2 })
+    fade('stock', std({ map: wireGlassTex, emissive: 0xffffff, emissiveMap: wireGlassTex, emissiveIntensity: 0.9, roughness: 0.2 }))
   );
   doorGlass.position.set(0, 1.62, 0.67);
   doorPivot.add(doorGlass);
-  addBox(doorPivot, 0.12, 0.05, 0.18, 0.02, 1.05, 1.15, std({ color: 0xbfc3c8, metalness: 0.9, roughness: 0.3 }), false);
+  addBox(doorPivot, 0.12, 0.05, 0.18, 0.02, 1.05, 1.15, fade('stock', std({ color: 0xbfc3c8, metalness: 0.9, roughness: 0.3 })), false);
 
   // Timber loading bay awning: posts, header, rafters, braces, corrugated roof
+  const loadingAwningGroup = new THREE.Group();
+  loadingAwningGroup.name = 'LoadingAwningRoof';
+  root.add(loadingAwningGroup);
   {
+    const laTimber = fade('loading-awning', timberMat);
     const roof = new THREE.Mesh(
       trackGeo(worldUV(new THREE.BoxGeometry(3.45, 0.05, 4.4), 2.4, 0, 0, 0, true)),
-      corrugatedMat
+      fade('loading-awning', corrugatedMat)
     );
     roof.position.set(-1.42, 2.92, -1.55);
     roof.rotation.z = -0.2;
     roof.castShadow = true;
     roof.receiveShadow = true;
-    root.add(roof);
+    loadingAwningGroup.add(roof);
     addBox(root, 0.18, 2.6, 0.18, 0.05, 1.3, 0.32, timberMat);
     addBox(root, 0.18, 2.6, 0.18, 0.05, 1.3, -3.42, timberMat);
-    addBox(root, 0.2, 0.24, 4.3, 0.05, 2.62, -1.55, timberMat);
-    addBox(root, 0.14, 0.2, 4.3, -2.92, 3.24, -1.55, timberMat);
+    addBox(loadingAwningGroup, 0.2, 0.24, 4.3, 0.05, 2.62, -1.55, laTimber);
+    addBox(loadingAwningGroup, 0.14, 0.2, 4.3, -2.92, 3.24, -1.55, laTimber);
     for (const rz of [0.3, -1.55, -3.4]) {
-      const raf = addBox(root, 3.2, 0.14, 0.12, -1.45, 2.92, rz, timberMat);
+      const raf = addBox(loadingAwningGroup, 3.2, 0.14, 0.12, -1.45, 2.92, rz, laTimber);
       raf.rotation.z = -0.2;
     }
     for (const pz of [0.32, -3.42]) {
@@ -1437,20 +1470,6 @@ export function createTownVisual(
   // ========================================================
   // 6. BLUE HOUSE & PORCH CRAWLSPACE (x: 7.5..15.0, z: -3.5..+5.5)
   // ========================================================
-  addBox(root, 7.5, 5.2, 9.0, 11.25, 2.6, 1.0, blueSidingMat);
-  addBox(root, 7.62, 0.55, 9.12, 11.25, 0.27, 1.0, foundationMat, false);
-  // Corner boards & frieze
-  for (const [cx, cz] of [
-    [7.52, 5.52],
-    [14.98, 5.52],
-    [7.52, -3.52],
-    [14.98, -3.52],
-  ] as [number, number][]) {
-    addBox(root, 0.2, 4.7, 0.2, cx, 2.9, cz, trimWhiteMat);
-  }
-  addBox(root, 7.6, 0.22, 0.08, 11.25, 5.08, 5.53, trimWhiteMat, false);
-  addBox(root, 0.08, 0.22, 9.1, 15.03, 5.08, 1.0, trimWhiteMat, false);
-
   /** Window with casing, sill & header. face: '+z' | '-x' | '+x'. */
   function addCasedWindow(parent: THREE.Object3D, x: number, y: number, z: number, w: number, h: number, face: '+z' | '-z' | '-x' | '+x', mat: THREE.Material = warmWindowMat, trim: THREE.Material = trimWhiteMat): void {
     const along = (dx: number, dy: number, dz: number, sw: number, sh: number, sd: number) => {
@@ -1468,24 +1487,47 @@ export function createTownVisual(
     along(-w / 2 - 0.08, 0, 0.05, 0.14, h + 0.1, 0.08);
     along(w / 2 + 0.08, 0, 0.05, 0.14, h + 0.1, 0.08);
   }
-  addCasedWindow(root, 10.0, 2.5, 5.5, 1.15, 1.6, '+z');
-  addCasedWindow(root, 12.7, 2.5, 5.5, 1.15, 1.6, '+z');
-  addCasedWindow(root, 15.0, 3.0, 4.2, 1.0, 1.4, '+x');
-  addCasedWindow(root, 15.0, 3.0, -1.6, 1.0, 1.4, '+x');
-  addCasedWindow(root, 11.25, 6.15, 5.55, 0.75, 0.95, '+z');
+
+  const blueHouseGroup = new THREE.Group();
+  blueHouseGroup.name = 'BlueHouseShell';
+  root.add(blueHouseGroup);
+  const bh = <T extends THREE.Material>(mat: T) => fade('blue-house', mat);
+  const bhSiding = bh(blueSidingMat);
+  const bhTrim = bh(trimWhiteMat);
+  const bhWarmWindow = bh(warmWindowMat);
+
+  addBox(blueHouseGroup, 7.5, 5.2, 9.0, 11.25, 2.6, 1.0, bhSiding);
+  addBox(blueHouseGroup, 7.62, 0.55, 9.12, 11.25, 0.27, 1.0, bh(foundationMat), false);
+  // Corner boards & frieze
+  for (const [cx, cz] of [
+    [7.52, 5.52],
+    [14.98, 5.52],
+    [7.52, -3.52],
+    [14.98, -3.52],
+  ] as [number, number][]) {
+    addBox(blueHouseGroup, 0.2, 4.7, 0.2, cx, 2.9, cz, bhTrim);
+  }
+  addBox(blueHouseGroup, 7.6, 0.22, 0.08, 11.25, 5.08, 5.53, bhTrim, false);
+  addBox(blueHouseGroup, 0.08, 0.22, 9.1, 15.03, 5.08, 1.0, bhTrim, false);
+
+  addCasedWindow(blueHouseGroup, 10.0, 2.5, 5.5, 1.15, 1.6, '+z', bhWarmWindow, bhTrim);
+  addCasedWindow(blueHouseGroup, 12.7, 2.5, 5.5, 1.15, 1.6, '+z', bhWarmWindow, bhTrim);
+  addCasedWindow(blueHouseGroup, 15.0, 3.0, 4.2, 1.0, 1.4, '+x', bhWarmWindow, bhTrim);
+  addCasedWindow(blueHouseGroup, 15.0, 3.0, -1.6, 1.0, 1.4, '+x', bhWarmWindow, bhTrim);
+  addCasedWindow(blueHouseGroup, 11.25, 6.15, 5.55, 0.75, 0.95, '+z', bhWarmWindow, bhTrim);
   // Porch-side door & windows (west face)
-  addCasedWindow(root, 7.5, 2.0, 1.25, 1.0, 1.4, '-x');
-  addCasedWindow(root, 7.5, 2.0, 4.0, 1.0, 1.4, '-x');
-  addBox(root, 0.06, 2.2, 0.95, 7.47, 1.9, 2.62, navyDoorMat, false);
-  addBox(root, 0.08, 0.9, 0.6, 7.45, 2.35, 2.62, warmWindowMat, false, false);
+  addCasedWindow(blueHouseGroup, 7.5, 2.0, 1.25, 1.0, 1.4, '-x', bhWarmWindow, bhTrim);
+  addCasedWindow(blueHouseGroup, 7.5, 2.0, 4.0, 1.0, 1.4, '-x', bhWarmWindow, bhTrim);
+  addBox(blueHouseGroup, 0.06, 2.2, 0.95, 7.47, 1.9, 2.62, bh(navyDoorMat), false);
+  addBox(blueHouseGroup, 0.08, 0.9, 0.6, 7.45, 2.35, 2.62, bhWarmWindow, false, false);
 
   const blueRoofOrigin = new THREE.Vector3(11.25, 5.2, 1.0);
-  const blueRoof = createGableRoof(7.6, 9.1, 2.7, blueSidingMat, shingleMat, trimWhiteMat, blueRoofOrigin);
+  const blueRoof = createGableRoof(7.6, 9.1, 2.7, bhSiding, bh(shingleMat), bhTrim, blueRoofOrigin);
   blueRoof.position.copy(blueRoofOrigin);
-  root.add(blueRoof);
-  addBox(root, 0.9, 2.6, 0.9, 13.2, 6.7, -0.6, brickMat);
-  addBox(root, 1.06, 0.14, 1.06, 13.2, 8.05, -0.6, copingMat);
-  addCyl(root, 0.12, 0.12, 0.3, 13.0, 8.25, -0.5, std({ color: 0x8c4a32, roughness: 0.8 }), 8);
+  blueHouseGroup.add(blueRoof);
+  addBox(blueHouseGroup, 0.9, 2.6, 0.9, 13.2, 6.7, -0.6, bh(brickMat));
+  addBox(blueHouseGroup, 1.06, 0.14, 1.06, 13.2, 8.05, -0.6, bh(copingMat));
+  addCyl(blueHouseGroup, 0.12, 0.12, 0.3, 13.0, 8.25, -0.5, bh(std({ color: 0x8c4a32, roughness: 0.8 })), 8);
 
   // Back steps beside Food B
   addBox(root, 2.2, 0.21, 0.85, 11.3, 0.105, -3.92, deckMat);
@@ -1674,32 +1716,43 @@ export function createTownVisual(
   // ========================================================
   // 8. SECOND HOUSE & COVERED SIDE PASSAGE (x: 15.0..21.0)
   // ========================================================
-  addBox(root, 3.6, 4.8, 9.0, 19.3, 2.4, 2.0, creamSidingMat);
-  addBox(root, 3.7, 0.5, 9.1, 19.3, 0.25, 2.0, foundationMat, false);
-  addBox(root, 0.18, 4.3, 0.18, 17.52, 2.65, 6.52, trimWhiteMat);
-  addBox(root, 0.18, 4.3, 0.18, 21.08, 2.65, 6.52, trimWhiteMat);
-  addCasedWindow(root, 19.3, 2.4, 6.5, 1.1, 1.5, '+z');
-  addCasedWindow(root, 21.1, 2.4, 3.6, 1.0, 1.4, '+x');
-  addCasedWindow(root, 19.3, 5.65, 6.55, 0.6, 0.7, '+z');
+  const secondHouseGroup = new THREE.Group();
+  secondHouseGroup.name = 'SecondHouseShell';
+  root.add(secondHouseGroup);
+  const sh = <T extends THREE.Material>(mat: T) => fade('second-house', mat);
+  const shSiding = sh(creamSidingMat);
+  const shTrim = sh(trimWhiteMat);
+  const shWarmWindow = sh(warmWindowMat);
+  addBox(secondHouseGroup, 3.6, 4.8, 9.0, 19.3, 2.4, 2.0, shSiding);
+  addBox(secondHouseGroup, 3.7, 0.5, 9.1, 19.3, 0.25, 2.0, sh(foundationMat), false);
+  addBox(secondHouseGroup, 0.18, 4.3, 0.18, 17.52, 2.65, 6.52, shTrim);
+  addBox(secondHouseGroup, 0.18, 4.3, 0.18, 21.08, 2.65, 6.52, shTrim);
+  addCasedWindow(secondHouseGroup, 19.3, 2.4, 6.5, 1.1, 1.5, '+z', shWarmWindow, shTrim);
+  addCasedWindow(secondHouseGroup, 21.1, 2.4, 3.6, 1.0, 1.4, '+x', shWarmWindow, shTrim);
+  addCasedWindow(secondHouseGroup, 19.3, 5.65, 6.55, 0.6, 0.7, '+z', shWarmWindow, shTrim);
   const secondRoofOrigin = new THREE.Vector3(19.3, 4.8, 2.0);
-  const secondRoof = createGableRoof(3.8, 9.1, 1.9, creamSidingMat, shingleMat, trimWhiteMat, secondRoofOrigin);
+  const secondRoof = createGableRoof(3.8, 9.1, 1.9, shSiding, sh(shingleMat), shTrim, secondRoofOrigin);
   secondRoof.position.copy(secondRoofOrigin);
-  root.add(secondRoof);
+  secondHouseGroup.add(secondRoof);
   addWallAO(17.5, 6.56, 21.0, 6.56, 'z', 0.6);
 
   // Lean-to passage roof between the houses
+  const passageFadeGroup = new THREE.Group();
+  passageFadeGroup.name = 'SidePassageRoof';
+  root.add(passageFadeGroup);
   {
+    const spTimber = fade('side-passage', timberMat);
     const passageRoof = new THREE.Mesh(
       trackGeo(worldUV(new THREE.BoxGeometry(2.8, 0.12, 9.8), 2.4, 0, 0, 0, true)),
-      corrugatedMat
+      fade('side-passage', corrugatedMat)
     );
     passageRoof.position.set(16.25, 2.85, 1.4);
     passageRoof.rotation.z = -0.1;
     passageRoof.castShadow = true;
     passageRoof.receiveShadow = true;
-    root.add(passageRoof);
+    passageFadeGroup.add(passageRoof);
     addBox(root, 0.14, 2.8, 0.14, 17.35, 1.4, 6.15, timberMat);
-    addBox(root, 2.6, 0.16, 0.14, 16.25, 2.72, 6.2, timberMat, false);
+    addBox(passageFadeGroup, 2.6, 0.16, 0.14, 16.25, 2.72, 6.2, spTimber, false);
   }
   const passageBulbMat = std({ color: 0xffe0a0, emissive: 0xffb860, emissiveIntensity: 3.5 });
   addCyl(root, 0.08, 0.08, 0.14, 16.25, 2.6, 5.9, passageBulbMat, 8, false);
@@ -1913,30 +1966,114 @@ export function createTownVisual(
   addReflection(2.21 - 4.5, 1.04, 10.55 - 0.74, 0xff3030, 0.25, 0.4, null, 0.9);
   addReflection(2.21 - 4.5, 1.04, 10.55 + 0.74, 0xff3030, 0.25, 0.4, null, 0.9);
 
+  /** True when the cat's body would be hidden behind any of the boxes from the iso camera. */
+  function isCatOccluded(st: SimulationState, boxes: OccluderBox[]): boolean {
+    const c = st.cat;
+    for (const b of boxes) {
+      if (isOccludedByBox(c.x, c.y + 0.2, c.z, b, 0.55)) return true;
+    }
+    return false;
+  }
+
   // ========================================================
   // 10b. HARBOUR STREET — police station, firehall, hospital & the row across
   // the street. Built by district modules through a kit of the helpers above.
   // ========================================================
+  const garageBoxes: OccluderBox[] = [
+    { minX: -11.5, maxX: -3.5, minY: 0, maxY: 5.4, minZ: -16.0, maxZ: -10.0 },
+  ];
+  const insideGarage = (st: SimulationState) => st.cat.insideBuildings.includes('garage');
   registerFade({
     key: 'garage',
     group: garageFadeGroup,
     minAlpha: 0.12,
+    targetAlpha: (st) => (insideGarage(st) ? 0.12 : isCatOccluded(st, garageBoxes) ? OCCLUDER_MIN_ALPHA : 1.0),
     hideWhenFaded: true,
-    isActive: (st) => st.cat.insideBuildings.includes('garage'),
+    hideIf: insideGarage,
+    isActive: (st) => insideGarage(st) || isCatOccluded(st, garageBoxes),
   });
+  registerFade({
+    key: 'garage-far',
+    group: garageFarGroup,
+    minAlpha: OCCLUDER_MIN_ALPHA,
+    hideWhenFaded: false,
+    isActive: (st) => !insideGarage(st) && isCatOccluded(st, garageBoxes),
+  });
+
+  const storeMainBoxes: OccluderBox[] = [
+    { minX: -13.5, maxX: -3.0, minY: 0, maxY: 5.6, minZ: 4.4, maxZ: 7.6 },
+    { minX: -13.5, maxX: -10.2, minY: 0, maxY: 5.0, minZ: -3.2, maxZ: 4.4 },
+    { minX: -13.3, maxX: -3.1, minY: 2.3, maxY: 3.3, minZ: 7.5, maxZ: 9.3 },
+  ];
+  registerFade({
+    key: 'store-main',
+    group: storeMainGroup,
+    minAlpha: OCCLUDER_MIN_ALPHA,
+    hideWhenFaded: false,
+    isActive: (st) => isCatOccluded(st, storeMainBoxes),
+  });
+
+  const stockBoxes: OccluderBox[] = [
+    { minX: -10.2, maxX: -3.0, minY: 0, maxY: 5.2, minZ: -3.2, maxZ: 4.4 },
+  ];
+  const insideStock = (st: SimulationState) => st.cat.insideBuildings.includes('stockroom');
   const stockFade = registerFade({
     key: 'stock',
     group: stockFadeGroup,
     minAlpha: 0.12,
+    targetAlpha: (st) => (insideStock(st) ? 0.12 : isCatOccluded(st, stockBoxes) ? OCCLUDER_MIN_ALPHA : 1.0),
     hideWhenFaded: true,
-    isActive: (st) => st.cat.insideBuildings.includes('stockroom'),
+    hideIf: insideStock,
+    isActive: (st) => insideStock(st) || isCatOccluded(st, stockBoxes),
   });
+  registerFade({
+    key: 'stock-far',
+    group: stockFarGroup,
+    minAlpha: OCCLUDER_MIN_ALPHA,
+    hideWhenFaded: false,
+    isActive: (st) => !insideStock(st) && isCatOccluded(st, stockBoxes),
+  });
+  registerFade({
+    key: 'loading-awning',
+    group: loadingAwningGroup,
+    minAlpha: OCCLUDER_MIN_ALPHA,
+    hideWhenFaded: false,
+    isActive: (st) => isCatOccluded(st, [{ minX: -3.0, maxX: 0.3, minY: 2.5, maxY: 3.3, minZ: -3.6, maxZ: 0.5 }]),
+  });
+
+  const blueHouseBoxes: OccluderBox[] = [
+    { minX: 7.5, maxX: 15.0, minY: 0, maxY: 8.3, minZ: -3.5, maxZ: 5.5 },
+  ];
+  registerFade({
+    key: 'blue-house',
+    group: blueHouseGroup,
+    minAlpha: OCCLUDER_MIN_ALPHA,
+    hideWhenFaded: false,
+    isActive: (st) => isCatOccluded(st, blueHouseBoxes),
+  });
+  const porchBoxes: OccluderBox[] = [
+    { minX: 4.8, maxX: 7.5, minY: 0.6, maxY: 3.5, minZ: 0.2, maxZ: 5.2 },
+  ];
   registerFade({
     key: 'porch',
     group: porchFadeGroup,
-    minAlpha: 0.16,
+    minAlpha: OCCLUDER_MIN_ALPHA,
     hideWhenFaded: false,
-    isActive: (st) => st.cat.insideBuildings.includes('porch'),
+    isActive: (st) => st.cat.insideBuildings.includes('porch') || isCatOccluded(st, porchBoxes),
+  });
+  registerFade({
+    key: 'second-house',
+    group: secondHouseGroup,
+    minAlpha: OCCLUDER_MIN_ALPHA,
+    hideWhenFaded: false,
+    isActive: (st) => isCatOccluded(st, [{ minX: 17.5, maxX: 21.0, minY: 0, maxY: 6.8, minZ: -2.5, maxZ: 6.5 }]),
+  });
+  registerFade({
+    key: 'side-passage',
+    group: passageFadeGroup,
+    minAlpha: OCCLUDER_MIN_ALPHA,
+    hideWhenFaded: false,
+    isActive: (st) => isCatOccluded(st, [{ minX: 15.0, maxX: 17.5, minY: 2.5, maxY: 3.1, minZ: -3.5, maxZ: 6.3 }]),
   });
 
   const extraDynamic: THREE.Object3D[] = [];
@@ -2061,6 +2198,7 @@ export function createTownVisual(
         key: r.nearKey,
         group: r.near,
         minAlpha: 0.12,
+        targetAlpha: (st) => (inside(st) ? 0.12 : isCatOccluded(st, r.occluders) ? OCCLUDER_MIN_ALPHA : 1.0),
         hideWhenFaded: true,
         hideIf: inside,
         isActive: (st) => inside(st) || isCatOccluded(st, r.occluders),
@@ -2068,7 +2206,7 @@ export function createTownVisual(
       registerFade({
         key: r.farKey,
         group: r.far,
-        minAlpha: 0.18,
+        minAlpha: OCCLUDER_MIN_ALPHA,
         hideWhenFaded: false,
         isActive: (st) => !inside(st) && isCatOccluded(st, r.occluders),
       });
@@ -2080,7 +2218,7 @@ export function createTownVisual(
       registerFade({
         key,
         group,
-        minAlpha: 0.18,
+        minAlpha: OCCLUDER_MIN_ALPHA,
         hideWhenFaded: false,
         isActive: (st) => isCatOccluded(st, boxes),
       });
@@ -2101,15 +2239,6 @@ export function createTownVisual(
       localTextures.push(t);
     },
   };
-
-  /** True when the cat's body would be hidden behind any of the boxes from the iso camera. */
-  function isCatOccluded(st: SimulationState, boxes: OccluderBox[]): boolean {
-    const c = st.cat;
-    for (const b of boxes) {
-      if (isOccludedByBox(c.x, c.y + 0.2, c.z, b, 0.5)) return true;
-    }
-    return false;
-  }
 
   buildStreetscape(kit);
   buildCivicWest(kit);
@@ -2534,12 +2663,32 @@ export function createTownVisual(
     doorAngle = THREE.MathUtils.lerp(doorAngle, targetDoorAngle, 1 - Math.exp(-7 * dt));
     doorPivot.rotation.y = doorAngle;
 
-    // 4. Shell fades: interiors (garage, stockroom, porch, firehall) fade their roof &
-    // camera-facing walls; south-row buildings fade whenever they would hide the cat.
+    // 4. Shell fades: interiors fade their roof & camera-facing walls; all buildings
+    // turn 80% transparent (0.20 opacity, depthWrite off) whenever they would hide the cat.
     for (const e of fadeEntries) {
-      e.alpha = THREE.MathUtils.lerp(e.alpha, e.isActive(state) ? e.minAlpha : 1.0, damp);
+      const target = e.targetAlpha ? e.targetAlpha(state) : e.isActive(state) ? e.minAlpha : 1.0;
+      e.alpha = THREE.MathUtils.lerp(e.alpha, target, damp);
+      if (Math.abs(e.alpha - target) < 0.002) e.alpha = target;
+      const faded = e.alpha < 0.995;
       const mats = fadeSets.get(e.key);
-      if (mats) for (const m of mats) m.opacity = e.alpha;
+      if (mats) {
+        for (const m of mats) {
+          const baseOp = (m.userData.baseOpacity as number | undefined) ?? 1;
+          const baseT = (m.userData.baseTransparent as boolean | undefined) ?? false;
+          const baseDW = (m.userData.baseDepthWrite as boolean | undefined) ?? true;
+          const wantTransparent = faded || baseT;
+          m.opacity = faded ? Math.min(e.alpha, baseOp) : baseOp;
+          if (m instanceof THREE.MeshStandardMaterial) {
+            const baseEI = (m.userData.baseEmissiveIntensity as number | undefined) ?? 1;
+            m.emissiveIntensity = faded ? baseEI * e.alpha * e.alpha : baseEI;
+          }
+          if (m.transparent !== wantTransparent) {
+            m.transparent = wantTransparent;
+            m.needsUpdate = true;
+          }
+          m.depthWrite = faded ? false : baseDW;
+        }
+      }
       if (e.hideWhenFaded) e.group.visible = e.alpha > 0.15 || (e.hideIf ? !e.hideIf(state) : false);
     }
     for (const ie of interiorEntries) {

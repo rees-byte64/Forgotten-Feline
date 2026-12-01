@@ -617,3 +617,71 @@ test('red house: walking in through the gap ends indoors', () => {
   assert.ok(state.cat.insideBuildings.includes('red-house'));
   assert.equal(state.cat.shelterStatus, 'indoor');
 });
+
+test('cat can jump and climb across parked car hood, roof, and dumpster', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+
+  // 1. Sidewalk -> Car Hood (even when pressed flush against the car rim at z=9.33) -> Car Roof -> Street
+  state.cat.x = -6.0;
+  state.cat.y = 0;
+  state.cat.z = 9.33;
+  state.cat.facing = 0; // facing +Z toward car hood
+  state.cat.lastValidPos = { x: -6.0, y: 0, z: 9.33 };
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.active, true);
+  assert.equal(state.cat.jump.linkId, 'jump-sidewalk-to-car-hood');
+  stepSeconds(state, 0.55);
+  assert.equal(state.cat.jump.active, false);
+  assert.ok(Math.abs(state.cat.y - 0.98) < 0.05, `landed on car hood at y=${state.cat.y}`);
+
+  // Walk slightly toward cabin and climb onto car roof
+  state.cat.x = -5.85;
+  state.cat.facing = Math.PI / 2; // facing +X toward roof
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.active, true);
+  assert.equal(state.cat.jump.linkId, 'jump-car-hood-to-roof');
+  stepSeconds(state, 0.55);
+  assert.equal(state.cat.jump.active, false);
+  assert.ok(Math.abs(state.cat.y - 1.58) < 0.05, `climbed onto car roof at y=${state.cat.y}`);
+
+  // Jump down to street from car roof
+  state.cat.x = -3.5;
+  state.cat.z = 10.8;
+  state.cat.facing = 0; // facing +Z toward street
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.active, true);
+  assert.equal(state.cat.jump.linkId, 'jump-car-roof-to-street');
+  stepSeconds(state, 0.55);
+  assert.equal(state.cat.jump.active, false);
+  assert.ok(Math.abs(state.cat.y) < 0.05, 'landed back on street');
+
+  // 2. Alley -> Dumpster -> Alley
+  state.cat.x = -0.5;
+  state.cat.y = 0;
+  state.cat.z = 1.25;
+  state.cat.facing = -Math.PI / 2;
+  state.cat.lastValidPos = { x: -0.5, y: 0, z: 1.25 };
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.active, true);
+  assert.equal(state.cat.jump.linkId, 'jump-alley-to-dumpster');
+  stepSeconds(state, 0.55);
+  assert.equal(state.cat.jump.active, false);
+  assert.ok(Math.abs(state.cat.y - 1.3) < 0.05, `climbed onto dumpster at y=${state.cat.y}`);
+});
+
+test('isOccludedByBox detects cat behind original block buildings (Blue House, Second House, Corner Store)', () => {
+  const blueHouse = { minX: 7.5, maxX: 15.0, minY: 0, maxY: 8.3, minZ: -3.5, maxZ: 5.5 };
+  const secondHouse = { minX: 17.5, maxX: 21.0, minY: 0, maxY: 6.8, minZ: -2.5, maxZ: 6.5 };
+  const stockroom = { minX: -10.2, maxX: -3.0, minY: 0, maxY: 5.2, minZ: -3.2, maxZ: 4.4 };
+  const cornerStoreFront = { minX: -13.5, maxX: -3.0, minY: 0, maxY: 5.6, minZ: 4.4, maxZ: 7.6 };
+  // Food B behind Blue House
+  assert.equal(isOccludedByBox(11.3, 0.2, -5.2, blueHouse, 0.55), true);
+  // Side passage behind Second House
+  assert.equal(isOccludedByBox(16.2, 0.2, 1.5, secondHouse, 0.55), true);
+  // Gravel lot north of Stockroom & west of Corner Store
+  assert.equal(isOccludedByBox(-7.5, 0.2, -5.0, stockroom, 0.55), true);
+  assert.equal(isOccludedByBox(-14.5, 0.2, 5.0, cornerStoreFront, 0.55), true);
+  // Street in front of Blue House is NOT occluded
+  assert.equal(isOccludedByBox(11.0, 0.2, 11.0, blueHouse, 0.55), false);
+});
+

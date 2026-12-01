@@ -54,6 +54,8 @@ export interface FadeRegistration {
   group: THREE.Object3D;
   /** Opacity the shell eases to while active */
   minAlpha: number;
+  /** Optional per-frame target opacity override (takes precedence over minAlpha/isActive) */
+  targetAlpha?: (state: SimulationState) => number;
   /** Hide the whole group once it is nearly transparent (interiors) */
   hideWhenFaded: boolean;
   /** With hideWhenFaded: only hide while this holds (otherwise a faded shell stays visible as a ghost) */

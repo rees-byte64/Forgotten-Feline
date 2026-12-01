@@ -227,6 +227,34 @@ export function moveWithCollision(
 }
 
 /**
+ * Evaluates a point along the shaped feline jump/climb trajectory for normalized t in [0, 1].
+ */
+export function sampleJumpArc(from: Vec3, to: Vec3, peakY: number, t: number): Vec3 {
+  const clamped = Math.max(0, Math.min(1, t));
+  const dy = to.y - from.y;
+  const coilEnd = 0.12;
+  const f = clamped <= coilEnd ? 0 : (clamped - coilEnd) / (1 - coilEnd);
+  const uHoriz =
+    dy > 0.25
+      ? Math.pow(f, 1.55)
+      : f < 0.5
+      ? 2 * f * f * 0.85 + f * 0.15
+      : 1 - Math.pow(1 - f, 1.45) * 0.85 - (1 - f) * 0.15;
+  const baseT =
+    dy > 0.25
+      ? 1 - Math.pow(1 - f, 1.85)
+      : dy < -0.25
+      ? Math.pow(f, 1.35)
+      : f;
+  const boost = Math.max(0.12, peakY - Math.max(from.y, to.y));
+  return {
+    x: from.x + (to.x - from.x) * uHoriz,
+    y: from.y + dy * baseT + 4 * f * (1 - f) * boost,
+    z: from.z + (to.z - from.z) * uHoriz,
+  };
+}
+
+/**
  * Checks if a jump arc from -> to has clear headroom and a valid landing.
  */
 export function isJumpPathClear(
@@ -240,21 +268,32 @@ export function isJumpPathClear(
     return false;
   }
 
-  // Sample 5 points along the parabolic arc
+  const climbingUp = to.y > from.y + 0.25;
+
+  // Sample points along the shaped trajectory after the brief takeoff coil
   for (let i = 1; i <= 4; i++) {
-    const t = i / 5;
-    const px = from.x + (to.x - from.x) * t;
-    const pz = from.z + (to.z - from.z) * t;
-    const baseY = from.y + (to.y - from.y) * t;
-    const arcBoost = 4 * t * (1 - t) * Math.max(0.1, peakY - Math.max(from.y, to.y));
-    const py = baseY + arcBoost;
+    const t = 0.12 + (i / 5) * 0.88;
+    const p = sampleJumpArc(from, to, peakY, t);
 
     for (const box of world.solids) {
-      if (!isSolidBlocking(box, py, CAT_HEIGHT, doorsClosed, false)) continue;
-      const closestX = Math.max(box.minX, Math.min(px, box.maxX));
-      const closestZ = Math.max(box.minZ, Math.min(pz, box.maxZ));
-      const dx = px - closestX;
-      const dz = pz - closestZ;
+      if (!isSolidBlocking(box, p.y, CAT_HEIGHT, doorsClosed, false)) continue;
+      // When scaling up onto an obstacle from right beside its rim, allow the
+      // cat's forepaws/body to ascend past the target ledge itself during early rise.
+      if (
+        climbingUp &&
+        t <= 0.55 &&
+        box.maxY <= to.y + 0.05 &&
+        to.x >= box.minX - CAT_RADIUS &&
+        to.x <= box.maxX + CAT_RADIUS &&
+        to.z >= box.minZ - CAT_RADIUS &&
+        to.z <= box.maxZ + CAT_RADIUS
+      ) {
+        continue;
+      }
+      const closestX = Math.max(box.minX, Math.min(p.x, box.maxX));
+      const closestZ = Math.max(box.minZ, Math.min(p.z, box.maxZ));
+      const dx = p.x - closestX;
+      const dz = p.z - closestZ;
       if (dx * dx + dz * dz < (CAT_RADIUS * 0.75) ** 2) {
         return false;
       }

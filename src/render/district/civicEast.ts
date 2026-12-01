@@ -143,7 +143,7 @@ function buildHospital(kit: TownKit): void {
     addCyl(g, 0.16, 0.16, 1.8, sx, H + 0.9, sz, m(mats.darkMetal), 10);
   }
   addCyl(g, 0.04, 0.05, 3.2, 38.8, H + 4.0, -4.6, m(mats.darkMetal), 6);
-  const beacon = addBox(root, 0.12, 0.12, 0.12, 38.8, H + 5.65, -4.6, d.redLamp, false, false);
+  const beacon = addBox(g, 0.12, 0.12, 0.12, 38.8, H + 5.65, -4.6, m(d.redLamp), false, false);
   beacon.castShadow = false;
 
   // Signs: lettering on the parapet and the blue "H" on the east corner

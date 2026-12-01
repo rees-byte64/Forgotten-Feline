@@ -15,6 +15,7 @@ import {
   isJumpPathClear,
   isPositionValid,
   moveWithCollision,
+  sampleJumpArc,
 } from './collision';
 import { isFoodBlockedByShopkeeper } from './npc';
 import { normalizeAngle } from './math';
@@ -169,6 +170,10 @@ export function selectInteraction(
 export function startCatJump(cat: CatState, link: JumpLink): void {
   cat.resting = false;
   cat.restingBedId = null;
+  const horiz = Math.hypot(link.to.x - cat.x, link.to.z - cat.z);
+  const dy = Math.abs(link.to.y - cat.y);
+  const climbBonus = link.to.y > cat.y + 0.25 ? 0.04 : 0;
+  const duration = Math.min(0.48, Math.max(0.36, 0.31 + horiz * 0.055 + dy * 0.06 + climbBonus));
   cat.jump = {
     active: true,
     linkId: link.id,
@@ -176,7 +181,7 @@ export function startCatJump(cat: CatState, link: JumpLink): void {
     to: { ...link.to },
     peakY: link.peakY,
     elapsed: 0,
-    duration: CAT_CONFIG.jumpDuration,
+    duration,
   };
   cat.facing = Math.atan2(link.to.x - cat.x, link.to.z - cat.z);
   cat.pose = 'jump';
@@ -221,18 +226,13 @@ export function stepCatMovement(
     cat.jump.elapsed += dt;
     const t = Math.min(1, cat.jump.elapsed / cat.jump.duration);
     const { from, to, peakY } = cat.jump;
+    const nextPos = sampleJumpArc(from, to, peakY, t);
 
-    const nx = from.x + (to.x - from.x) * t;
-    const nz = from.z + (to.z - from.z) * t;
-    const baseY = from.y + (to.y - from.y) * t;
-    const boost = Math.max(0.12, peakY - Math.max(from.y, to.y));
-    const ny = baseY + 4 * t * (1 - t) * boost;
-
-    cat.vx = (nx - cat.x) / Math.max(dt, 1e-4);
-    cat.vz = (nz - cat.z) / Math.max(dt, 1e-4);
-    cat.x = nx;
-    cat.y = ny;
-    cat.z = nz;
+    cat.vx = (nextPos.x - cat.x) / Math.max(dt, 1e-4);
+    cat.vz = (nextPos.z - cat.z) / Math.max(dt, 1e-4);
+    cat.x = nextPos.x;
+    cat.y = nextPos.y;
+    cat.z = nextPos.z;
     cat.pose = 'jump';
 
     if (t >= 1) {

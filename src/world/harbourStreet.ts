@@ -144,16 +144,27 @@ function footprintSolid(f: BuildingFootprint): Box3D {
 }
 
 /** Chassis + wheel solids matching the parked hatchback's crawl-under recipe. */
-function vehicleSolids(v: VehicleSpot): Box3D[] {
+function vehicleSolids(v: VehicleSpot, hatchback = false): Box3D[] {
   const alongX = v.axis === 'x';
   const hx = alongX ? v.halfLength : v.halfWidth;
   const hz = alongX ? v.halfWidth : v.halfLength;
-  const solids: Box3D[] = [
-    box(`${v.id}-chassis`, v.x - hx, v.x + hx, v.chassisMinY, v.roofY, v.z - hz, v.z + hz, {
-      occludesSight: true,
-      blocksHuman: true,
-    }),
-  ];
+  const solids: Box3D[] = hatchback
+    ? [
+        box(`${v.id}-hood`, v.x - hx, v.x - 0.7, v.chassisMinY, 0.98, v.z - hz, v.z + hz, {
+          occludesSight: true,
+          blocksHuman: true,
+        }),
+        box(`${v.id}-chassis`, v.x - 0.7, v.x + hx, v.chassisMinY, 1.58, v.z - hz, v.z + hz, {
+          occludesSight: true,
+          blocksHuman: true,
+        }),
+      ]
+    : [
+        box(`${v.id}-chassis`, v.x - hx, v.x + hx, v.chassisMinY, v.roofY, v.z - hz, v.z + hz, {
+          occludesSight: true,
+          blocksHuman: true,
+        }),
+      ];
   const wheelHalfAlong = 0.35;
   const wheelThickness = 0.4;
   v.axles.forEach((a, i) => {
@@ -262,7 +273,7 @@ export const HARBOUR_STREET_SOLIDS: Box3D[] = [
   box('police-steps-tread', -27.0, -25.0, 0, 0.22, 8.35, 8.65),
   // Flagpole on the west lawn
   box('police-flagpole', -30.2, -29.95, 0, 7.5, 8.0, 8.25),
-  ...vehicleSolids(POLICE_CRUISER),
+  ...vehicleSolids(POLICE_CRUISER, true),
 
   // ========================
   // FIREHALL (open apparatus bays) + HOSE TOWER
@@ -320,7 +331,7 @@ export const HARBOUR_STREET_SOLIDS: Box3D[] = [
   // Streetlamp posts (thin, block movement but not sight)
   ...STREETLAMP_POSTS.map((p) => box(`${p.id}-post`, p.x - 0.1, p.x + 0.1, 0, 3.9, p.z - 0.1, p.z + 0.1)),
   // Back-yard clutter: wheelie bins behind the diner, garden shed behind the duplex
-  box('diner-bins', -9.6, -8.2, 0, 1.1, 27.0, 27.65, { occludesSight: true }),
+  box('diner-bins', -9.6, -8.2, 0, 1.07, 27.0, 27.65, { occludesSight: true }),
   box('duplex-shed', 22.6, 25.0, 0, 2.3, 26.95, 28.35, { occludesSight: true }),
 ];
 
@@ -329,6 +340,9 @@ export const HARBOUR_STREET_SURFACES: WalkableSurface[] = [
   { id: 'surface-police-steps', minX: -27.0, maxX: -25.0, minZ: 7.6, maxZ: 8.35, elevation: 0.45, label: 'Station Steps' },
   { id: 'surface-firehall-bench', minX: -34.5, maxX: -33.9, minZ: 0.0, maxZ: 2.2, elevation: 0.48, label: 'Crew Bench' },
   { id: 'surface-hospital-bench', minX: 41.5, maxX: 43.3, minZ: 7.2, maxZ: 7.7, elevation: 0.46, label: 'Garden Bench' },
+  { id: 'surface-cruiser-hood', minX: -28.4, maxX: -27.12, minZ: 9.7, maxZ: 11.4, elevation: 0.98, label: 'Cruiser Hood' },
+  { id: 'surface-cruiser-roof', minX: -26.7, maxX: -24.05, minZ: 9.7, maxZ: 11.4, elevation: 1.58, label: 'Cruiser Roof' },
+  { id: 'surface-diner-bins', minX: -9.6, maxX: -8.2, minZ: 27.0, maxZ: 27.65, elevation: 1.07, label: 'Wheelie Bins' },
   ...INTERIOR_DATA.flatMap((d) => d.surfaces),
 ];
 
@@ -390,6 +404,72 @@ export const HARBOUR_STREET_JUMPS: JumpLink[] = [
   ...perchLinks('police-steps', 'Steps', { x: -26.0, z: 9.1 }, { x: -26.0, y: 0.45, z: 8.0 }),
   ...perchLinks('firehall-bench', 'Bench', { x: -35.3, z: 1.1 }, { x: -34.2, y: 0.48, z: 1.1 }),
   ...perchLinks('hospital-bench', 'Bench', { x: 42.4, z: 8.4 }, { x: 42.4, y: 0.46, z: 7.45 }),
+  ...perchLinks('diner-bins', 'Bins', { x: -8.9, z: 28.25 }, { x: -8.9, y: 1.07, z: 27.32 }),
+  // Police cruiser hood & roof traversal
+  {
+    id: 'jump-sidewalk-to-cruiser-hood',
+    from: { x: -27.7, y: 0, z: 8.95 },
+    to: { x: -27.7, y: 0.98, z: 10.55 },
+    peakY: 1.62,
+    triggerRadius: 1.05,
+    label: 'Jump onto Cruiser Hood',
+  },
+  {
+    id: 'jump-cruiser-hood-to-sidewalk',
+    from: { x: -27.7, y: 0.98, z: 10.55 },
+    to: { x: -27.7, y: 0, z: 8.95 },
+    peakY: 1.62,
+    triggerRadius: 1.05,
+    label: 'Jump Down',
+  },
+  {
+    id: 'jump-street-to-cruiser-hood',
+    from: { x: -27.7, y: 0, z: 12.15 },
+    to: { x: -27.7, y: 0.98, z: 10.55 },
+    peakY: 1.62,
+    triggerRadius: 1.05,
+    label: 'Jump onto Cruiser Hood',
+  },
+  {
+    id: 'jump-cruiser-hood-to-street',
+    from: { x: -27.7, y: 0.98, z: 10.55 },
+    to: { x: -27.7, y: 0, z: 12.15 },
+    peakY: 1.62,
+    triggerRadius: 1.05,
+    label: 'Jump Down',
+  },
+  {
+    id: 'jump-cruiser-hood-to-roof',
+    from: { x: -27.55, y: 0.98, z: 10.55 },
+    to: { x: -25.9, y: 1.58, z: 10.55 },
+    peakY: 2.15,
+    triggerRadius: 0.95,
+    label: 'Climb onto Cruiser Roof',
+  },
+  {
+    id: 'jump-cruiser-roof-to-hood',
+    from: { x: -26.1, y: 1.58, z: 10.55 },
+    to: { x: -27.6, y: 0.98, z: 10.55 },
+    peakY: 2.05,
+    triggerRadius: 0.95,
+    label: 'Jump to Hood',
+  },
+  {
+    id: 'jump-cruiser-roof-to-sidewalk',
+    from: { x: -24.6, y: 1.58, z: 10.3 },
+    to: { x: -24.6, y: 0, z: 8.85 },
+    peakY: 2.25,
+    triggerRadius: 1.05,
+    label: 'Jump Down',
+  },
+  {
+    id: 'jump-cruiser-roof-to-street',
+    from: { x: -25.2, y: 1.58, z: 10.8 },
+    to: { x: -25.2, y: 0, z: 12.25 },
+    peakY: 2.25,
+    triggerRadius: 1.05,
+    label: 'Jump Down',
+  },
   ...INTERIOR_DATA.flatMap((d) => d.jumps),
 ];
 
