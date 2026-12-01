@@ -5,6 +5,7 @@ import {
   HARBOUR_STREET_FOOTPRINTS as F,
   POLICE_CRUISER,
 } from '../../world/harbourStreet';
+import { isOccludedByBox } from '../occlusion';
 import type { TownKit } from '../townKit';
 import { addSign, districtMats, windowFor, type MatMap } from './archetypes';
 
@@ -56,7 +57,7 @@ function buildPoliceStation(kit: TownKit): void {
   for (let i = 0; i < 3; i++) {
     addBox(g, 0.9 - i * 0.2, 0.04, 0.04, f.maxX - 1.6, H + 1.5 + i * 0.9, f.minZ + 1.6, m(mats.darkMetal), false);
   }
-  const mastLight = addBox(root, 0.1, 0.1, 0.1, f.maxX - 1.6, H + 4.25, f.minZ + 1.6, d.redLamp, false, false);
+  const mastLight = addBox(g, 0.1, 0.1, 0.1, f.maxX - 1.6, H + 4.25, f.minZ + 1.6, m(d.redLamp), false, false);
   mastLight.castShadow = false;
 
   // Windows — front (+z) and east (+x) faces
@@ -174,9 +175,13 @@ function buildFirehall(kit: TownKit): void {
   const w = f.maxX - f.minX;
   const dep = f.maxZ - f.minZ;
 
-  // ---------- Permanent shell: west & back walls, floor, fittings ----------
-  addBox(root, 0.4, H, dep, f.minX + 0.2, H / 2, cz, d.fireBrick);
-  addBox(root, w, H, 0.4, cx, H / 2, f.minZ + 0.2, d.fireBrick);
+  // ---------- Far shell: west & back walls (solid inside, 80% transparent when occluded from outside) ----------
+  const farGroup = new THREE.Group();
+  farGroup.name = 'FirehallFarShell';
+  root.add(farGroup);
+  const farBrick = kit.fade('firehall-far', d.fireBrick);
+  addBox(farGroup, 0.4, H, dep, f.minX + 0.2, H / 2, cz, farBrick);
+  addBox(farGroup, w, H, 0.4, cx, H / 2, f.minZ + 0.2, farBrick);
   addBayFloor(kit, B, d);
   // Lockers and turnout gear along the back wall
   const lockerMat = kit.std({ color: 0x8a1f1c, roughness: 0.45, metalness: 0.4 });
@@ -280,12 +285,26 @@ function buildFirehall(kit: TownKit): void {
   addCyl(g, 0.3, 0.3, 0.5, cx + 2.5, H + 0.25, cz - 2, m(mats.darkMetal), 10);
   addBox(g, 1.4, 0.8, 1.1, cx - 3, H + 0.4, cz - 2.5, m(mats.hvac));
 
+  const firehallBox = { minX: f.minX, maxX: f.maxX, minY: 0, maxY: H + 1.35, minZ: f.minZ, maxZ: f.maxZ };
+  const insideFirehall = (st: { cat: { insideBuildings: string[] } }) => st.cat.insideBuildings.includes('firehall');
+  const firehallOccluded = (st: { cat: { x: number; y: number; z: number } }) =>
+    isOccludedByBox(st.cat.x, st.cat.y + 0.2, st.cat.z, firehallBox, 0.55);
+
   kit.registerFade({
     key: 'firehall',
     group: g,
     minAlpha: 0.12,
+    targetAlpha: (st) => (insideFirehall(st) ? 0.12 : firehallOccluded(st) ? 0.2 : 1.0),
     hideWhenFaded: true,
-    isActive: (st) => st.cat.insideBuildings.includes('firehall'),
+    hideIf: insideFirehall,
+    isActive: (st) => insideFirehall(st) || firehallOccluded(st),
+  });
+  kit.registerFade({
+    key: 'firehall-far',
+    group: farGroup,
+    minAlpha: 0.2,
+    hideWhenFaded: false,
+    isActive: (st) => !insideFirehall(st) && firehallOccluded(st),
   });
 
   // Bay lamp on the centre pier — synced to lamp-firehall-bays
@@ -303,27 +322,34 @@ function buildFirehall(kit: TownKit): void {
   const tcx = (t.minX + t.maxX) / 2;
   const tcz = (t.minZ + t.maxZ) / 2;
   const tw = t.maxX - t.minX;
-  addBox(root, tw, t.height, tw, tcx, t.height / 2, tcz, d.fireBrick);
+  const tg = new THREE.Group();
+  tg.name = 'HoseTowerShell';
+  root.add(tg);
+  const tm: MatMap = (mat) => kit.fade('hose-tower', mat);
+  addBox(tg, tw, t.height, tw, tcx, t.height / 2, tcz, tm(d.fireBrick));
   for (const y of [H + 0.1, 9.0, t.height - 1.6]) {
-    addBox(root, tw + 0.12, 0.16, tw + 0.12, tcx, y, tcz, mats.coping, false);
+    addBox(tg, tw + 0.12, 0.16, tw + 0.12, tcx, y, tcz, tm(mats.coping), false);
   }
   for (const y of [7.8, 10.2]) {
-    kit.addCasedWindow(root, tcx, y, t.maxZ, 0.55, 0.9, '+z', mats.darkGlass, mats.coping);
-    kit.addCasedWindow(root, t.maxX, y, tcz, 0.55, 0.9, '+x', mats.darkGlass, mats.coping);
+    kit.addCasedWindow(tg, tcx, y, t.maxZ, 0.55, 0.9, '+z', tm(mats.darkGlass), tm(mats.coping));
+    kit.addCasedWindow(tg, t.maxX, y, tcz, 0.55, 0.9, '+x', tm(mats.darkGlass), tm(mats.coping));
   }
   // Louvred belfry & pyramid cap with a siren horn
   for (let i = 0; i < 4; i++) {
-    addBox(root, tw - 0.5, 0.06, 0.08, tcx, t.height - 1.3 + i * 0.25, t.maxZ + 0.02, mats.darkTimber, false);
-    addBox(root, 0.08, 0.06, tw - 0.5, t.maxX + 0.02, t.height - 1.3 + i * 0.25, tcz, mats.darkTimber, false);
+    addBox(tg, tw - 0.5, 0.06, 0.08, tcx, t.height - 1.3 + i * 0.25, t.maxZ + 0.02, tm(mats.darkTimber), false);
+    addBox(tg, 0.08, 0.06, tw - 0.5, t.maxX + 0.02, t.height - 1.3 + i * 0.25, tcz, tm(mats.darkTimber), false);
   }
-  const cap = new THREE.Mesh(kit.trackGeo(new THREE.ConeGeometry(tw * 0.82, 1.9, 4)), mats.shingle);
+  const cap = new THREE.Mesh(kit.trackGeo(new THREE.ConeGeometry(tw * 0.82, 1.9, 4)), tm(mats.shingle));
   cap.rotation.y = Math.PI / 4;
   cap.position.set(tcx, t.height + 0.95, tcz);
   cap.castShadow = true;
-  root.add(cap);
-  addCyl(root, 0.04, 0.04, 1.1, tcx, t.height + 2.3, tcz, mats.darkMetal, 6);
-  const horn = addCyl(root, 0.2, 0.06, 0.4, tcx + 0.2, t.height + 2.75, tcz, mats.darkMetal, 10);
+  tg.add(cap);
+  addCyl(tg, 0.04, 0.04, 1.1, tcx, t.height + 2.3, tcz, tm(mats.darkMetal), 6);
+  const horn = addCyl(tg, 0.2, 0.06, 0.4, tcx + 0.2, t.height + 2.75, tcz, tm(mats.darkMetal), 10);
   horn.rotation.z = Math.PI / 2;
+  kit.registerOccluderFade('hose-tower', tg, [
+    { minX: t.minX, maxX: t.maxX, minY: 0, maxY: t.height + 2.8, minZ: t.minZ, maxZ: t.maxZ },
+  ]);
 
   // ---------- Fire engine (collision: fire-engine-*) ----------
   buildFireEngine(kit);

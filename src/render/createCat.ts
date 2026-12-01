@@ -1244,8 +1244,10 @@ export function createCatVisual(contactShadowTex: THREE.CanvasTexture): CatVisua
     stealthRing.position.y = -state.y + 0.04;
 
     const k = 1 - Math.exp(-12 * dt);
-    squashY = THREE.MathUtils.lerp(squashY, 1, k);
-    squashXZ = THREE.MathUtils.lerp(squashXZ, 1, k);
+    const poseK = state.pose === 'jump' ? 1 - Math.exp(-26 * dt) : k;
+    const sk = 1 - Math.exp(-8.5 * dt);
+    squashY = THREE.MathUtils.lerp(squashY, 1, sk);
+    squashXZ = THREE.MathUtils.lerp(squashXZ, 1, sk);
 
     let targetBodyY = 0.22;
     let bodyPitch = 0;
@@ -1284,24 +1286,178 @@ export function createCatVisual(contactShadowTex: THREE.CanvasTexture): CatVisua
       sy = (0.82 + breath) * HERO;
       sz = 0.82 * HERO;
     } else if (state.pose === 'jump') {
-      targetBodyY = 0.245;
       const t = state.jump.active
-        ? state.jump.elapsed / Math.max(0.01, state.jump.duration)
+        ? THREE.MathUtils.clamp(state.jump.elapsed / Math.max(0.01, state.jump.duration), 0, 1)
         : 0.5;
-      bodyPitch = THREE.MathUtils.lerp(-0.46, 0.36, t);
-      // Mid-air feline spine arch
-      const arch = Math.sin(t * Math.PI) * 0.24;
-      chestPitch = -arch;
-      pelvisPitch = arch;
-      setLeg(legFL, -0.95, 0.45, 0.2, k);
-      setLeg(legFR, -0.85, 0.4, 0.2, k);
-      setLeg(legBL, 0.95, -0.35, 0.35, k);
-      setLeg(legBR, 0.88, -0.3, 0.3, k);
-      tailLift = 0.06;
+      const dy = state.jump.to.y - state.jump.from.y;
+      const climbMix = THREE.MathUtils.clamp((dy - 0.1) / 0.6, 0, 1);
+      const dropMix = THREE.MathUtils.clamp((-dy - 0.1) / 0.6, 0, 1);
+      const lerp = THREE.MathUtils.lerp;
+
       tailSwish = 0;
-      sx = 0.92 * HERO;
-      sy = 1.06 * HERO;
-      sz = 1.1 * HERO;
+
+      if (t < 0.15) {
+        // Beat 1: Coil & anticipation — load haunches, dip chest, lock eyes on target
+        const c = t / 0.15;
+        targetBodyY = lerp(0.2, 0.145, c);
+        bodyPitch = lerp(0.04, 0.12, c);
+        chestPitch = lerp(0.1, 0.26, c);
+        pelvisPitch = lerp(-0.08, -0.22, c);
+        headPitch = lerp(-0.1, -0.3 - climbMix * 0.18, c);
+        setLeg(legFL, 0.62, -1.15, 0.55, poseK);
+        setLeg(legFR, 0.56, -1.08, 0.5, poseK);
+        setLeg(legBL, -0.62, 1.32, -0.72, poseK);
+        setLeg(legBR, -0.58, 1.28, -0.68, poseK);
+        scapulaL.position.y = SCAP_Y;
+        scapulaR.position.y = SCAP_Y;
+        tailLift = -0.22;
+        sx = 1.12 * HERO;
+        sy = 0.8 * HERO;
+        sz = 0.9 * HERO;
+      } else if (t < 0.48) {
+        // Beat 2: Explosive push-off & upward reach
+        const p = (t - 0.15) / 0.33;
+        const kick = Math.sin(p * Math.PI * 0.5);
+        targetBodyY = lerp(0.16, 0.255, kick);
+        bodyPitch = lerp(0.08, -0.46 - climbMix * 0.24 + dropMix * 0.24, kick);
+        chestPitch = lerp(0.18, -0.16, kick);
+        pelvisPitch = lerp(-0.14, 0.14, kick);
+        headPitch = lerp(-0.25, 0.24 + climbMix * 0.12, kick);
+        setLeg(
+          legFL,
+          lerp(0.3, -1.14, kick),
+          lerp(-0.9, 0.14, kick),
+          lerp(0.4, 0.1, kick),
+          poseK
+        );
+        setLeg(
+          legFR,
+          lerp(0.3, -0.96, kick),
+          lerp(-0.85, 0.24, kick),
+          lerp(0.4, 0.16, kick),
+          poseK
+        );
+        setLeg(
+          legBL,
+          lerp(-0.4, 1.05, kick),
+          lerp(1.0, -0.34, kick),
+          lerp(-0.5, 0.4, kick),
+          poseK
+        );
+        setLeg(
+          legBR,
+          lerp(-0.4, 0.96, kick),
+          lerp(1.0, -0.28, kick),
+          lerp(-0.5, 0.36, kick),
+          poseK
+        );
+        scapulaL.position.y = SCAP_Y + 0.014 * kick;
+        scapulaR.position.y = SCAP_Y + 0.01 * kick;
+        tailLift = lerp(-0.2, -0.06, kick);
+        sx = lerp(1.06, 0.88, kick) * HERO;
+        sy = lerp(0.86, 1.06, kick) * HERO;
+        sz = lerp(0.94, 1.16, kick) * HERO;
+      } else if (t < 0.8) {
+        // Beat 3: Apex arch OR climb-up mantle scramble onto car / obstacle
+        const m = (t - 0.48) / 0.32;
+        const arch = Math.sin(m * Math.PI);
+        targetBodyY = 0.245;
+        if (climbMix > 0.15) {
+          // Forepaws catch the rim and pull chest up while hind legs scramble up
+          const scramble = Math.sin(m * Math.PI * 1.5);
+          bodyPitch = lerp(-0.62 * climbMix - 0.28 * (1 - climbMix), 0.06, m);
+          chestPitch = lerp(-0.14, 0.22 * climbMix, m);
+          pelvisPitch = lerp(0.16, 0.32 * climbMix, m);
+          headPitch = lerp(0.24, 0.04, m);
+          setLeg(
+            legFL,
+            lerp(-1.08, 0.36, m) - scramble * 0.14 * climbMix,
+            lerp(0.16, -0.82, m),
+            lerp(0.12, 0.42, m),
+            poseK
+          );
+          setLeg(
+            legFR,
+            lerp(-0.92, 0.08, m) + scramble * 0.16 * climbMix,
+            lerp(0.24, -0.62, m),
+            lerp(0.16, 0.32, m),
+            poseK
+          );
+          setLeg(
+            legBL,
+            lerp(0.95, -0.78, m),
+            lerp(-0.28, 1.38, m),
+            lerp(0.35, -0.62, m),
+            poseK
+          );
+          setLeg(
+            legBR,
+            lerp(0.9, -0.56, m),
+            lerp(-0.24, 1.2, m),
+            lerp(0.32, -0.48, m),
+            poseK
+          );
+          tailLift = lerp(-0.04, 0.44, m);
+        } else {
+          // Open air leap: fluid spine arch and landing reach
+          bodyPitch = lerp(-0.28 + dropMix * 0.18, 0.28 + dropMix * 0.18, m);
+          chestPitch = -arch * 0.22;
+          pelvisPitch = arch * 0.22;
+          headPitch = lerp(0.14, -0.14, m);
+          setLeg(legFL, lerp(-1.0, -0.62, m), lerp(0.26, 0.04, m), 0.16, poseK);
+          setLeg(legFR, lerp(-0.9, -0.54, m), lerp(0.3, 0.08, m), 0.18, poseK);
+          setLeg(legBL, lerp(0.95, 0.16, m), lerp(-0.32, 0.32, m), lerp(0.36, -0.08, m), poseK);
+          setLeg(legBR, lerp(0.88, 0.22, m), lerp(-0.28, 0.26, m), lerp(0.32, -0.04, m), poseK);
+          tailLift = lerp(-0.04, 0.24, m);
+        }
+        scapulaL.position.y = SCAP_Y + 0.01 * (1 - m);
+        scapulaR.position.y = SCAP_Y + 0.01 * (1 - m);
+        sx = lerp(0.89, 0.96, m) * HERO;
+        sy = lerp(1.05, 1.0, m) * HERO;
+        sz = lerp(1.14, 1.04, m) * HERO;
+      } else {
+        // Beat 4: Touchdown & shock absorption
+        const l = (t - 0.8) / 0.2;
+        targetBodyY = lerp(0.23, 0.185, l);
+        bodyPitch = lerp(0.18 + dropMix * 0.14, 0.02, l);
+        chestPitch = lerp(0.14, 0.06, l);
+        pelvisPitch = lerp(0.16, -0.06, l);
+        headPitch = lerp(-0.1, -0.02, l);
+        setLeg(
+          legFL,
+          lerp(-0.42, 0.14, l),
+          lerp(-0.25, -0.18, l),
+          lerp(0.2, 0.06, l),
+          poseK
+        );
+        setLeg(
+          legFR,
+          lerp(-0.36, 0.12, l),
+          lerp(-0.22, -0.16, l),
+          lerp(0.18, 0.06, l),
+          poseK
+        );
+        setLeg(
+          legBL,
+          lerp(-0.42, 0.2, l),
+          lerp(0.88, -0.34, l),
+          lerp(-0.42, 0.18, l),
+          poseK
+        );
+        setLeg(
+          legBR,
+          lerp(-0.36, 0.2, l),
+          lerp(0.82, -0.34, l),
+          lerp(-0.38, 0.18, l),
+          poseK
+        );
+        scapulaL.position.y = SCAP_Y;
+        scapulaR.position.y = SCAP_Y;
+        tailLift = lerp(0.32, 0.42, l);
+        sx = lerp(0.98, 1.08, l) * HERO;
+        sy = lerp(0.98, 0.88, l) * HERO;
+        sz = lerp(1.02, 0.96, l) * HERO;
+      }
     } else if (state.pose === 'sneak') {
       // Low predatory prowl: belly near ground, undulating scapulae, level tail
       targetBodyY = 0.148;
@@ -1397,12 +1553,12 @@ export function createCatVisual(contactShadowTex: THREE.CanvasTexture): CatVisua
     eyelids[1].rotation.x = lidPitch;
 
     rig.scale.set(sx, sy, sz);
-    bodyGroup.position.y = THREE.MathUtils.lerp(bodyGroup.position.y, targetBodyY, k);
-    bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, bodyPitch, k);
-    chestGroup.rotation.x = THREE.MathUtils.lerp(chestGroup.rotation.x, chestPitch, k);
-    pelvisGroup.rotation.x = THREE.MathUtils.lerp(pelvisGroup.rotation.x, pelvisPitch, k);
-    headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, headPitch, k);
-    headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, headYaw, k);
+    bodyGroup.position.y = THREE.MathUtils.lerp(bodyGroup.position.y, targetBodyY, poseK);
+    bodyGroup.rotation.x = THREE.MathUtils.lerp(bodyGroup.rotation.x, bodyPitch, poseK);
+    chestGroup.rotation.x = THREE.MathUtils.lerp(chestGroup.rotation.x, chestPitch, poseK);
+    pelvisGroup.rotation.x = THREE.MathUtils.lerp(pelvisGroup.rotation.x, pelvisPitch, poseK);
+    headGroup.rotation.x = THREE.MathUtils.lerp(headGroup.rotation.x, headPitch, poseK);
+    headGroup.rotation.y = THREE.MathUtils.lerp(headGroup.rotation.y, headYaw, poseK);
 
     // Foot planting: shift the body so the lowest paw sole sits on the
     // ground. Standing poses are pinned both ways (no sinking, no floating);
@@ -1425,16 +1581,16 @@ export function createCatVisual(contactShadowTex: THREE.CanvasTexture): CatVisua
     }
 
     // Tail: 6-joint travelling S-wave + mood curl
-    tailRoot.rotation.x = THREE.MathUtils.lerp(tailRoot.rotation.x, tailLift, k);
+    tailRoot.rotation.x = THREE.MathUtils.lerp(tailRoot.rotation.x, tailLift, poseK);
     for (let i = 0; i < tailJoints.length; i++) {
       const j = tailJoints[i];
       const wave = Math.sin(time * 2.6 - i * 0.65) * tailSwish;
       const targetX = i === 0 ? 0 : tailLift > 0.1 ? 0.04 + i * 0.028 : 0.025;
-      j.rotation.x = THREE.MathUtils.lerp(j.rotation.x, targetX, k);
+      j.rotation.x = THREE.MathUtils.lerp(j.rotation.x, targetX, poseK);
       j.rotation.y = THREE.MathUtils.lerp(
         j.rotation.y,
         wave + tailCurlYaw * (i > 0 ? 0.95 : 0.35),
-        k
+        poseK
       );
     }
 

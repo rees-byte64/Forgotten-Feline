@@ -292,7 +292,10 @@ export function buildSouthRow(kit: TownKit): void {
       far: far.g,
       farKey: `${key}-far`,
       contents,
-      occluders: [{ minX: f.minX, maxX: f.maxX, minY: 0, maxY: f.height + 2.3, minZ: f.minZ, maxZ: f.maxZ }],
+      occluders: [
+        { minX: f.minX, maxX: f.maxX, minY: 0, maxY: f.height + 2.3, minZ: f.minZ, maxZ: f.maxZ },
+        { minX: RED_HOUSE_PORCH.minX, maxX: RED_HOUSE_PORCH.maxX, minY: RED_HOUSE_PORCH.deckMinY, maxY: 3.1, minZ: RED_HOUSE_PORCH.minZ, maxZ: RED_HOUSE_PORCH.maxZ },
+      ],
       inner: innerRect(spec),
       roofY: f.height + 2.3,
     });
@@ -417,12 +420,19 @@ export function buildSouthRow(kit: TownKit): void {
     // Garden shed (collision: duplex-shed)
     const sx = 23.8;
     const sz = 27.65;
-    kit.addBox(kit.root, 2.4, 2.0, 1.4, sx, 1.0, sz, d.weatheredWood);
+    const shedG = new THREE.Group();
+    shedG.name = 'DuplexShedShell';
+    kit.root.add(shedG);
+    const sm = (mat: THREE.Material) => kit.fade('duplex-shed', mat);
+    kit.addBox(shedG, 2.4, 2.0, 1.4, sx, 1.0, sz, sm(d.weatheredWood));
     const roofOrigin = new THREE.Vector3(sx, 2.0, sz);
-    const shedRoof = kit.createGableRoof(2.5, 1.5, 0.45, d.weatheredWood, mats.corrugated, mats.trimWhite, roofOrigin);
+    const shedRoof = kit.createGableRoof(2.5, 1.5, 0.45, sm(d.weatheredWood), sm(mats.corrugated), sm(mats.trimWhite), roofOrigin);
     shedRoof.position.copy(roofOrigin);
-    kit.root.add(shedRoof);
-    kit.addBox(kit.root, 0.9, 1.7, 0.04, sx + 0.3, 0.85, sz + 0.72, mats.darkTimber, false);
+    shedG.add(shedRoof);
+    kit.addBox(shedG, 0.9, 1.7, 0.04, sx + 0.3, 0.85, sz + 0.72, sm(mats.darkTimber), false);
+    kit.registerOccluderFade('duplex-shed', shedG, [
+      { minX: 22.6, maxX: 25.0, minY: 0, maxY: 2.5, minZ: 26.95, maxZ: 28.35 },
+    ]);
     kit.addAO(sx, sz, 3.0, 2.0, 0.032, 0.7);
   }
 
