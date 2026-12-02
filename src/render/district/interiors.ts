@@ -846,6 +846,94 @@ const FURNITURE: Record<string, Furniture> = {
     // Warm wash climbing the −X wall behind the lamp
     wallPlane(kit, g, m.glow, 2.6, 2.4, p.minX - 0.04, 1.6, cz - 0.2, '-x', 2);
   },
+
+  'dryer-bank'(kit, g, p, m) {
+    const w = p.maxX - p.minX;
+    const d = p.maxZ - p.minZ;
+    const cx = (p.minX + p.maxX) / 2;
+    const cz = (p.minZ + p.maxZ) / 2;
+    kit.addBox(g, w, p.h, d, cx, p.h / 2, cz, m.wainscot);
+    const count = 4;
+    const step = w / count;
+    for (let i = 0; i < count; i++) {
+      const dx = p.minX + step * (i + 0.5);
+      // Recessed circular dryer door (outer ring + glowing amber glass)
+      kit.addBox(g, step - 0.16, 0.62, 0.05, dx, 0.78, p.maxZ + 0.02, m.castIron, false, false);
+      kit.addBox(g, step - 0.28, 0.48, 0.03, dx, 0.78, p.maxZ + 0.04, m.lampShade, false, false);
+      kit.addBox(g, step - 0.12, 0.08, 0.04, dx, p.h - 0.14, p.maxZ + 0.02, m.darkWood, false, false);
+    }
+    floorPlane(kit, g, m.glow, w * 0.9, 1.6, cx, FLOOR_Y + 0.02, p.maxZ + 0.7, 0, 2);
+  },
+
+  'washer-bank'(kit, g, p, m) {
+    const w = p.maxX - p.minX;
+    const d = p.maxZ - p.minZ;
+    const cx = (p.minX + p.maxX) / 2;
+    const cz = (p.minZ + p.maxZ) / 2;
+    kit.addBox(g, w, p.h, d, cx, p.h / 2, cz, m.wainscot);
+    kit.addBox(g, w + 0.04, 0.04, d + 0.04, cx, p.h + 0.01, cz, m.counterTop, false);
+    const count = 4;
+    const step = d / count;
+    for (let i = 0; i < count; i++) {
+      const dz = p.minZ + step * (i + 0.5);
+      kit.addBox(g, 0.05, 0.46, step - 0.18, p.maxX + 0.02, 0.48, dz, m.castIron, false, false);
+      kit.addBox(g, 0.03, 0.34, step - 0.3, p.maxX + 0.04, 0.48, dz, kit.mats.darkGlass, false, false);
+    }
+  },
+
+  'folding-table'(kit, g, p, m) {
+    const w = p.maxX - p.minX;
+    const d = p.maxZ - p.minZ;
+    const cx = (p.minX + p.maxX) / 2;
+    const cz = (p.minZ + p.maxZ) / 2;
+    kit.addBox(g, w, 0.06, d, cx, p.h - 0.03, cz, m.counterTop);
+    for (const lx of [p.minX + 0.08, p.maxX - 0.08]) {
+      for (const lz of [p.minZ + 0.08, p.maxZ - 0.08]) {
+        kit.addBox(g, 0.06, p.h - 0.06, 0.06, lx, (p.h - 0.06) / 2, lz, m.castIron, false);
+      }
+    }
+    // Folded laundry basket on one end
+    kit.addBox(g, 0.48, 0.24, 0.36, p.minX + 0.36, p.h + 0.12, cz, m.upholstery, false);
+  },
+
+  'diner-counter'(kit, g, p, m) {
+    const w = p.maxX - p.minX;
+    const d = p.maxZ - p.minZ;
+    const cx = (p.minX + p.maxX) / 2;
+    const cz = (p.minZ + p.maxZ) / 2;
+    kit.addBox(g, w, p.h - 0.06, d - 0.08, cx, (p.h - 0.06) / 2, cz, m.rugRed);
+    kit.addBox(g, w + 0.08, 0.06, d + 0.06, cx, p.h - 0.03, cz, m.counterTop);
+    // Chrome stools along the +Z side
+    for (let i = 0; i < 4; i++) {
+      const sx = p.minX + 0.6 + i * ((w - 1.2) / 3);
+      kit.addCyl(g, 0.04, 0.05, 0.62, sx, 0.31, p.maxZ + 0.38, m.castIron, 8, false);
+      kit.addCyl(g, 0.17, 0.17, 0.08, sx, 0.66, p.maxZ + 0.38, m.rugRed, 10, false);
+    }
+  },
+
+  'diner-booth'(kit, g, p, m) {
+    const w = p.maxX - p.minX;
+    const d = p.maxZ - p.minZ;
+    const cx = (p.minX + p.maxX) / 2;
+    const cz = (p.minZ + p.maxZ) / 2;
+    // Two vinyl benches facing a central table
+    kit.addBox(g, w, p.h, 0.42, cx, p.h / 2, p.minZ + 0.21, m.rugRed);
+    kit.addBox(g, w, p.h + 0.45, 0.12, cx, (p.h + 0.45) / 2, p.minZ + 0.06, m.rugRed);
+    kit.addBox(g, w, p.h, 0.42, cx, p.h / 2, p.maxZ - 0.21, m.rugRed);
+    kit.addBox(g, w, p.h + 0.45, 0.12, cx, (p.h + 0.45) / 2, p.maxZ - 0.06, m.rugRed);
+    kit.addBox(g, w - 0.18, 0.05, 0.52, cx, 0.72, cz, m.counterTop, false);
+    kit.addCyl(g, 0.05, 0.08, 0.7, cx, 0.35, cz, m.castIron, 8, false);
+  },
+
+  jukebox(kit, g, p, m) {
+    const w = p.maxX - p.minX;
+    const d = p.maxZ - p.minZ;
+    const cx = (p.minX + p.maxX) / 2;
+    const cz = (p.minZ + p.maxZ) / 2;
+    kit.addBox(g, w, p.h, d, cx, p.h / 2, cz, m.darkWood);
+    kit.addBox(g, 0.04, p.h - 0.35, d - 0.18, p.maxX + 0.02, p.h / 2 + 0.05, cz, m.lampShade, false, false);
+    floorPlane(kit, g, m.glow, 1.8, 1.8, p.maxX + 0.5, FLOOR_Y + 0.02, cz, 0, 2);
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -1096,7 +1184,7 @@ export function buildInterior(kit: TownKit, spec: InteriorSpec, contents: THREE.
   }
 
   // ---- Layer 5: life ----
-  const stove = spec.props.find((p) => p.kind === 'stove');
+  const stove = spec.props.find((p) => p.kind === 'stove' || p.kind === 'dryer-bank');
   const bucket = spec.props.find((p) => p.kind === 'bucket');
   const lamp = spec.props.find((p) => p.kind === 'lamp');
   buildLife(

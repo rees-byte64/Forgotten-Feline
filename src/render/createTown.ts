@@ -9,6 +9,7 @@ import { buildStreetscape } from './district/streetscape';
 import { buildCivicWest } from './district/civicWest';
 import { buildCivicEast } from './district/civicEast';
 import { buildSouthRow } from './district/southRow';
+import { buildWharf } from './district/wharf';
 import type { ResolvedQuality } from './renderer';
 import {
   createHarbourMist,
@@ -2244,6 +2245,7 @@ export function createTownVisual(
   buildCivicWest(kit);
   buildCivicEast(kit);
   buildSouthRow(kit);
+  buildWharf(kit);
 
   // Instanced picket fences & shrub berries (built after Harbour Street adds its runs)
   {

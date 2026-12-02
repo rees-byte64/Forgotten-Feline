@@ -109,7 +109,9 @@ export function selectInteraction(
   cat: CatState,
   needs: NeedsState,
   shopkeeper: ShopkeeperState,
-  doorsClosed: Record<string, boolean>
+  doorsClosed: Record<string, boolean>,
+  day = 1,
+  simTime = 0
 ): InteractionCandidate | null {
   if (cat.jump.active) return null;
 
@@ -117,6 +119,8 @@ export function selectInteraction(
   let bestFood: InteractionCandidate | null = null;
   let bestFoodDist = Infinity;
   for (const food of world.foods) {
+    if (day < (food.minDay ?? 1)) continue;
+    if (simTime < (food.availableAt ?? 0)) continue;
     if (needs.foodConsumedIds.includes(food.id)) continue;
     if (Math.abs(cat.y - food.y) > 0.45) continue;
     const dist = Math.hypot(cat.x - food.x, cat.z - food.z);
@@ -138,6 +142,7 @@ export function selectInteraction(
 
   // 2. Nearby dry bed
   for (const bed of world.beds) {
+    if (day < (bed.minDay ?? 1)) continue;
     if (Math.abs(cat.y - bed.y) > 0.35) continue;
     const dist = Math.hypot(cat.x - bed.x, cat.z - bed.z);
     if (dist <= bed.radius) {

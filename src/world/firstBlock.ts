@@ -1,10 +1,13 @@
 import type { WorldDef } from './types';
 import {
+  HARBOUR_STREET_BEDS,
   HARBOUR_STREET_COVER,
+  HARBOUR_STREET_FOODS,
   HARBOUR_STREET_INTERIORS,
   HARBOUR_STREET_JUMPS,
   HARBOUR_STREET_LAMPS,
   HARBOUR_STREET_LANDMARKS,
+  HARBOUR_STREET_NPCS,
   HARBOUR_STREET_SOLIDS,
   HARBOUR_STREET_SURFACES,
 } from './harbourStreet';
@@ -37,7 +40,7 @@ export const FIRST_BLOCK: WorldDef = {
   bounds: {
     minX: -46.0,
     maxX: 47.0,
-    minZ: -17.0,
+    minZ: -24.5,
     maxZ: 29.0,
   },
   catSpawn: {
@@ -797,6 +800,7 @@ export const FIRST_BLOCK: WorldDef = {
         { x: 16.2, z: 2.5 },
       ],
     },
+    ...HARBOUR_STREET_FOODS,
   ],
 
   beds: [
@@ -818,6 +822,7 @@ export const FIRST_BLOCK: WorldDef = {
       z: 2.6,
       radius: 1.45,
     },
+    ...HARBOUR_STREET_BEDS,
   ],
 
   jumpLinks: [
@@ -1148,4 +1153,5 @@ export const FIRST_BLOCK: WorldDef = {
       { x: -0.9, z: 6.4, pauseSeconds: 2.6, lookAngle: Math.PI / 2 },
     ],
   },
+  npcs: HARBOUR_STREET_NPCS,
 };

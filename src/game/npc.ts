@@ -236,3 +236,98 @@ export function isFoodBlockedByShopkeeper(
     cat.y
   );
 }
+
+export function createInitialNpcStates(world: WorldDef, day: number): import('../world/types').NpcState[] {
+  return (world.npcs ?? []).map((def) => ({
+    id: def.id,
+    kind: def.kind,
+    x: def.spawn.x,
+    z: def.spawn.z,
+    facing: def.facing,
+    mode: 'ROUTINE',
+    suspicion: 0,
+    waypointIndex: 0,
+    pauseTimer: def.route[0]?.pauseSeconds ?? 1.0,
+    active: day >= (def.minDay ?? 1),
+    hasFedToday: false,
+  }));
+}
+
+/**
+ * Steps generalised NPCs (Kind Neighbour and Yard Dog) deterministically.
+ * - Neighbour: walks routine and marks hasFedToday once simTime >= feedAtSec.
+ * - Yard Dog: patrols yard waypoints and uses a short-range scent/hearing check
+ *   that detects the cat even behind visual cover when within scentRadius.
+ */
+export function stepExtraNpcs(
+  world: WorldDef,
+  npcs: import('../world/types').NpcState[],
+  cat: CatState,
+  simTime: number,
+  day: number,
+  dt: number
+): { newlyAlerted: boolean } {
+  const defs = world.npcs ?? [];
+  let newlyAlerted = false;
+
+  for (let i = 0; i < npcs.length; i++) {
+    const npc = npcs[i];
+    const def = defs[i];
+    if (!def) continue;
+    npc.active = day >= (def.minDay ?? 1);
+    if (!npc.active) continue;
+
+    // Scheduled neighbour feeding
+    if (def.kind === 'neighbour' && def.feedAtSec !== undefined && !npc.hasFedToday && simTime >= def.feedAtSec) {
+      npc.hasFedToday = true;
+    }
+
+    // Yard dog short-range scent/hearing check
+    if (def.kind === 'dog') {
+      const prevMode = npc.mode;
+      const dist = Math.hypot(cat.x - npc.x, cat.z - npc.z);
+      const radius = def.scentRadius ?? 3.8;
+      // Cat is safe if perched high (y > 0.4) or inside a building
+      const inRange = dist <= radius && cat.y < 0.4 && cat.insideBuildings.length === 0;
+      if (inRange) {
+        const gain = (cat.sneaking ? 0.45 : 1.0) * (1.2 - 0.5 * (dist / radius));
+        npc.suspicion = Math.min(1, npc.suspicion + gain * dt);
+        npc.facing = rotateToward(npc.facing, Math.atan2(cat.x - npc.x, cat.z - npc.z), 6.0 * dt);
+        if (npc.suspicion >= 0.85) npc.mode = 'APPROACH';
+        else if (npc.suspicion >= 0.35) npc.mode = 'ALERT';
+      } else {
+        npc.suspicion = Math.max(0, npc.suspicion - 0.5 * dt);
+        if (npc.suspicion < 0.15) npc.mode = 'ROUTINE';
+      }
+      if (prevMode === 'ROUTINE' && (npc.mode === 'ALERT' || npc.mode === 'APPROACH')) {
+        newlyAlerted = true;
+      }
+    }
+
+    // Waypoint patrol while in ROUTINE
+    if (npc.mode === 'ROUTINE' && def.route.length > 0) {
+      const wp = def.route[npc.waypointIndex % def.route.length];
+      const dx = wp.x - npc.x;
+      const dz = wp.z - npc.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= 0.12) {
+        if (wp.lookAngle !== undefined) {
+          npc.facing = rotateToward(npc.facing, wp.lookAngle, 3.5 * dt);
+        }
+        npc.pauseTimer -= dt;
+        if (npc.pauseTimer <= 0) {
+          npc.waypointIndex = (npc.waypointIndex + 1) % def.route.length;
+          npc.pauseTimer = def.route[npc.waypointIndex].pauseSeconds;
+        }
+      } else {
+        const speed = def.kind === 'dog' ? 1.6 : 1.15;
+        const step = Math.min(dist, speed * dt);
+        npc.x += (dx / dist) * step;
+        npc.z += (dz / dist) * step;
+        npc.facing = rotateToward(npc.facing, Math.atan2(dx, dz), 4.5 * dt);
+      }
+    }
+  }
+
+  return { newlyAlerted };
+}

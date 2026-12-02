@@ -321,6 +321,11 @@ export interface FlatBlockOpts {
   sideSign?: { text: string; opts: SignOptions & { glow?: number }; w: number; h: number; y: number; z: number };
   roofUnits?: boolean;
   backDoorX?: number;
+  /**
+   * Build the walls as real slabs (from the interior spec) instead of one solid box.
+   * `parent`/`m` are the near group (+Z/+X walls, roof); `far`/`mFar` take the -Z/-X walls.
+   */
+  hollow?: { spec: InteriorSpec; far: THREE.Object3D; mFar: MatMap };
 }
 
 /** Flat-roofed shop or civic block with a parapet, display windows and optional awning. */
@@ -333,14 +338,67 @@ export function buildFlatBlock(kit: TownKit, o: FlatBlockOpts): void {
   const cz = (f.minZ + f.maxZ) / 2;
   const H = f.height;
   const trim = m(mats.trimWhite);
+  const hollow = o.hollow;
   const front = o.street === '+z' ? f.maxZ : f.minZ;
   const back = o.street === '+z' ? f.minZ : f.maxZ;
   const out = o.street === '+z' ? 1 : -1;
   const backFace: '+z' | '-z' = o.street === '+z' ? '-z' : '+z';
+  const frontP = hollow && o.street === '-z' ? hollow.far : parent;
+  const frontM = hollow && o.street === '-z' ? hollow.mFar : m;
+  const backP = hollow && o.street === '+z' ? hollow.far : parent;
+  const backM = hollow && o.street === '+z' ? hollow.mFar : m;
+  const frontTrim = frontM(mats.trimWhite);
+  const backTrim = backM(mats.trimWhite);
 
-  addBox(parent, w, H, d, cx, H / 2, cz, m(o.wall));
-  addBox(parent, w + 0.1, 0.4, d + 0.1, cx, 0.2, cz, m(mats.foundation), false);
-  // Flat roof with parapet & coping
+  if (hollow) {
+    const { spec, far, mFar } = hollow;
+    const wallNear = m(o.wall);
+    const wallFar = mFar(o.wall);
+    const slabBox = (parentObj: THREE.Object3D, s: WallSlab, y0: number, y1: number, grow: number, mat: THREE.Material, shadow = true) =>
+      addBox(
+        parentObj,
+        s.maxX - s.minX + grow * 2,
+        y1 - y0,
+        s.maxZ - s.minZ + grow * 2,
+        (s.minX + s.maxX) / 2,
+        (y0 + y1) / 2,
+        (s.minZ + s.maxZ) / 2,
+        mat,
+        shadow
+      );
+    for (const slab of wallSlabs(spec)) {
+      const isNear = slab.face === '+x' || slab.face === '+z';
+      slabBox(isNear ? parent : far, slab, 0, H, 0, isNear ? wallNear : wallFar);
+      slabBox(isNear ? parent : far, slab, 0, 0.4, 0.05, isNear ? m(mats.foundation) : mFar(mats.foundation), false);
+    }
+    for (const r of gapRects(spec)) {
+      const isNear = r.face === '+x' || r.face === '+z';
+      const p = isNear ? parent : far;
+      const mm = isNear ? m : mFar;
+      const y0 = r.gap.lintelY ?? DEFAULT_LINTEL_Y;
+      slabBox(p, r, y0, H, 0, mm(o.wall));
+      const inset = 0.03;
+      const dark = mm(mats.darkMetal);
+      if (r.face === '+x') addBox(p, 0.02, y0, r.maxZ - r.minZ, r.minX + inset, y0 / 2, (r.minZ + r.maxZ) / 2, dark, false, false);
+      else if (r.face === '+z') addBox(p, r.maxX - r.minX, y0, 0.02, (r.minX + r.maxX) / 2, y0 / 2, r.minZ + inset, dark, false, false);
+      slabBox(p, r, y0 - 0.07, y0, 0.03, mm(mats.trimWhite), false);
+      const alongX = r.face === '+z' || r.face === '-z';
+      const jamb = (sx: number, sz: number) =>
+        addBox(p, alongX ? 0.07 : r.maxX - r.minX + 0.06, y0, alongX ? r.maxZ - r.minZ + 0.06 : 0.07, sx, y0 / 2, sz, mm(mats.trimWhite), false);
+      if (alongX) {
+        jamb(r.minX - 0.035, (r.minZ + r.maxZ) / 2);
+        jamb(r.maxX + 0.035, (r.minZ + r.maxZ) / 2);
+      } else {
+        jamb((r.minX + r.maxX) / 2, r.minZ - 0.035);
+        jamb((r.minX + r.maxX) / 2, r.maxZ + 0.035);
+      }
+    }
+  } else {
+    addBox(parent, w, H, d, cx, H / 2, cz, m(o.wall));
+    addBox(parent, w + 0.1, 0.4, d + 0.1, cx, 0.2, cz, m(mats.foundation), false);
+  }
+
+  // Flat roof with parapet & coping (always in near group so roof hides when inside)
   addBox(parent, w - 0.2, 0.04, d - 0.2, cx, H + 0.02, cz, m(mats.roofTar), false, true);
   const pw = 0.2;
   const ph = 0.45;
@@ -358,26 +416,26 @@ export function buildFlatBlock(kit: TownKit, o: FlatBlockOpts): void {
 
   // Display windows with casing & bulkhead panels on the street face
   for (const sw of o.shopWindows) {
-    addBox(parent, sw.w, 1.9, 0.06, sw.x, 1.65, front + out * 0.02, m(mats.shopWindow), false, false);
-    addBox(parent, sw.w + 0.28, 0.14, 0.14, sw.x, 2.66, front + out * 0.05, trim, false);
-    addBox(parent, sw.w + 0.34, 0.08, 0.24, sw.x, 0.66, front + out * 0.08, trim, false);
-    addBox(parent, sw.w, 0.32, 0.07, sw.x, 0.46, front + out * 0.03, m(mats.bulkhead), false);
+    addBox(frontP, sw.w, 1.9, 0.06, sw.x, 1.65, front + out * 0.02, frontM(mats.shopWindow), false, false);
+    addBox(frontP, sw.w + 0.28, 0.14, 0.14, sw.x, 2.66, front + out * 0.05, frontTrim, false);
+    addBox(frontP, sw.w + 0.34, 0.08, 0.24, sw.x, 0.66, front + out * 0.08, frontTrim, false);
+    addBox(frontP, sw.w, 0.32, 0.07, sw.x, 0.46, front + out * 0.03, frontM(mats.bulkhead), false);
   }
-  addBox(parent, 1.0, 2.3, 0.05, o.doorX, 1.15, front + out * 0.02, m(mats.bulkhead), false, false);
-  addBox(parent, 0.66, 1.3, 0.04, o.doorX, 1.45, front + out * 0.045, m(mats.shopWindow), false, false);
-  addBox(parent, 1.2, 0.1, 0.14, o.doorX, 2.36, front + out * 0.05, trim, false);
+  addBox(frontP, 1.0, 2.3, 0.05, o.doorX, 1.15, front + out * 0.02, frontM(mats.bulkhead), false, false);
+  addBox(frontP, 0.66, 1.3, 0.04, o.doorX, 1.45, front + out * 0.045, frontM(mats.shopWindow), false, false);
+  addBox(frontP, 1.2, 0.1, 0.14, o.doorX, 2.36, front + out * 0.05, frontTrim, false);
 
   for (const win of o.backWindows ?? []) {
-    kit.addCasedWindow(parent, win.at, win.y, back, win.w ?? 1.0, win.h ?? 1.2, backFace, m(win.mat ?? mats.warmWindow), trim);
+    kit.addCasedWindow(backP, win.at, win.y, back, win.w ?? 1.0, win.h ?? 1.2, backFace, backM(win.mat ?? mats.warmWindow), backTrim);
   }
   for (const win of o.sideWindows ?? []) {
     kit.addCasedWindow(parent, f.maxX, win.y, win.at, win.w ?? 1.0, win.h ?? 1.2, '+x', m(win.mat ?? mats.warmWindow), trim);
   }
   if (o.backDoorX !== undefined) {
     const bOut = -out;
-    addBox(parent, 0.95, 2.1, 0.06, o.backDoorX, 1.05, back + bOut * 0.03, m(mats.door), false);
-    addBox(parent, 0.3, 0.2, 0.25, o.backDoorX, 2.5, back + bOut * 0.12, m(mats.darkMetal), false);
-    addBox(parent, 1.4, 0.18, 0.8, o.backDoorX, 0.09, back + bOut * 0.42, m(mats.stone), false);
+    addBox(backP, 0.95, 2.1, 0.06, o.backDoorX, 1.05, back + bOut * 0.03, backM(mats.door), false);
+    addBox(backP, 0.3, 0.2, 0.25, o.backDoorX, 2.5, back + bOut * 0.12, backM(mats.darkMetal), false);
+    addBox(backP, 1.4, 0.18, 0.8, o.backDoorX, 0.09, back + bOut * 0.42, backM(mats.stone), false);
   }
 
   if (o.awning) {
@@ -390,16 +448,16 @@ export function buildFlatBlock(kit: TownKit, o: FlatBlockOpts): void {
     const tilt = Math.atan2(drop, depth);
     const g = new THREE.BoxGeometry(ax1 - ax0, 0.05, L);
     kit.worldUV(g, 4.2, (ax0 + ax1) / 2, 0, 0);
-    const awning = new THREE.Mesh(kit.trackGeo(g), m(o.awning.mat));
+    const awning = new THREE.Mesh(kit.trackGeo(g), frontM(o.awning.mat));
     awning.position.set((ax0 + ax1) / 2, 3.0 - drop / 2, front + out * (depth / 2));
     awning.rotation.x = tilt * out;
     awning.castShadow = true;
     awning.receiveShadow = true;
-    parent.add(awning);
-    addBox(parent, ax1 - ax0, 0.24, 0.04, (ax0 + ax1) / 2, 3.0 - drop - 0.1, front + out * depth, m(o.awning.mat), false);
+    frontP.add(awning);
+    addBox(frontP, ax1 - ax0, 0.24, 0.04, (ax0 + ax1) / 2, 3.0 - drop - 0.1, front + out * depth, frontM(o.awning.mat), false);
   }
   if (o.sign) {
-    addSign(kit, parent, o.sign.text, o.sign.opts, cx, 3.3, front + out * 0.05, o.sign.w, o.sign.h, o.street, m);
+    addSign(kit, frontP, o.sign.text, o.sign.opts, cx, 3.3, front + out * 0.05, o.sign.w, o.sign.h, o.street, frontM);
   }
   if (o.sideSign) {
     addSign(kit, parent, o.sideSign.text, o.sideSign.opts, f.maxX + 0.05, o.sideSign.y, o.sideSign.z, o.sideSign.w, o.sideSign.h, '+x', m);

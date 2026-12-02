@@ -173,7 +173,7 @@ export function PauseModal({
           </label>
         </div>
 
-        {/* Harbour Landmark Journal (Milestone 4 discovery persistence) */}
+        {/* Harbour Landmark Journal (Milestone 4 discovery persistence, T12 grouped by area) */}
         <div className="border-t border-[#e8dfd1]/12 pt-4">
           <div className="flex items-center justify-between mb-2.5">
             <h3 className="text-xs font-semibold text-[#c7d3e3]">Harbour Journal</h3>
@@ -181,21 +181,48 @@ export function PauseModal({
               {discoveredIds.length}/{FIRST_BLOCK.landmarks.length}
             </span>
           </div>
-          <ul className="space-y-2">
-            {FIRST_BLOCK.landmarks.map((lm) => {
-              const found = discoveredIds.includes(lm.id);
-              return (
-                <li key={lm.id} className="text-xs">
-                  <div className="font-medium text-[#ede7dc]">
-                    {found ? lm.name : 'Undiscovered harbour spot'}
-                  </div>
-                  {found && (
-                    <div className="text-[#a4b4c9] leading-snug">{lm.description}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {(() => {
+            const areaFor = (lm: (typeof FIRST_BLOCK.landmarks)[number]): string => {
+              if (lm.z < -17.0) return "Fisherman's Wharf";
+              if (lm.z >= 16.5) return 'Across the Street';
+              if (lm.x < -18.0) return 'West End';
+              if (lm.x > 22.0) return 'East End';
+              return 'Harbour Block';
+            };
+            const order = ['Harbour Block', "Fisherman's Wharf", 'West End', 'East End', 'Across the Street'];
+            return (
+              <div className="space-y-3">
+                {order.map((area) => {
+                  const items = FIRST_BLOCK.landmarks.filter((lm) => areaFor(lm) === area);
+                  if (items.length === 0) return null;
+                  const areaFound = items.filter((lm) => discoveredIds.includes(lm.id)).length;
+                  return (
+                    <div key={area}>
+                      <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#8fa4bd] mb-1">
+                        <span>{area}</span>
+                        <span className="font-mono tabular-nums">{areaFound}/{items.length}</span>
+                      </div>
+                      <ul className="space-y-1.5">
+                        {items.map((lm) => {
+                          const found = discoveredIds.includes(lm.id);
+                          return (
+                            <li key={lm.id} className="text-xs">
+                              <div className="font-medium text-[#ede7dc]">
+                                {found ? lm.name : 'Undiscovered harbour spot'}
+                              </div>
+                              {found && (
+                                <div className="text-[#a4b4c9] leading-snug">{lm.description}</div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>
@@ -204,12 +231,16 @@ export function PauseModal({
 
 interface OutcomeModalProps {
   summary: RunSummarySnapshot;
+  day?: number;
+  onNextDay?: () => void;
   onRetry: () => void;
   onReturnTitle: () => void;
 }
 
 export function OutcomeModal({
   summary,
+  day = 1,
+  onNextDay,
   onRetry,
   onReturnTitle,
 }: OutcomeModalProps) {
@@ -221,14 +252,14 @@ export function OutcomeModal({
       style={{ backgroundColor: 'rgba(8, 14, 24, 0.8)' }}
       role="dialog"
       aria-modal="true"
-      aria-label={isWin ? 'First Rain completed' : 'Lost to the storm'}
+      aria-label={isWin ? `Day ${day} completed` : 'Lost to the storm'}
     >
       <div
         className="w-full max-w-md rounded-xl border border-[#e8dfd1]/20 p-6 text-[#f2ede4] shadow-2xl"
         style={{ backgroundColor: 'rgba(17, 26, 41, 0.96)' }}
       >
         <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight mb-2">
-          {isWin ? 'Sheltered Through the Storm' : 'Lost to the Storm'}
+          {isWin ? `Day ${day} · Sheltered Through the Storm` : 'Lost to the Storm'}
         </h2>
         <p className="text-sm text-[#c6d2e2] leading-relaxed mb-5">
           {isWin
@@ -260,15 +291,32 @@ export function OutcomeModal({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {isWin && onNextDay && (
+            <button
+              type="button"
+              data-start="true"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onNextDay();
+              }}
+              className="flex-1 px-5 py-2.5 rounded-lg bg-[#d98c3a] hover:bg-[#e59b49] text-[#101622] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Continue to Day {day + 1}
+            </button>
+          )}
           <button
             type="button"
-            data-start="true"
+            data-start={!isWin || !onNextDay ? 'true' : undefined}
             onClick={(e) => {
               e.currentTarget.blur();
               onRetry();
             }}
-            className="flex-1 px-5 py-2.5 rounded-lg bg-[#d98c3a] hover:bg-[#e59b49] text-[#101622] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap"
+            className={
+              isWin && onNextDay
+                ? 'px-4 py-2.5 rounded-lg bg-[#1a2538] hover:bg-[#243248] border border-[#dce4ef]/15 text-[#cbd5e4] font-medium text-sm transition-colors cursor-pointer whitespace-nowrap'
+                : 'flex-1 px-5 py-2.5 rounded-lg bg-[#d98c3a] hover:bg-[#e59b49] text-[#101622] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap'
+            }
           >
             {isWin ? 'Play Again' : 'Retry'}
           </button>

@@ -11,8 +11,9 @@ export interface PlayerSettings {
 }
 
 export interface ProgressRecord {
-  version: 1;
+  version: 2;
   firstRainCompleted: boolean;
+  highestDayCompleted: number;
   completedBeds: string[];
   bestClearTimeSec: number | null;
   discoveredLandmarks: string[];
@@ -31,8 +32,9 @@ const VALID_QUALITIES = new Set<GraphicsQuality>(['auto', 'low', 'medium', 'high
 
 export function createDefaultProgress(): ProgressRecord {
   return {
-    version: 1,
+    version: 2,
     firstRainCompleted: false,
+    highestDayCompleted: 0,
     completedBeds: [],
     bestClearTimeSec: null,
     discoveredLandmarks: [],
@@ -41,7 +43,7 @@ export function createDefaultProgress(): ProgressRecord {
 }
 
 /**
- * Safely parses and validates a serialized progress JSON string.
+ * Safely parses and validates a serialized progress JSON string (migrating v1 → v2).
  * Always falls back to a fresh playable record on corrupt/missing data.
  */
 export function parseProgress(raw: string | null | undefined): ProgressRecord {
@@ -57,6 +59,12 @@ export function parseProgress(raw: string | null | undefined): ProgressRecord {
     const base = createDefaultProgress();
 
     const firstRainCompleted = typeof obj.firstRainCompleted === 'boolean' ? obj.firstRainCompleted : false;
+    const highestDayCompleted =
+      typeof obj.highestDayCompleted === 'number' && Number.isFinite(obj.highestDayCompleted) && obj.highestDayCompleted >= 0
+        ? Math.floor(obj.highestDayCompleted)
+        : firstRainCompleted
+          ? 1
+          : 0;
     const completedBeds = Array.isArray(obj.completedBeds)
       ? obj.completedBeds.filter((x): x is string => typeof x === 'string')
       : [];
@@ -85,8 +93,9 @@ export function parseProgress(raw: string | null | undefined): ProgressRecord {
         : base.settings.graphicsQuality;
 
     return {
-      version: 1,
+      version: 2,
       firstRainCompleted,
+      highestDayCompleted,
       completedBeds,
       bestClearTimeSec,
       discoveredLandmarks,

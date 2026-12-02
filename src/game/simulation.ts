@@ -11,7 +11,7 @@ import {
   startCatJump,
   stepCatMovement,
 } from './cat';
-import { stepShopkeeper } from './npc';
+import { createInitialNpcStates, stepExtraNpcs, stepShopkeeper } from './npc';
 import {
   computeCatExposure,
   deriveStealthState,
@@ -28,6 +28,7 @@ export function createInitialSimulationState(
 ): SimulationState {
   const spawn = world.catSpawn;
   const state: SimulationState = {
+    day: 1,
     simTime: 0,
     weatherPhase: 'dry',
     rainIntensity: 0,
@@ -88,6 +89,7 @@ export function createInitialSimulationState(
       hasLineOfSight: false,
       distanceWalked: 0,
     },
+    npcs: createInitialNpcStates(world, 1),
     interaction: null,
     outcome: 'active',
     completedBedId: null,
@@ -126,7 +128,9 @@ export function createInitialSimulationState(
     state.cat,
     state.needs,
     state.shopkeeper,
-    state.doorsClosed
+    state.doorsClosed,
+    state.day,
+    state.simTime
   );
   return state;
 }
@@ -284,7 +288,9 @@ export function stepSimulation(
     state.cat,
     state.needs,
     state.shopkeeper,
-    state.doorsClosed
+    state.doorsClosed,
+    state.day,
+    state.simTime
   );
 
   let actionExecuted = false;
@@ -347,11 +353,13 @@ export function stepSimulation(
       state.cat,
       state.needs,
       state.shopkeeper,
-      state.doorsClosed
+      state.doorsClosed,
+      state.day,
+      state.simTime
     );
   }
 
-  // 4. Update shopkeeper NPC (respecting cat.hidden!)
+  // 4. Update shopkeeper NPC (respecting cat.hidden!) + generalised Day 2+ NPCs
   const npcRes = stepShopkeeper(
     world,
     state.shopkeeper,
@@ -359,7 +367,15 @@ export function stepSimulation(
     state.doorsClosed,
     dt
   );
-  if (npcRes.newlyAlerted) {
+  const extraNpcRes = stepExtraNpcs(
+    world,
+    state.npcs,
+    state.cat,
+    state.simTime,
+    state.day,
+    dt
+  );
+  if (npcRes.newlyAlerted || extraNpcRes.newlyAlerted) {
     state.events.alertCount += 1;
   }
 
@@ -376,4 +392,59 @@ export function stepSimulation(
   updateOnboardingHints(world, state);
 
   return { newlyDiscovered };
+}
+
+/**
+ * Advances a survived run into the next day without reloading (T8):
+ * increments day, resets the storm clock & doors, restocks food exactly once,
+ * preserves discovered landmarks, and activates Day 2+ beds, foods, and NPCs.
+ */
+export function advanceToNextDay(
+  state: SimulationState,
+  world: WorldDef = FIRST_BLOCK
+): void {
+  state.day += 1;
+  state.simTime = 0;
+  state.weatherPhase = 'dry';
+  state.rainIntensity = 0;
+  state.windIntensity = 0.12;
+  state.lampsActive = false;
+  state.doorsClosed['store-service-door'] = false;
+
+  // Restock all food sources once for the new day
+  state.needs.foodConsumedIds = [];
+  state.needs.ateCount = 0;
+
+  // Wake cat up in place so exploration continues seamlessly
+  state.cat.resting = false;
+  state.cat.restingBedId = null;
+  state.cat.pose = 'idle';
+  state.outcome = 'active';
+  state.completedBedId = null;
+
+  // Reset shopkeeper & extra NPCs for the new day
+  state.shopkeeper.x = world.shopkeeper.spawn.x;
+  state.shopkeeper.z = world.shopkeeper.spawn.z;
+  state.shopkeeper.facing = world.shopkeeper.facing;
+  state.shopkeeper.mode = 'ROUTINE';
+  state.shopkeeper.suspicion = 0;
+  state.shopkeeper.waypointIndex = 0;
+  state.shopkeeper.pauseTimer = 0.5;
+  state.shopkeeper.lastSeenPos = null;
+  state.shopkeeper.approachTimer = 0;
+  state.npcs = createInitialNpcStates(world, state.day);
+
+  state.statusMessage = `Day ${state.day} · New food & routes unlocked`;
+  state.statusTimer = 3.5;
+
+  refreshCatShelter(world, state.cat);
+  state.interaction = selectInteraction(
+    world,
+    state.cat,
+    state.needs,
+    state.shopkeeper,
+    state.doorsClosed,
+    state.day,
+    state.simTime
+  );
 }
