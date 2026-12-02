@@ -1,4 +1,10 @@
-import type { WorldDef } from './types';
+import {
+  CAT_HEIGHT,
+  CAT_RADIUS,
+  HUMAN_HEIGHT,
+  HUMAN_RADIUS,
+  type WorldDef,
+} from './types';
 import {
   HARBOUR_STREET_BEDS,
   HARBOUR_STREET_COVER,
@@ -12,10 +18,7 @@ import {
   HARBOUR_STREET_SURFACES,
 } from './harbourStreet';
 
-export const CAT_RADIUS = 0.22;
-export const CAT_HEIGHT = 0.38;
-export const HUMAN_RADIUS = 0.32;
-export const HUMAN_HEIGHT = 1.75;
+export { CAT_HEIGHT, CAT_RADIUS, HUMAN_HEIGHT, HUMAN_RADIUS };
 
 /**
  * Authored First Rain harbour-town block (~44m x 34m playable block).

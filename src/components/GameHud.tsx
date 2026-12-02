@@ -19,25 +19,76 @@ import type {
 import { formatSimClock } from '../game/weather';
 
 export interface HudSnapshot {
+  day: number;
   simTime: number;
   hunger: number;
   warmth: number;
   wetness: number;
-  ateCount: number;
   weatherPhase: WeatherPhase;
   goalText: string;
   shelterStatus: 'exposed' | 'awning' | 'indoor' | 'bed';
   sneaking: boolean;
   sniffing: boolean;
-  resting: boolean;
-  hidden: boolean;
   hiddenReason: HiddenReason;
   stealthState: StealthState;
   exposure: number;
   suspicion: number;
   interaction: InteractionCandidate | null;
   onboardingHint: string | null;
-  shopkeeperAlertLevel: 'calm' | 'alert' | 'approach';
+}
+
+interface TouchHoldButtonProps {
+  label: string;
+  ariaLabel: string;
+  active: boolean;
+  activeBg: string;
+  activeBorder: string;
+  onChange: (active: boolean) => void;
+  children: React.ReactNode;
+}
+
+function TouchHoldButton({
+  label,
+  ariaLabel,
+  active,
+  activeBg,
+  activeBorder,
+  onChange,
+  children,
+}: TouchHoldButtonProps) {
+  const pointerIdRef = useRef<number | null>(null);
+  const release = (pointerId: number) => {
+    if (pointerIdRef.current === pointerId) {
+      pointerIdRef.current = null;
+      onChange(false);
+    }
+  };
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={ariaLabel}
+      aria-pressed={active}
+      onPointerDown={(e) => {
+        if (pointerIdRef.current !== null) return;
+        pointerIdRef.current = e.pointerId;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        onChange(true);
+      }}
+      onPointerUp={(e) => release(e.pointerId)}
+      onPointerCancel={(e) => release(e.pointerId)}
+      onLostPointerCapture={(e) => release(e.pointerId)}
+      className="touch-only w-[80px] h-[80px] sm:w-[104px] sm:h-[104px] [@media(max-height:500px)]:w-[74px]! [@media(max-height:500px)]:h-[74px]! rounded-full border-2 flex flex-col items-center justify-center gap-1 touch-none select-none transition-colors cursor-pointer backdrop-blur-[2px] shadow-[0_4px_18px_rgba(0,0,0,0.3)]"
+      style={{
+        backgroundColor: active ? activeBg : 'rgba(14, 20, 34, 0.55)',
+        borderColor: active ? activeBorder : 'rgba(232, 238, 248, 0.6)',
+        color: active ? '#101622' : '#f2ede4',
+      }}
+    >
+      {children}
+      <span className="text-xs sm:text-[15px] [@media(max-height:500px)]:text-xs! font-medium leading-none">{label}</span>
+    </button>
+  );
 }
 
 interface GameHudProps {
@@ -93,10 +144,6 @@ export function GameHud({
   const stickRef = useRef<HTMLDivElement | null>(null);
   const stickPointerId = useRef<number | null>(null);
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-
-  // Independent pointer tracking for Sneak and Sniff hold buttons
-  const sneakPointerId = useRef<number | null>(null);
-  const sniffPointerId = useRef<number | null>(null);
 
   const updateStickFromEvent = (clientX: number, clientY: number) => {
     const el = stickRef.current;
@@ -409,6 +456,10 @@ export function GameHud({
             if (stickPointerId.current !== e.pointerId) return;
             resetStick();
           }}
+          onLostPointerCapture={(e) => {
+            if (stickPointerId.current !== e.pointerId) return;
+            resetStick();
+          }}
           className="touch-only pointer-events-auto relative w-[124px] h-[124px] sm:w-[150px] sm:h-[150px] [@media(max-height:500px)]:w-[108px]! [@media(max-height:500px)]:h-[108px]! rounded-full flex items-center justify-center touch-none select-none cursor-pointer backdrop-blur-[2px]"
           style={{
             background:
@@ -509,37 +560,13 @@ export function GameHud({
             </button>
           )}
 
-          {/* Sneak Hold Button (bespoke crouching cat icon matching reference image) */}
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label="Sneak (Hold Shift)"
-            aria-pressed={hud.sneaking}
-            onPointerDown={(e) => {
-              sneakPointerId.current = e.pointerId;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              onSneakChange(true);
-            }}
-            onPointerUp={(e) => {
-              if (sneakPointerId.current === e.pointerId) {
-                sneakPointerId.current = null;
-                onSneakChange(false);
-              }
-            }}
-            onPointerCancel={() => {
-              sneakPointerId.current = null;
-              onSneakChange(false);
-            }}
-            className="touch-only w-[80px] h-[80px] sm:w-[104px] sm:h-[104px] [@media(max-height:500px)]:w-[74px]! [@media(max-height:500px)]:h-[74px]! rounded-full border-2 flex flex-col items-center justify-center gap-1 touch-none select-none transition-colors cursor-pointer backdrop-blur-[2px] shadow-[0_4px_18px_rgba(0,0,0,0.3)]"
-            style={{
-              backgroundColor: hud.sneaking
-                ? 'rgba(217, 140, 58, 0.88)'
-                : 'rgba(14, 20, 34, 0.55)',
-              borderColor: hud.sneaking
-                ? 'rgba(255, 232, 184, 0.9)'
-                : 'rgba(232, 238, 248, 0.6)',
-              color: hud.sneaking ? '#101622' : '#f2ede4',
-            }}
+          <TouchHoldButton
+            label="Sneak"
+            ariaLabel="Sneak (Hold Shift)"
+            active={hud.sneaking}
+            activeBg="rgba(217, 140, 58, 0.88)"
+            activeBorder="rgba(255, 232, 184, 0.9)"
+            onChange={onSneakChange}
           >
             <svg viewBox="0 0 32 20" className="w-9 h-6 sm:w-12 sm:h-8 [@media(max-height:500px)]:w-8! [@media(max-height:500px)]:h-5!" aria-hidden="true">
               <path
@@ -547,40 +574,15 @@ export function GameHud({
                 fill="currentColor"
               />
             </svg>
-            <span className="text-xs sm:text-[15px] [@media(max-height:500px)]:text-xs! font-medium leading-none">Sneak</span>
-          </button>
+          </TouchHoldButton>
 
-          {/* Sniff Hold Button (bespoke scent wisps icon matching reference image) */}
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label="Sniff food scents (Hold Q)"
-            aria-pressed={hud.sniffing}
-            onPointerDown={(e) => {
-              sniffPointerId.current = e.pointerId;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              onSniffChange(true);
-            }}
-            onPointerUp={(e) => {
-              if (sniffPointerId.current === e.pointerId) {
-                sniffPointerId.current = null;
-                onSniffChange(false);
-              }
-            }}
-            onPointerCancel={() => {
-              sniffPointerId.current = null;
-              onSniffChange(false);
-            }}
-            className="touch-only w-[80px] h-[80px] sm:w-[104px] sm:h-[104px] [@media(max-height:500px)]:w-[74px]! [@media(max-height:500px)]:h-[74px]! rounded-full border-2 flex flex-col items-center justify-center gap-1 touch-none select-none transition-colors cursor-pointer backdrop-blur-[2px] shadow-[0_4px_18px_rgba(0,0,0,0.3)]"
-            style={{
-              backgroundColor: hud.sniffing
-                ? 'rgba(235, 190, 92, 0.9)'
-                : 'rgba(14, 20, 34, 0.55)',
-              borderColor: hud.sniffing
-                ? 'rgba(255, 238, 185, 0.9)'
-                : 'rgba(232, 238, 248, 0.6)',
-              color: hud.sniffing ? '#101622' : '#f2ede4',
-            }}
+          <TouchHoldButton
+            label="Sniff"
+            ariaLabel="Sniff food scents (Hold Q)"
+            active={hud.sniffing}
+            activeBg="rgba(235, 190, 92, 0.9)"
+            activeBorder="rgba(255, 238, 185, 0.9)"
+            onChange={onSniffChange}
           >
             <svg viewBox="0 0 28 20" className="w-8 h-6 sm:w-11 sm:h-8 [@media(max-height:500px)]:w-7! [@media(max-height:500px)]:h-5!" aria-hidden="true">
               <path
@@ -591,13 +593,12 @@ export function GameHud({
                 strokeLinecap="round"
               />
             </svg>
-            <span className="text-xs sm:text-[15px] [@media(max-height:500px)]:text-xs! font-medium leading-none">Sniff</span>
-          </button>
+          </TouchHoldButton>
         </div>
       </div>
 
-      {/* Compact Mobile Portrait Rotate Prompt (CSS media query: small portrait phones only) */}
-      <div className="hidden max-sm:portrait:flex fixed inset-0 z-40 pointer-events-auto items-center justify-center p-6 bg-[#0d1524]/95 text-center">
+      {/* Compact Mobile Portrait Rotate Prompt (CSS media query: small portrait phones only; sits below modals) */}
+      <div className="hidden max-sm:portrait:flex fixed inset-0 z-20 pointer-events-auto items-center justify-center p-6 bg-[#0d1524]/95 text-center">
         <div className="max-w-xs space-y-3">
           <RotateCw className="w-8 h-8 mx-auto text-[#e5a44e]" aria-hidden="true" />
           <h2 className="font-display text-xl font-semibold text-[#f5efe4]">

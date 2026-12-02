@@ -1,7 +1,18 @@
-import type { CatState, NeedsState, RunOutcome, WeatherPhase } from '../world/types';
+import type { CatState, FoodSourceDef, NeedsState, RunOutcome, WeatherPhase } from '../world/types';
 import { clamp } from './math';
 
-export { clamp };
+export function isFoodAvailable(
+  food: FoodSourceDef,
+  day: number,
+  simTime: number,
+  foodConsumedIds: readonly string[]
+): boolean {
+  return (
+    day >= (food.minDay ?? 1) &&
+    simTime >= (food.availableAt ?? 0) &&
+    !foodConsumedIds.includes(food.id)
+  );
+}
 
 export const SURVIVAL_CONFIG = {
   initialHunger: 45,

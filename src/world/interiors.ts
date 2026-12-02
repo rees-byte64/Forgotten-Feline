@@ -1,5 +1,12 @@
-import type { BuildingFootprint } from './harbourStreet';
-import type { Box3D, CoverZone, InteriorVolume, JumpLink, LandmarkDef, WalkableSurface } from './types';
+import type {
+  Box3D,
+  BuildingFootprint,
+  CoverZone,
+  InteriorVolume,
+  JumpLink,
+  LandmarkDef,
+  WalkableSurface,
+} from './types';
 
 /**
  * Enterable-interior data model. One `InteriorSpec` per building describes the

@@ -200,11 +200,14 @@ export function createManagedRenderer(
   let renderPass: RenderPass | null = null;
   let gtaoPass: GTAOPass | null = null;
   let bloomPass: UnrealBloomPass | null = null;
+  let outputPass: OutputPass | null = null;
   let postPass: ShaderPass | null = null;
 
   function disposeComposer(): void {
+    renderPass?.dispose();
     gtaoPass?.dispose();
     bloomPass?.dispose();
+    outputPass?.dispose();
     postPass?.dispose();
     composer?.dispose();
     composerTarget?.dispose();
@@ -213,6 +216,7 @@ export function createManagedRenderer(
     renderPass = null;
     gtaoPass = null;
     bloomPass = null;
+    outputPass = null;
     postPass = null;
   }
 
@@ -295,7 +299,8 @@ export function createManagedRenderer(
       composer.addPass(bloomPass);
 
       // Single NeutralToneMapping + linear->sRGB conversion on the HDR buffer
-      composer.addPass(new OutputPass());
+      outputPass = new OutputPass();
+      composer.addPass(outputPass);
 
       // Display-space finishing pass: weather split-tone, Sniff noir, tension, frost/rain, CA, grain
       postPass = new ShaderPass(CinematicPostShader);
@@ -417,6 +422,7 @@ export function createManagedRenderer(
 
   let rafId = 0;
   let timerId = 0;
+  let pendingSync: WebGLSync | null = null;
 
   function cancelPendingFrame(): void {
     if (rafId) {
@@ -427,12 +433,20 @@ export function createManagedRenderer(
       window.clearTimeout(timerId);
       timerId = 0;
     }
+    if (pendingSync) {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (typeof gl.deleteSync === 'function') {
+        gl.deleteSync(pendingSync);
+      }
+      pendingSync = null;
+    }
   }
 
   function afterDraw(cb: () => void): void {
     const gl = renderer.getContext() as WebGL2RenderingContext;
     if (typeof gl.fenceSync === 'function') {
       const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      pendingSync = sync;
       gl.flush();
       const poll = () => {
         const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
@@ -440,6 +454,7 @@ export function createManagedRenderer(
           timerId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
+          if (pendingSync === sync) pendingSync = null;
           timerId = window.setTimeout(cb, 80);
         }
       };

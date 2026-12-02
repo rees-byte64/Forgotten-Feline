@@ -11,7 +11,7 @@ Read [`HANDOFF.md`](./HANDOFF.md) before making changes. It covers:
 The game design brief is `public/assets/aistudio/Forgotten-Feline-Build-Plan_f5d1279c.md`.
 
 Minimum checks before committing:
-- `bun test src/game/simulation.test.ts`
-- `npx tsc --noEmit` (4 known errors in the test file; see HANDOFF §2)
-- `npx eslint src`
+- `bun test` (or `npm run test:node` when Bun is unavailable)
+- `npx tsc --noEmit`
+- `npx eslint src app`
 - `npx next build`

@@ -58,15 +58,17 @@ export function parseProgress(raw: string | null | undefined): ProgressRecord {
     const obj = parsed as Record<string, unknown>;
     const base = createDefaultProgress();
 
-    const firstRainCompleted = typeof obj.firstRainCompleted === 'boolean' ? obj.firstRainCompleted : false;
     const highestDayCompleted =
       typeof obj.highestDayCompleted === 'number' && Number.isFinite(obj.highestDayCompleted) && obj.highestDayCompleted >= 0
         ? Math.floor(obj.highestDayCompleted)
-        : firstRainCompleted
+        : obj.firstRainCompleted === true
           ? 1
           : 0;
+    const firstRainCompleted =
+      (typeof obj.firstRainCompleted === 'boolean' ? obj.firstRainCompleted : false) ||
+      highestDayCompleted >= 1;
     const completedBeds = Array.isArray(obj.completedBeds)
-      ? obj.completedBeds.filter((x): x is string => typeof x === 'string')
+      ? [...new Set(obj.completedBeds.filter((x): x is string => typeof x === 'string'))]
       : [];
     const bestClearTimeSec =
       typeof obj.bestClearTimeSec === 'number' && Number.isFinite(obj.bestClearTimeSec) && obj.bestClearTimeSec > 0

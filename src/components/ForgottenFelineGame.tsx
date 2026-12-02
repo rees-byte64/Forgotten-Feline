@@ -12,6 +12,10 @@ import {
   stepSimulation,
 } from '../game/simulation';
 import {
+  animateTitleShowcase,
+  createTitleShowcaseState,
+} from '../game/titleShowcase';
+import {
   createDefaultProgress,
   loadProgress,
   saveProgress,
@@ -29,6 +33,7 @@ import type { PostFrameParams } from '../render/postShaders';
 import { createProceduralTextures } from '../render/textures';
 import { createTownVisual, type TownVisual } from '../render/createTown';
 import { createCatVisual } from '../render/createCat';
+import { createExtraNpcsVisual } from '../render/createExtraNpcs';
 import { createShopkeeperVisual } from '../render/createShopkeeper';
 import { IsometricCameraRig } from '../render/camera';
 import { TitleOverlay } from './TitleOverlay';
@@ -41,93 +46,34 @@ import {
 
 type ScreenState = 'title' | 'playing' | 'paused' | 'gameover';
 
-/**
- * Visual-only state for the title screen, staged like the key art: storm
- * approaching, lamps lit, light drizzle, the clerk by the service door and the
- * cat prowling along the storefront. Never fed to the simulation.
- */
-function createTitleShowcaseState(): SimulationState {
-  const s = createInitialSimulationState(FIRST_BLOCK);
-  s.simTime = 140;
-  s.weatherPhase = 'warning';
-  s.rainIntensity = 0.32;
-  s.windIntensity = 0.6;
-  s.lampsActive = true;
-  s.needs.wetness = 0.35;
-  s.shopkeeper.x = -2.55;
-  s.shopkeeper.z = 3.85;
-  s.shopkeeper.facing = Math.PI / 2;
-  s.shopkeeper.headAngle = 0.35;
-  s.shopkeeper.mode = 'ROUTINE';
-  s.shopkeeper.carryingBox = false;
-  s.cat.y = 0;
-  s.cat.z = 8.7;
-  return s;
-}
-
-/** Ping-pong prowl along the sidewalk with short sniffing pauses at each end. */
-function animateTitleShowcase(s: SimulationState, t: number, dt: number): void {
-  const period = 16;
-  const p = t % period;
-  const x0 = -3.6;
-  const x1 = 3.0;
-  const walk = 6.5;
-  const speed = (x1 - x0) / walk;
-  const cat = s.cat;
-  let moving = true;
-  if (p < walk) {
-    cat.x = x0 + p * speed;
-    cat.facing = Math.PI / 2;
-  } else if (p < 8) {
-    cat.x = x1;
-    moving = false;
-    cat.facing = Math.PI / 2 + Math.min(1, (p - walk) / 1.5) * Math.PI;
-  } else if (p < 8 + walk) {
-    cat.x = x1 - (p - 8) * speed;
-    cat.facing = -Math.PI / 2;
-  } else {
-    cat.x = x0;
-    moving = false;
-    cat.facing = -Math.PI / 2 + Math.min(1, (p - 8 - walk) / 1.5) * Math.PI;
+function maxThreatSuspicion(sim: SimulationState): number {
+  let maxSusp = sim.shopkeeper.suspicion;
+  for (const n of sim.npcs) {
+    if (n.active && n.kind === 'dog' && n.suspicion > maxSusp) {
+      maxSusp = n.suspicion;
+    }
   }
-  cat.z = 8.7;
-  cat.pose = moving ? 'sneak' : 'idle';
-  cat.sneaking = moving;
-  cat.sniffing = !moving;
-  cat.vx = moving ? speed : 0;
-  cat.vz = 0;
-  if (moving) cat.distanceWalked += speed * dt;
+  return maxSusp;
 }
 
 function buildHudSnapshot(sim: SimulationState): HudSnapshot {
-  if (typeof document !== 'undefined') {
-    document.body.dataset.stealth = sim.cat.stealthState;
-  }
   return {
+    day: sim.day,
     simTime: sim.simTime,
     hunger: sim.needs.hunger,
     warmth: sim.needs.warmth,
     wetness: sim.needs.wetness,
-    ateCount: sim.needs.ateCount,
     weatherPhase: sim.weatherPhase,
     goalText: getGoalBannerText(sim),
     shelterStatus: sim.cat.shelterStatus,
     sneaking: sim.cat.sneaking,
     sniffing: sim.cat.sniffing,
-    resting: sim.cat.resting,
-    hidden: sim.cat.hidden,
     hiddenReason: sim.cat.hiddenReason,
     stealthState: sim.cat.stealthState,
     exposure: sim.cat.exposure,
-    suspicion: sim.shopkeeper.suspicion,
+    suspicion: maxThreatSuspicion(sim),
     interaction: sim.interaction ? { ...sim.interaction } : null,
     onboardingHint: sim.onboarding.activeHint,
-    shopkeeperAlertLevel:
-      sim.shopkeeper.mode === 'APPROACH'
-        ? 'approach'
-        : sim.shopkeeper.mode === 'ALERT'
-        ? 'alert'
-        : 'calm',
   };
 }
 
@@ -203,8 +149,20 @@ export default function ForgottenFelineGame() {
     setRunSummary(null);
     setHud(buildHudSnapshot(fresh));
     controlsRef.current?.clearHeld();
+    soundRef.current?.updateAmbience(0.12, 0.2, false);
     soundRef.current?.setPaused(false);
+    cameraRigRef.current?.snapTo(-1.2, 0.6, 5.2);
     syncBodyState('title');
+  }, [syncBodyState]);
+
+  const handleNextDay = useCallback(() => {
+    advanceToNextDay(simRef.current, FIRST_BLOCK);
+    setRunSummary(null);
+    setHud(buildHudSnapshot(simRef.current));
+    controlsRef.current?.clearHeld();
+    soundRef.current?.unlock();
+    soundRef.current?.setPaused(false);
+    syncBodyState('playing');
   }, [syncBodyState]);
 
   const handleUpdateSettings = useCallback(
@@ -278,6 +236,7 @@ export default function ForgottenFelineGame() {
 
     // Initialize unified input manager
     const controls = new ControlsManager({
+      isGameplayActive: () => screenRef.current === 'playing',
       onPause: () => {
         if (screenRef.current === 'playing' || screenRef.current === 'paused') {
           callbacksRef.current.handlePauseToggle();
@@ -294,6 +253,19 @@ export default function ForgottenFelineGame() {
     });
     controls.attach();
     controlsRef.current = controls;
+
+    // When ?autostart=1 bypasses the Title button, unlock Web Audio on first user gesture
+    const onFirstGesture = () => {
+      if (screenRef.current === 'playing') {
+        sound.unlock();
+      }
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+    };
+    if (shouldAutostart) {
+      window.addEventListener('pointerdown', onFirstGesture, { passive: true });
+      window.addEventListener('keydown', onFirstGesture);
+    }
 
     // Pause cleanly on tab hide (visibilitychange)
     const onVisibilityChange = () => {
@@ -342,8 +314,10 @@ export default function ForgottenFelineGame() {
     townRef.current = town;
     const catVisual = createCatVisual(textures.contactShadowTex);
     const clerkVisual = createShopkeeperVisual(textures.contactShadowTex);
+    const extraNpcsVisual = createExtraNpcsVisual(FIRST_BLOCK, textures.contactShadowTex);
     scene.add(catVisual.root);
     scene.add(clerkVisual.root);
+    scene.add(extraNpcsVisual.root);
 
     const showcase = createTitleShowcaseState();
     const camRig = new IsometricCameraRig(
@@ -388,13 +362,19 @@ export default function ForgottenFelineGame() {
           ? 0.18
           : 0.0;
       const targetSniff = playing && visualSim.cat.sniffing && !visualSim.cat.resting ? 1.0 : 0.0;
-      const targetTension = !playing
-        ? 0.0
-        : visualSim.shopkeeper.mode === 'APPROACH'
-        ? 1.0
-        : visualSim.shopkeeper.mode === 'ALERT'
-        ? Math.max(0.55, visualSim.shopkeeper.suspicion)
-        : Math.max(0, visualSim.shopkeeper.suspicion - 0.12) * 0.75;
+      let targetTension = 0.0;
+      if (playing) {
+        const susp = maxThreatSuspicion(visualSim);
+        const dogSpotted = visualSim.npcs.some((n) => n.active && n.kind === 'dog' && n.mode === 'APPROACH');
+        const dogAlert = visualSim.npcs.some((n) => n.active && n.kind === 'dog' && n.mode === 'ALERT');
+        if (visualSim.shopkeeper.mode === 'APPROACH' || dogSpotted) {
+          targetTension = 1.0;
+        } else if (visualSim.shopkeeper.mode === 'ALERT' || dogAlert) {
+          targetTension = Math.max(0.55, susp);
+        } else {
+          targetTension = Math.max(0, susp - 0.12) * 0.75;
+        }
+      }
       const coldNorm = Math.max(0, Math.min(1, (45 - visualSim.needs.warmth) / 40));
       const targetFrost = playing
         ? Math.min(1, coldNorm * (0.55 + visualSim.needs.wetness * 0.6) + (visualSim.needs.wetness > 0.65 && visualSim.weatherPhase === 'storm' ? 0.2 : 0))
@@ -421,6 +401,7 @@ export default function ForgottenFelineGame() {
     town.update(firstSim, 0, 0.016, progressRef.current.settings.rainParticlesEnabled);
     catVisual.update(firstSim.cat, firstSim.needs.wetness, 0, 0.016);
     clerkVisual.update(firstSim.shopkeeper, 0, 0.016);
+    extraNpcsVisual.update(firstSim.npcs, 0, 0.016);
     syncPostParams(firstSim, shouldAutostart ? 'playing' : 'title', 0, 0);
 
     // Pre-compile shaders on real GPU (skip on Low/software WebGL per threejs skill)
@@ -586,11 +567,17 @@ export default function ForgottenFelineGame() {
         // Handle outcome transition (Victory / Defeat)
         if (sim.outcome !== 'active') {
           controls.clearHeld();
+          sound.updateAmbience(sim.outcome === 'survived' ? 0.04 : 0.15, 0.15, true);
           const bedObj = FIRST_BLOCK.beds.find((b) => b.id === sim.completedBedId);
+          const availableFoods = FIRST_BLOCK.foods.filter(
+            (f) => sim.day >= (f.minDay ?? 1)
+          ).length;
           const summary: RunSummarySnapshot = {
+            day: sim.day,
             outcome: sim.outcome,
             clearTimeSec: sim.simTime,
             ateCount: sim.needs.ateCount,
+            availableFoods,
             completedBedName: bedObj?.name ?? null,
             discoveredCount: sim.discoveredLandmarks.length,
             totalLandmarks: FIRST_BLOCK.landmarks.length,
@@ -659,6 +646,7 @@ export default function ForgottenFelineGame() {
       );
       catVisual.update(visualSim.cat, visualSim.needs.wetness, visualTime, activeVisualDt);
       clerkVisual.update(visualSim.shopkeeper, visualTime, activeVisualDt);
+      extraNpcsVisual.update(visualSim.npcs, visualTime, activeVisualDt);
       syncPostParams(visualSim, mode, visualTime, activeVisualDt);
 
       managed.render(camRig.camera);
@@ -671,6 +659,8 @@ export default function ForgottenFelineGame() {
     return () => {
       disposed = true;
       managed.cancelPendingFrame();
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', handleResize);
       resizeObserver.disconnect();
@@ -680,6 +670,7 @@ export default function ForgottenFelineGame() {
       sound.dispose();
       catVisual.dispose();
       clerkVisual.dispose();
+      extraNpcsVisual.dispose();
       town.dispose();
       textures.dispose();
       managed.dispose();
@@ -733,6 +724,7 @@ export default function ForgottenFelineGame() {
       {/* Pause Modal */}
       {screen === 'paused' && (
         <PauseModal
+          day={hud.day}
           settings={progress.settings}
           discoveredIds={progress.discoveredLandmarks}
           onResume={handlePauseToggle}
@@ -746,14 +738,8 @@ export default function ForgottenFelineGame() {
       {screen === 'gameover' && runSummary && (
         <OutcomeModal
           summary={runSummary}
-          day={Math.max(1, progress.highestDayCompleted)}
-          onNextDay={() => {
-            advanceToNextDay(simRef.current, FIRST_BLOCK);
-            setRunSummary(null);
-            screenRef.current = 'playing';
-            setScreen('playing');
-            syncBodyState('playing');
-          }}
+          day={runSummary.day}
+          onNextDay={handleNextDay}
           onRetry={startFreshRun}
           onReturnTitle={handleReturnTitle}
         />
