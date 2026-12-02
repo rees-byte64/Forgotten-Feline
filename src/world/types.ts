@@ -132,16 +132,37 @@ export interface Waypoint {
   lookAngle?: number;
 }
 
-export type NpcKind = 'shopkeeper' | 'neighbour' | 'dog';
+export type NpcKind =
+  | 'shopkeeper'
+  | 'neighbour'
+  | 'dog'
+  | 'police'
+  | 'hospital'
+  | 'firefighter'
+  | 'farmer'
+  | 'fisherman'
+  | 'postal'
+  | 'diner'
+  | 'citizen';
 
 export interface NpcDef {
   id: string;
   kind: NpcKind;
+  /** Visual profile key in humanProfiles.ts (or 'yard-dog' for dog) */
+  appearanceId: string;
   spawn: Vec2;
   facing: number;
   route: Waypoint[];
   /** First day this NPC is active (default 1) */
   minDay?: number;
+  /** Walking speed in m/s (default 1.2) */
+  walkSpeed?: number;
+  /** Enables human sight cone & ALERT -> APPROACH -> RETURN behaviour */
+  hasVisionCone?: boolean;
+  /** Optional bounds clamping APPROACH pursuit so beat officers stay in their district */
+  patrolBounds?: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Optional covered spot where non-uniformed citizens shelter during storm phase */
+  shelterSpot?: Vec2;
   /** For 'dog': short-range scent/hearing detection radius (m) */
   scentRadius?: number;
   /** For 'neighbour': food ID placed out on schedule */
@@ -153,15 +174,23 @@ export interface NpcDef {
 export interface NpcState {
   id: string;
   kind: NpcKind;
+  appearanceId: string;
   x: number;
   z: number;
   facing: number;
+  headAngle: number;
   mode: NpcMode;
   suspicion: number; // 0..1
   waypointIndex: number;
   pauseTimer: number;
   active: boolean;
   hasFedToday: boolean;
+  distanceWalked: number;
+  hasVisionCone: boolean;
+  hasLineOfSight: boolean;
+  lastSeenPos: Vec2 | null;
+  approachTimer: number;
+  sheltering: boolean;
 }
 
 export interface WorldDef {

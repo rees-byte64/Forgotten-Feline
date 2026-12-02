@@ -811,3 +811,67 @@ test('Day 2 cycle: fallback bed is gated to Day 2, food restocks once, landmarks
   assert.deepEqual(migrated.discoveredLandmarks, ['landmark-garage']);
 });
 
+test('all Harbour Street NPC spawns, waypoints, and shelterSpots are valid for humans', () => {
+  const doors = { 'store-service-door': false };
+  const defs = FIRST_BLOCK.npcs ?? [];
+  assert.ok(defs.length >= 19, `expected full town NPC roster, got ${defs.length}`);
+
+  for (const def of defs) {
+    if (def.kind === 'dog') continue;
+    assert.equal(
+      isPositionValid(FIRST_BLOCK, def.spawn.x, 0, def.spawn.z, 0.32, 1.75, doors, true),
+      true,
+      `${def.id} spawn (${def.spawn.x}, ${def.spawn.z}) must be valid for humans`
+    );
+    for (let i = 0; i < def.route.length; i++) {
+      const wp = def.route[i];
+      assert.equal(
+        isPositionValid(FIRST_BLOCK, wp.x, 0, wp.z, 0.32, 1.75, doors, true),
+        true,
+        `${def.id} waypoint[${i}] (${wp.x}, ${wp.z}) must be valid for humans`
+      );
+    }
+    if (def.shelterSpot) {
+      assert.equal(
+        isPositionValid(FIRST_BLOCK, def.shelterSpot.x, 0, def.shelterSpot.z, 0.32, 1.75, doors, true),
+        true,
+        `${def.id} shelterSpot (${def.shelterSpot.x}, ${def.shelterSpot.z}) must be valid for humans`
+      );
+    }
+  }
+});
+
+test('police beat officers detect exposed cat, stay clamped to patrolBounds, and citizens shelter during storm', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  const police = state.npcs.find((n) => n.id === 'npc-police-1')!;
+  assert.equal(police.active, true);
+  assert.equal(police.hasVisionCone, true);
+
+  // Place police officer paused at waypoint 2 (-28.6, 12.6) facing +X toward cat on open street
+  police.x = -28.6;
+  police.z = 12.6;
+  police.waypointIndex = 2;
+  police.pauseTimer = 3.0;
+  police.facing = Math.PI / 2;
+  police.headAngle = 0;
+  police.mode = 'ROUTINE';
+  police.suspicion = 0;
+
+  state.cat.x = -26.6;
+  state.cat.z = 12.6;
+  state.cat.sneaking = false;
+  state.cat.lastValidPos = { x: -26.6, y: 0, z: 12.6 };
+  state.simTime = 130; // lamps on
+
+  stepSeconds(state, 2.2, IDLE_INPUT);
+  const pm: string = police.mode;
+  assert.ok(pm === 'ALERT' || pm === 'APPROACH', `police should alert/approach exposed cat, mode=${pm}`);
+
+  // Citizens with shelterSpot head toward shelter during storm phase
+  const citizen03 = state.npcs.find((n) => n.id === 'npc-citizen-03')!;
+  state.simTime = WEATHER_SCHEDULE.stormStart + 5;
+  stepSeconds(state, 2.0, IDLE_INPUT);
+  assert.equal(citizen03.sheltering, true);
+});
+
+

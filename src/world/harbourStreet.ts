@@ -691,14 +691,272 @@ export const HARBOUR_STREET_FOODS: FoodSourceDef[] = [
   },
 ];
 
-/** Generalised NPCs (T6): Kind Neighbour (scheduled feeding) and Yard Dog (scent patrol), active Day 2+. */
+/**
+ * Harbour Street & Town NPCs:
+ * - All 10 Reference Citizens (`citizen-01`..`citizen-10`, with `#08` as the Day 2 Kind Neighbour)
+ * - Role staff beyond the reference: Police Officers (with vision cones), Maritime Farmer,
+ *   Hospital Doctor & Nurse/Paramedic, Firefighter, Wharf Fisherman, Postal Carrier, Diner Staff
+ * - Day 2+ Yard Dog
+ */
 export const HARBOUR_STREET_NPCS: NpcDef[] = [
+  // ========================
+  // UNIFORMED PATROL (VISION CONES)
+  // ========================
+  {
+    id: 'npc-police-1',
+    kind: 'police',
+    appearanceId: 'police-station',
+    spawn: { x: -24.2, z: 9.05 },
+    facing: Math.PI / 2,
+    walkSpeed: 1.28,
+    hasVisionCone: true,
+    patrolBounds: { minX: -32.0, maxX: -20.0, minZ: 7.8, maxZ: 13.5 },
+    route: [
+      { x: -24.2, z: 9.05, pauseSeconds: 2.2, lookAngle: 0 },
+      { x: -28.6, z: 9.05, pauseSeconds: 2.4, lookAngle: 0 },
+      { x: -28.6, z: 12.6, pauseSeconds: 1.8, lookAngle: Math.PI / 2 },
+      { x: -22.5, z: 12.6, pauseSeconds: 2.0, lookAngle: -Math.PI / 2 },
+      { x: -22.5, z: 9.05, pauseSeconds: 1.8, lookAngle: -Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-police-2',
+    kind: 'police',
+    appearanceId: 'police-beat',
+    spawn: { x: -18.0, z: 8.6 },
+    facing: -Math.PI / 2,
+    walkSpeed: 1.24,
+    hasVisionCone: true,
+    patrolBounds: { minX: -36.5, maxX: -14.5, minZ: 7.8, maxZ: 12.0 },
+    route: [
+      { x: -18.0, z: 8.6, pauseSeconds: 2.0, lookAngle: 0 },
+      { x: -31.2, z: 8.6, pauseSeconds: 2.6, lookAngle: 0 },
+      { x: -35.8, z: 8.6, pauseSeconds: 2.2, lookAngle: Math.PI / 2 },
+      { x: -19.8, z: 8.6, pauseSeconds: 1.8, lookAngle: 0 },
+    ],
+  },
+
+  // ========================
+  // ROLE-SPECIFIC TOWN STAFF
+  // ========================
+  {
+    id: 'npc-firefighter',
+    kind: 'firefighter',
+    appearanceId: 'firefighter',
+    spawn: { x: -36.6, z: 6.2 },
+    facing: 0,
+    walkSpeed: 1.2,
+    route: [
+      { x: -36.6, z: 6.2, pauseSeconds: 3.0, lookAngle: 0 },
+      { x: -36.6, z: 1.6, pauseSeconds: 2.8, lookAngle: -Math.PI / 2 },
+      { x: -38.4, z: -1.4, pauseSeconds: 2.5, lookAngle: Math.PI },
+      { x: -36.6, z: 8.45, pauseSeconds: 2.8, lookAngle: 0 },
+    ],
+  },
+  {
+    id: 'npc-hospital-doctor',
+    kind: 'hospital',
+    appearanceId: 'hospital-doctor',
+    spawn: { x: 35.6, z: 5.5 },
+    facing: 0,
+    walkSpeed: 1.12,
+    route: [
+      { x: 35.6, z: 5.5, pauseSeconds: 3.4, lookAngle: 0 },
+      { x: 38.6, z: 5.5, pauseSeconds: 2.8, lookAngle: -Math.PI / 4 },
+      { x: 38.6, z: 8.6, pauseSeconds: 2.5, lookAngle: 0 },
+      { x: 34.4, z: 8.6, pauseSeconds: 2.4, lookAngle: Math.PI },
+    ],
+  },
+  {
+    id: 'npc-hospital-nurse',
+    kind: 'hospital',
+    appearanceId: 'hospital-nurse',
+    spawn: { x: 40.8, z: 8.55 },
+    facing: Math.PI,
+    walkSpeed: 1.22,
+    route: [
+      { x: 40.8, z: 8.55, pauseSeconds: 2.6, lookAngle: -Math.PI / 2 },
+      { x: 43.8, z: 8.55, pauseSeconds: 2.8, lookAngle: 0 },
+      { x: 40.6, z: 6.5, pauseSeconds: 2.4, lookAngle: -Math.PI / 2 },
+      { x: 32.0, z: 8.6, pauseSeconds: 2.2, lookAngle: Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-farmer',
+    kind: 'farmer',
+    appearanceId: 'farmer',
+    spawn: { x: 31.5, z: 19.3 },
+    facing: -Math.PI / 2,
+    walkSpeed: 1.08,
+    shelterSpot: { x: 33.0, z: 19.8 },
+    route: [
+      { x: 31.5, z: 19.3, pauseSeconds: 3.2, lookAngle: Math.PI },
+      { x: 35.2, z: 19.3, pauseSeconds: 3.0, lookAngle: 0 },
+      { x: 38.6, z: 18.3, pauseSeconds: 2.4, lookAngle: Math.PI },
+      { x: 28.5, z: 18.3, pauseSeconds: 2.2, lookAngle: Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-wharf-fisherman',
+    kind: 'fisherman',
+    appearanceId: 'wharf-fisherman',
+    spawn: { x: 9.6, z: -18.4 },
+    facing: 0,
+    walkSpeed: 1.12,
+    route: [
+      { x: 9.6, z: -18.4, pauseSeconds: 3.0, lookAngle: 0 },
+      { x: 14.4, z: -18.4, pauseSeconds: 2.8, lookAngle: Math.PI / 4 },
+      { x: 16.8, z: -18.4, pauseSeconds: 2.6, lookAngle: Math.PI },
+      { x: 13.0, z: -18.4, pauseSeconds: 2.4, lookAngle: 0 },
+    ],
+  },
+  {
+    id: 'npc-postal-carrier',
+    kind: 'postal',
+    appearanceId: 'postal-carrier',
+    spawn: { x: -35.8, z: 18.4 },
+    facing: Math.PI,
+    walkSpeed: 1.25,
+    shelterSpot: { x: -16.8, z: 17.9 },
+    route: [
+      { x: -35.8, z: 18.4, pauseSeconds: 2.6, lookAngle: -Math.PI / 2 },
+      { x: -32.2, z: 18.4, pauseSeconds: 2.0, lookAngle: Math.PI / 2 },
+      { x: -32.2, z: 19.3, pauseSeconds: 1.5, lookAngle: -Math.PI / 2 },
+      { x: -40.5, z: 19.3, pauseSeconds: 2.4, lookAngle: Math.PI },
+      { x: -40.5, z: 18.2, pauseSeconds: 2.0, lookAngle: Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-diner-staff',
+    kind: 'diner',
+    appearanceId: 'diner-staff',
+    spawn: { x: -7.2, z: 19.5 },
+    facing: Math.PI,
+    walkSpeed: 1.15,
+    shelterSpot: { x: -8.5, z: 19.7 },
+    route: [
+      { x: -7.2, z: 19.5, pauseSeconds: 3.4, lookAngle: Math.PI },
+      { x: -10.8, z: 19.5, pauseSeconds: 3.0, lookAngle: Math.PI },
+      { x: -8.5, z: 18.3, pauseSeconds: 2.2, lookAngle: Math.PI },
+    ],
+  },
+
+  // ========================
+  // 10 REFERENCE CITIZENS (#01 - #10)
+  // ========================
+  {
+    id: 'npc-citizen-01',
+    kind: 'citizen',
+    appearanceId: 'citizen-01',
+    spawn: { x: -28.0, z: 18.4 },
+    facing: Math.PI / 2,
+    walkSpeed: 1.02,
+    shelterSpot: { x: -17.3, z: 17.9 },
+    route: [
+      { x: -28.0, z: 18.4, pauseSeconds: 2.8, lookAngle: Math.PI },
+      { x: -20.5, z: 18.4, pauseSeconds: 2.6, lookAngle: Math.PI },
+      { x: -20.5, z: 19.2, pauseSeconds: 1.8, lookAngle: -Math.PI / 2 },
+      { x: -31.5, z: 19.2, pauseSeconds: 2.5, lookAngle: Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-citizen-02',
+    kind: 'citizen',
+    appearanceId: 'citizen-02',
+    spawn: { x: -2.0, z: 18.4 },
+    facing: Math.PI / 2,
+    walkSpeed: 1.16,
+    shelterSpot: { x: -6.2, z: 19.6 },
+    route: [
+      { x: -2.0, z: 18.4, pauseSeconds: 2.4, lookAngle: Math.PI },
+      { x: 4.5, z: 18.4, pauseSeconds: 2.2, lookAngle: Math.PI / 2 },
+      { x: 11.5, z: 18.4, pauseSeconds: 2.8, lookAngle: Math.PI },
+      { x: 1.0, z: 18.4, pauseSeconds: 2.0, lookAngle: Math.PI },
+    ],
+  },
+  {
+    id: 'npc-citizen-03',
+    kind: 'citizen',
+    appearanceId: 'citizen-03',
+    spawn: { x: -16.75, z: 17.85 },
+    facing: Math.PI,
+    walkSpeed: 1.24,
+    shelterSpot: { x: -16.75, z: 17.9 },
+    route: [
+      { x: -16.75, z: 17.85, pauseSeconds: 3.4, lookAngle: Math.PI },
+      { x: -14.2, z: 18.4, pauseSeconds: 2.0, lookAngle: Math.PI / 2 },
+      { x: -10.5, z: 18.4, pauseSeconds: 2.4, lookAngle: Math.PI },
+      { x: -14.2, z: 18.4, pauseSeconds: 1.4, lookAngle: -Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-citizen-04',
+    kind: 'citizen',
+    appearanceId: 'citizen-04',
+    spawn: { x: -14.6, z: 8.6 },
+    facing: -Math.PI / 2,
+    walkSpeed: 1.16,
+    shelterSpot: { x: -35.8, z: 6.4 },
+    route: [
+      { x: -14.6, z: 8.6, pauseSeconds: 2.8, lookAngle: 0 },
+      { x: -18.2, z: 8.6, pauseSeconds: 2.2, lookAngle: -Math.PI / 2 },
+      { x: -18.2, z: -2.5, pauseSeconds: 3.0, lookAngle: Math.PI },
+      { x: -15.5, z: 8.6, pauseSeconds: 2.0, lookAngle: Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-citizen-05',
+    kind: 'citizen',
+    appearanceId: 'citizen-05',
+    spawn: { x: 18.5, z: 8.7 },
+    facing: Math.PI / 2,
+    walkSpeed: 1.42,
+    shelterSpot: { x: 35.8, z: 8.75 },
+    route: [
+      { x: 18.5, z: 8.7, pauseSeconds: 1.8, lookAngle: Math.PI / 2 },
+      { x: 29.0, z: 8.7, pauseSeconds: 1.6, lookAngle: Math.PI / 2 },
+      { x: 34.0, z: 8.7, pauseSeconds: 2.0, lookAngle: -Math.PI / 2 },
+      { x: 21.0, z: 8.7, pauseSeconds: 1.5, lookAngle: -Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-citizen-06',
+    kind: 'citizen',
+    appearanceId: 'citizen-06',
+    spawn: { x: 21.5, z: 18.4 },
+    facing: Math.PI / 2,
+    walkSpeed: 1.15,
+    shelterSpot: { x: 31.8, z: 19.8 },
+    route: [
+      { x: 21.5, z: 18.4, pauseSeconds: 2.5, lookAngle: Math.PI },
+      { x: 29.0, z: 18.4, pauseSeconds: 2.8, lookAngle: Math.PI },
+      { x: 34.5, z: 18.4, pauseSeconds: 2.2, lookAngle: -Math.PI / 2 },
+      { x: 24.0, z: 18.4, pauseSeconds: 2.0, lookAngle: -Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-citizen-07',
+    kind: 'citizen',
+    appearanceId: 'citizen-07',
+    spawn: { x: -20.0, z: 19.2 },
+    facing: Math.PI / 2,
+    walkSpeed: 1.28,
+    shelterSpot: { x: -16.2, z: 17.9 },
+    route: [
+      { x: -20.0, z: 19.2, pauseSeconds: 2.2, lookAngle: Math.PI },
+      { x: -13.0, z: 19.2, pauseSeconds: 2.4, lookAngle: Math.PI },
+      { x: -4.2, z: 19.2, pauseSeconds: 2.2, lookAngle: -Math.PI / 2 },
+      { x: -13.0, z: 18.4, pauseSeconds: 1.8, lookAngle: -Math.PI / 2 },
+    ],
+  },
   {
     id: 'npc-neighbour',
     kind: 'neighbour',
+    appearanceId: 'citizen-08',
     spawn: { x: 10.4, z: 18.6 },
     facing: 0,
     minDay: 2,
+    walkSpeed: 1.05,
     feedsFoodId: 'food-neighbour-bowl',
     feedAtSec: 30,
     route: [
@@ -708,8 +966,43 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     ],
   },
   {
+    id: 'npc-citizen-09',
+    kind: 'citizen',
+    appearanceId: 'citizen-09',
+    spawn: { x: 22.8, z: 8.7 },
+    facing: Math.PI / 2,
+    walkSpeed: 1.18,
+    shelterSpot: { x: 37.2, z: 8.75 },
+    route: [
+      { x: 22.8, z: 8.7, pauseSeconds: 2.6, lookAngle: 0 },
+      { x: 29.8, z: 8.7, pauseSeconds: 2.4, lookAngle: -Math.PI / 2 },
+      { x: 25.8, z: 7.4, pauseSeconds: 2.5, lookAngle: Math.PI },
+      { x: 25.8, z: 8.7, pauseSeconds: 2.0, lookAngle: -Math.PI / 2 },
+    ],
+  },
+  {
+    id: 'npc-citizen-10',
+    kind: 'citizen',
+    appearanceId: 'citizen-10',
+    spawn: { x: 14.2, z: 18.4 },
+    facing: Math.PI,
+    walkSpeed: 1.2,
+    shelterSpot: { x: 34.0, z: 19.8 },
+    route: [
+      { x: 14.2, z: 18.4, pauseSeconds: 2.6, lookAngle: 0 },
+      { x: 19.2, z: 18.4, pauseSeconds: 2.2, lookAngle: Math.PI },
+      { x: 24.5, z: 18.4, pauseSeconds: 2.4, lookAngle: -Math.PI / 2 },
+      { x: 11.0, z: 18.4, pauseSeconds: 2.2, lookAngle: Math.PI },
+    ],
+  },
+
+  // ========================
+  // DAY 2+ YARD DOG
+  // ========================
+  {
     id: 'npc-yard-dog',
     kind: 'dog',
+    appearanceId: 'yard-dog',
     spawn: { x: 21.0, z: 27.8 },
     facing: Math.PI / 2,
     minDay: 2,

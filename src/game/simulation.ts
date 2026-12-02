@@ -122,7 +122,7 @@ export function createInitialSimulationState(
   );
   state.cat.hidden = initHidden.hidden;
   state.cat.hiddenReason = initHidden.reason;
-  state.cat.stealthState = deriveStealthState(state.cat, state.shopkeeper);
+  state.cat.stealthState = deriveStealthState(state.cat, state.shopkeeper, state.npcs);
   state.interaction = selectInteraction(
     world,
     state.cat,
@@ -373,14 +373,16 @@ export function stepSimulation(
     state.cat,
     state.simTime,
     state.day,
-    dt
+    dt,
+    state.doorsClosed,
+    state.weatherPhase
   );
   if (npcRes.newlyAlerted || extraNpcRes.newlyAlerted) {
     state.events.alertCount += 1;
   }
 
   // Finalize unified stealth state after NPC awareness update
-  state.cat.stealthState = deriveStealthState(state.cat, state.shopkeeper);
+  state.cat.stealthState = deriveStealthState(state.cat, state.shopkeeper, state.npcs);
 
   // 5. Advance survival needs & check outcomes
   const survRes = stepSurvival(state.needs, state.cat, state.weatherPhase, dt);

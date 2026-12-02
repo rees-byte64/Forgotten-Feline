@@ -1,6 +1,7 @@
 import type {
   CatState,
   HiddenReason,
+  NpcState,
   ShopkeeperState,
   StealthState,
   WeatherPhase,
@@ -9,6 +10,13 @@ import type {
 import { getCoverZoneAt, hasClearLineOfSight, isSolidBlocking } from './collision';
 import { CAT_HEIGHT } from '../world/firstBlock';
 import { normalizeAngle } from './math';
+
+export interface HumanObserver {
+  x: number;
+  z: number;
+  facing: number;
+  headAngle: number;
+}
 
 export const STEALTH_CONFIG = {
   humanSightRange: 7.0, // metres
@@ -74,7 +82,7 @@ export function computeCatExposure(
 export function isCrouchedBehindObstacle(
   world: WorldDef,
   cat: CatState,
-  npc: ShopkeeperState,
+  npc: HumanObserver,
   doorsClosed: Record<string, boolean>
 ): boolean {
   const margin = STEALTH_CONFIG.obstacleHideMargin;
@@ -95,7 +103,7 @@ export function isCrouchedBehindObstacle(
     const dist = Math.hypot(cat.x - closestX, cat.z - closestZ);
 
     if (dist <= margin) {
-      // Check if the obstacle stands on the shopkeeper's side of the cat (or directly blocks LOS)
+      // Check if the obstacle stands on the observer's side of the cat (or directly blocks LOS)
       const clearToNpc = hasClearLineOfSight(
         world,
         { x: npc.x, z: npc.z },
@@ -133,7 +141,7 @@ export interface HiddenEvaluation {
 export function evaluateCatHiddenState(
   world: WorldDef,
   cat: CatState,
-  npc: ShopkeeperState,
+  npc: HumanObserver,
   doorsClosed: Record<string, boolean>
 ): HiddenEvaluation {
   if (cat.jump.active) {
@@ -174,10 +182,23 @@ export function evaluateCatHiddenState(
  */
 export function deriveStealthState(
   cat: CatState,
-  npc: ShopkeeperState
+  shopkeeper: ShopkeeperState,
+  npcs?: NpcState[]
 ): StealthState {
-  if (npc.mode === 'APPROACH') return 'spotted';
-  if (npc.mode === 'ALERT' || npc.suspicion > 0.14) return 'caution';
+  if (shopkeeper.mode === 'APPROACH') return 'spotted';
+  if (npcs) {
+    for (const n of npcs) {
+      if (n.active && n.hasVisionCone && n.mode === 'APPROACH') return 'spotted';
+    }
+  }
+  if (shopkeeper.mode === 'ALERT' || shopkeeper.suspicion > 0.14) return 'caution';
+  if (npcs) {
+    for (const n of npcs) {
+      if (n.active && n.hasVisionCone && (n.mode === 'ALERT' || n.suspicion > 0.14)) {
+        return 'caution';
+      }
+    }
+  }
   if (cat.hidden) return 'hidden';
   return 'exposed';
 }
@@ -189,13 +210,13 @@ export interface SightCheckResult {
 }
 
 /**
- * Evaluates whether the shopkeeper sees the cat and how quickly suspicion builds.
+ * Evaluates whether a human observer sees the cat and how quickly suspicion builds.
  * When the cat is in the 'hidden' state (crouched in shadow, under cover, or behind
  * an obstacle), NPCs are prevented from seeing the player.
  */
-export function evaluateShopkeeperSight(
+export function evaluateHumanSight(
   world: WorldDef,
-  npc: ShopkeeperState,
+  npc: HumanObserver,
   cat: CatState,
   doorsClosed: Record<string, boolean>
 ): SightCheckResult {
@@ -254,6 +275,8 @@ export function evaluateShopkeeperSight(
     suspicionGainRate: rate,
   };
 }
+
+export const evaluateShopkeeperSight = evaluateHumanSight;
 
 /**
  * Effective scent detection range for a food source given weather phase.
