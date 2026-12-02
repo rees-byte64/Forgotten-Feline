@@ -1,12 +1,25 @@
-import type {
-  Box3D,
-  CoverZone,
-  Vec2,
-  Vec3,
-  WalkableSurface,
-  WorldDef,
+import {
+  CAT_HEIGHT,
+  CAT_RADIUS,
+  type Box3D,
+  type CoverZone,
+  type Vec2,
+  type Vec3,
+  type WalkableSurface,
+  type WorldDef,
 } from '../world/types';
-import { CAT_HEIGHT, CAT_RADIUS } from '../world/firstBlock';
+
+export function distSqToBoxXZ(
+  x: number,
+  z: number,
+  box: Pick<Box3D, 'minX' | 'maxX' | 'minZ' | 'maxZ'>
+): number {
+  const closestX = Math.max(box.minX, Math.min(x, box.maxX));
+  const closestZ = Math.max(box.minZ, Math.min(z, box.maxZ));
+  const dx = x - closestX;
+  const dz = z - closestZ;
+  return dx * dx + dz * dz;
+}
 
 /**
  * Checks whether a solid box is active and vertically overlaps an actor spanning
@@ -102,11 +115,7 @@ export function isPositionValid(
 
   for (const box of world.solids) {
     if (!isSolidBlocking(box, y, height, doorsClosed, isHuman)) continue;
-    const closestX = Math.max(box.minX, Math.min(x, box.maxX));
-    const closestZ = Math.max(box.minZ, Math.min(z, box.maxZ));
-    const dx = x - closestX;
-    const dz = z - closestZ;
-    if (dx * dx + dz * dz < (radius - 0.005) * (radius - 0.005)) {
+    if (distSqToBoxXZ(x, z, box) < (radius - 0.005) * (radius - 0.005)) {
       return false;
     }
   }
@@ -271,8 +280,8 @@ export function isJumpPathClear(
   const climbingUp = to.y > from.y + 0.25;
 
   // Sample points along the shaped trajectory after the brief takeoff coil
-  for (let i = 1; i <= 4; i++) {
-    const t = 0.12 + (i / 5) * 0.88;
+  for (let i = 1; i <= 8; i++) {
+    const t = 0.12 + (i / 9) * 0.88;
     const p = sampleJumpArc(from, to, peakY, t);
 
     for (const box of world.solids) {
@@ -290,11 +299,7 @@ export function isJumpPathClear(
       ) {
         continue;
       }
-      const closestX = Math.max(box.minX, Math.min(p.x, box.maxX));
-      const closestZ = Math.max(box.minZ, Math.min(p.z, box.maxZ));
-      const dx = p.x - closestX;
-      const dz = p.z - closestZ;
-      if (dx * dx + dz * dz < (CAT_RADIUS * 0.75) ** 2) {
+      if (distSqToBoxXZ(p.x, p.z, box) < (CAT_RADIUS * 0.75) ** 2) {
         return false;
       }
     }
@@ -303,13 +308,18 @@ export function isJumpPathClear(
 }
 
 /**
- * Finds the best active cover zone containing (x, z), prioritizing 'indoor' over 'awning'.
+ * Finds the best active cover zone containing (x, z), prioritizing 'indoor' over 'awning'
+ * and breaking same-kind ties by lowest shadeFactor (strongest concealment).
  */
 export function getCoverZoneAt(world: WorldDef, x: number, z: number): CoverZone | null {
   let best: CoverZone | null = null;
   for (const zone of world.coverZones) {
     if (x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ) {
-      if (!best || (zone.kind === 'indoor' && best.kind !== 'indoor')) {
+      if (
+        !best ||
+        (zone.kind === 'indoor' && best.kind !== 'indoor') ||
+        (zone.kind === best.kind && zone.shadeFactor < best.shadeFactor)
+      ) {
         best = zone;
       }
     }

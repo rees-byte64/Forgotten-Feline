@@ -1,3 +1,20 @@
+export const CAT_RADIUS = 0.22;
+export const CAT_HEIGHT = 0.38;
+export const HUMAN_RADIUS = 0.32;
+export const HUMAN_HEIGHT = 1.75;
+export const DOG_RADIUS = 0.26;
+export const DOG_HEIGHT = 0.55;
+
+export interface BuildingFootprint {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Wall / eave height (m). Gabled roofs rise above this visually. */
+  height: number;
+}
+
 export interface Vec2 {
   x: number;
   z: number;
@@ -161,6 +178,8 @@ export interface NpcDef {
   hasVisionCone?: boolean;
   /** Optional bounds clamping APPROACH pursuit so beat officers stay in their district */
   patrolBounds?: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** Optional intermediate corridor waypoints before shelterSpot so storm paths clear buildings/glass */
+  shelterWaypoints?: Vec2[];
   /** Optional covered spot where non-uniformed citizens shelter during storm phase */
   shelterSpot?: Vec2;
   /** For 'dog': short-range scent/hearing detection radius (m) */
@@ -191,6 +210,7 @@ export interface NpcState {
   lastSeenPos: Vec2 | null;
   approachTimer: number;
   sheltering: boolean;
+  shelterIndex: number;
 }
 
 export interface WorldDef {

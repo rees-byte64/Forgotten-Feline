@@ -9,8 +9,10 @@ import { DEFAULT_SETTINGS, type PlayerSettings } from '../save/progress';
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private rainSrc: AudioBufferSourceNode | null = null;
   private rainGain: GainNode | null = null;
   private rainFilter: BiquadFilterNode | null = null;
+  private windSrc: AudioBufferSourceNode | null = null;
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private initialized = false;
@@ -67,6 +69,7 @@ export class SoundEngine {
     const rainSrc = this.ctx.createBufferSource();
     rainSrc.buffer = noiseBuf;
     rainSrc.loop = true;
+    this.rainSrc = rainSrc;
 
     this.rainFilter = this.ctx.createBiquadFilter();
     this.rainFilter.type = 'bandpass';
@@ -85,6 +88,7 @@ export class SoundEngine {
     const windSrc = this.ctx.createBufferSource();
     windSrc.buffer = noiseBuf;
     windSrc.loop = true;
+    this.windSrc = windSrc;
 
     this.windFilter = this.ctx.createBiquadFilter();
     this.windFilter.type = 'lowpass';
@@ -143,25 +147,30 @@ export class SoundEngine {
     freqEnd: number,
     duration: number,
     type: OscillatorType,
-    volume: number
+    volume: number,
+    offsetSec = 0
   ): void {
     if (!this.ctx || !this.masterGain || this.settings.muted) return;
-    const now = this.ctx.currentTime;
+    const t0 = this.ctx.currentTime + offsetSec;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = type;
     const jitter = 0.94 + Math.random() * 0.12;
-    osc.frequency.setValueAtTime(freqStart * jitter, now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd * jitter), now + duration);
+    osc.frequency.setValueAtTime(freqStart * jitter, t0);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd * jitter), t0 + duration);
 
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(volume, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
 
     osc.connect(gain);
     gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + duration + 0.02);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.02);
   }
 
   public playJump(): void {
@@ -174,7 +183,7 @@ export class SoundEngine {
 
   public playEat(): void {
     this.playTone(340, 260, 0.09, 'triangle', 0.16);
-    setTimeout(() => this.playTone(460, 580, 0.14, 'sine', 0.14), 80);
+    this.playTone(460, 580, 0.14, 'sine', 0.14, 0.08);
   }
 
   public playRestPurr(): void {
@@ -191,11 +200,27 @@ export class SoundEngine {
 
   public playVictory(): void {
     this.playTone(330, 330, 0.22, 'sine', 0.14);
-    setTimeout(() => this.playTone(440, 440, 0.26, 'sine', 0.14), 140);
-    setTimeout(() => this.playTone(554.37, 554.37, 0.42, 'sine', 0.15), 290);
+    this.playTone(440, 440, 0.26, 'sine', 0.14, 0.14);
+    this.playTone(554.37, 554.37, 0.42, 'sine', 0.15, 0.29);
   }
 
   public dispose(): void {
+    try {
+      this.rainSrc?.stop();
+      this.rainSrc?.disconnect();
+      this.windSrc?.stop();
+      this.windSrc?.disconnect();
+      this.masterGain?.disconnect();
+    } catch {
+      // Ignore already-stopped AudioNode errors
+    }
+    this.rainSrc = null;
+    this.windSrc = null;
+    this.masterGain = null;
+    this.rainGain = null;
+    this.rainFilter = null;
+    this.windGain = null;
+    this.windFilter = null;
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;

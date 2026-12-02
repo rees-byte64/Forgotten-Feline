@@ -8,7 +8,15 @@ import {
   FIXED_DT,
   stepSimulation,
 } from './simulation';
-import { getCoverZoneAt, getInsideBuildingIds, isJumpPathClear, isPositionValid } from './collision';
+import { stepExtraNpcs } from './npc';
+import {
+  getCoverZoneAt,
+  getInsideBuildingIds,
+  getSupportSurface,
+  isJumpPathClear,
+  isPositionValid,
+} from './collision';
+import { isFoodAvailable } from './survival';
 import { isOccludedByBox } from '../render/occlusion';
 import {
   AMBULANCE,
@@ -841,6 +849,39 @@ test('all Harbour Street NPC spawns, waypoints, and shelterSpots are valid for h
   }
 });
 
+test('every elevated jump link lands inside a matching WalkableSurface and wharf deck is supported', () => {
+  for (const link of FIRST_BLOCK.jumpLinks) {
+    if (link.to.y > 0.1) {
+      const surf = getSupportSurface(FIRST_BLOCK, link.to.x, link.to.y, link.to.z);
+      assert.ok(surf, `Jump link ${link.id} landing (${link.to.x}, ${link.to.y}, ${link.to.z}) should have a support surface`);
+      assert.ok(Math.abs(surf.elevation - link.to.y) < 0.02, `Surface elevation should match ${link.id}`);
+    }
+  }
+  const wharfSurf = getSupportSurface(FIRST_BLOCK, 11.8, 0, -22.0);
+  assert.equal(wharfSurf?.id, 'surface-wharf-deck');
+});
+
+test('all three enterable interiors have sealed wall perimeters except across their gaps', () => {
+  for (const spec of [RED_HOUSE_INTERIOR, LAUNDROMAT_INTERIOR, DINER_INTERIOR]) {
+    const f = spec.f;
+    const walls = FIRST_BLOCK.solids.filter((b) => b.id.startsWith(`${spec.buildingId}-wall-`));
+    const covered = (x: number, z: number) => walls.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+    const gaps = gapRects(spec);
+    const inGap = (x: number, z: number) => gaps.some((g) => x >= g.minX && x <= g.maxX && z >= g.minZ && z <= g.maxZ);
+    const t = spec.wallT / 2;
+    for (let x = f.minX + 0.01; x <= f.maxX; x += 0.05) {
+      for (const z of [f.minZ + t, f.maxZ - t]) {
+        assert.ok(covered(x, z) || inGap(x, z), `${spec.buildingId} wall hole at (${x.toFixed(2)}, ${z})`);
+      }
+    }
+    for (let z = f.minZ + 0.01; z <= f.maxZ; z += 0.05) {
+      for (const x of [f.minX + t, f.maxX - t]) {
+        assert.ok(covered(x, z) || inGap(x, z), `${spec.buildingId} wall hole at (${x}, ${z.toFixed(2)})`);
+      }
+    }
+  }
+});
+
 test('police beat officers detect exposed cat, stay clamped to patrolBounds, and citizens shelter during storm', () => {
   const state = createInitialSimulationState(FIRST_BLOCK);
   const police = state.npcs.find((n) => n.id === 'npc-police-1')!;
@@ -874,4 +915,249 @@ test('police beat officers detect exposed cat, stay clamped to patrolBounds, and
   assert.equal(citizen03.sheltering, true);
 });
 
+test('police cruiser supports full jump-climb chain (ground -> hood -> roof -> ground)', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  state.cat.x = -27.7;
+  state.cat.y = 0;
+  state.cat.z = 8.95;
+  state.cat.facing = 0;
+  state.cat.lastValidPos = { x: -27.7, y: 0, z: 8.95 };
+
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.linkId, 'jump-sidewalk-to-cruiser-hood');
+  stepSeconds(state, 0.55);
+  assert.ok(Math.abs(state.cat.y - 0.98) < 0.05);
+
+  state.cat.x = -27.55;
+  state.cat.facing = Math.PI / 2;
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.linkId, 'jump-cruiser-hood-to-roof');
+  stepSeconds(state, 0.55);
+  assert.ok(Math.abs(state.cat.y - 1.58) < 0.05);
+
+  state.cat.x = -24.6;
+  state.cat.z = 10.3;
+  state.cat.facing = Math.PI;
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.linkId, 'jump-cruiser-roof-to-sidewalk');
+  stepSeconds(state, 0.55);
+  assert.ok(Math.abs(state.cat.y) < 0.05);
+});
+
+test('Day 2 full survival loop, Day 2 -> Day 3 reset, and Day 1 sniff hint gating', () => {
+  const neighbourBowl = FIRST_BLOCK.foods.find((f) => f.id === 'food-neighbour-bowl')!;
+  assert.equal(isFoodAvailable(neighbourBowl, 1, 50, []), false);
+  assert.equal(isFoodAvailable(neighbourBowl, 2, 20, []), false);
+  assert.equal(isFoodAvailable(neighbourBowl, 2, 30, []), true);
+
+  // Day 1 onboarding sniff hint must NOT fire near Day 2 food-neighbour-bowl
+  const day1 = createInitialSimulationState(FIRST_BLOCK);
+  day1.cat.x = 10.4;
+  day1.cat.z = 18.0;
+  day1.cat.lastValidPos = { x: 10.4, y: 0, z: 18.0 };
+  stepSimulation(day1, IDLE_INPUT, FIXED_DT, FIRST_BLOCK);
+  assert.equal(day1.onboarding.activeHint, null);
+
+  // Complete Day 2 via neighbour bowl + Red House porch bed
+  advanceToNextDay(day1, FIRST_BLOCK);
+  day1.simTime = 35;
+  day1.cat.x = neighbourBowl.x;
+  day1.cat.z = neighbourBowl.z;
+  day1.cat.lastValidPos = { x: neighbourBowl.x, y: 0, z: neighbourBowl.z };
+  stepSimulation(day1, { ...IDLE_INPUT, interactPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(day1.needs.ateCount, 1);
+
+  day1.simTime = WEATHER_SCHEDULE.clearingStart + 5;
+  day1.cat.x = 7.0;
+  day1.cat.z = 19.9;
+  day1.cat.lastValidPos = { x: 7.0, y: 0, z: 19.9 };
+  day1.shopkeeper.carryingBox = true;
+  day1.shopkeeper.headAngle = 0.4;
+  day1.shopkeeper.hasLineOfSight = true;
+  stepSimulation(day1, { ...IDLE_INPUT, interactPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(day1.outcome, 'survived');
+  assert.equal(day1.completedBedId, 'bed-red-house-porch');
+
+  // Day 2 -> Day 3 resets transient shopkeeper and cat stealth flags cleanly
+  advanceToNextDay(day1, FIRST_BLOCK);
+  assert.equal(day1.day, 3);
+  assert.equal(day1.outcome, 'active');
+  assert.equal(day1.cat.hidden, false);
+  assert.equal(day1.shopkeeper.carryingBox, false);
+  assert.equal(day1.shopkeeper.headAngle, 0);
+  assert.equal(day1.shopkeeper.hasLineOfSight, false);
+});
+
+test('yard dog chases on APPROACH with collision, drives stealthState, and cat escapes onto elevated perch', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  advanceToNextDay(state, FIRST_BLOCK);
+  const dog = state.npcs.find((n) => n.id === 'npc-yard-dog')!;
+  const startX = dog.x;
+  // Place cat in open yard west of the dog (clear of duplex-shed at x 22.6..25.0)
+  state.cat.x = dog.x - 1.5;
+  state.cat.z = dog.z;
+  state.cat.lastValidPos = { x: state.cat.x, y: 0, z: state.cat.z };
+
+  stepSeconds(state, 1.5, IDLE_INPUT);
+  assert.equal(dog.mode, 'APPROACH');
+  assert.equal(state.cat.stealthState, 'spotted');
+  assert.ok(dog.x < startX, 'Yard dog should actively chase toward the cat');
+
+  // Escape onto high perch -> suspicion decays and dog returns to routine
+  state.cat.y = 1.0;
+  stepSeconds(state, 2.5, IDLE_INPUT);
+  const dogMode: string = dog.mode;
+  assert.ok(dogMode === 'RETURN' || dogMode === 'ROUTINE');
+  assert.notEqual(state.cat.stealthState, 'spotted');
+});
+
+test('crouching against a wall in plain sight of the shopkeeper does NOT grant invisibility', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  // Cat crouched beside store east wall (x = -2.75, z = 6.75, exposure ~0.38: above shadow max 0.28, below old 0.55 fallback)
+  // while shopkeeper at (-0.8, 6.75) faces -X directly at cat with clear LOS
+  state.cat.x = -2.75;
+  state.cat.z = 6.75;
+  state.cat.lastValidPos = { x: -2.75, y: 0, z: 6.75 };
+  state.shopkeeper.x = -0.8;
+  state.shopkeeper.z = 6.75;
+  state.shopkeeper.facing = -Math.PI / 2; // facing -X directly at cat
+  state.shopkeeper.headAngle = 0;
+
+  stepSimulation(state, { ...IDLE_INPUT, sneak: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.hidden, false);
+  assert.equal(state.shopkeeper.hasLineOfSight, true);
+});
+
+test('parseProgress deduplicates completedBeds and reconciles firstRainCompleted', () => {
+  const parsed = parseProgress(
+    JSON.stringify({
+      version: 2,
+      firstRainCompleted: false,
+      highestDayCompleted: 2,
+      completedBeds: ['bed-garage', 'bed-garage', 'bed-porch'],
+    })
+  );
+  assert.equal(parsed.firstRainCompleted, true);
+  assert.equal(parsed.highestDayCompleted, 2);
+  assert.deepEqual(parsed.completedBeds, ['bed-garage', 'bed-porch']);
+});
+
+test('obstacle concealment is evaluated per-observer so police officer still sees crouched cat', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  // Cat crouched beside store east wall (exposure ~0.38: NOT in shadow cover)
+  // Shopkeeper inside/west of store wall cannot see cat (shopkeeper-relative cat.hidden === 'obstacle')
+  state.cat.x = -2.75;
+  state.cat.z = 6.75;
+  state.cat.lastValidPos = { x: -2.75, y: 0, z: 6.75 };
+  state.shopkeeper.x = -5.5;
+  state.shopkeeper.z = 6.75;
+  state.shopkeeper.facing = Math.PI / 2;
+  state.shopkeeper.headAngle = 0;
+
+  // Police officer stands on the east sidewalk with unobstructed line of sight to the cat
+  const police = state.npcs.find((n) => n.id === 'npc-police-1')!;
+  police.x = -0.8;
+  police.z = 6.75;
+  police.pauseTimer = 3.0;
+  police.facing = -Math.PI / 2;
+  police.headAngle = 0;
+  police.mode = 'ROUTINE';
+  police.suspicion = 0;
+  state.simTime = 130;
+
+  stepSimulation(state, { ...IDLE_INPUT, sneak: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.hidden, true);
+  assert.equal(state.cat.hiddenReason, 'obstacle');
+  assert.equal(state.shopkeeper.hasLineOfSight, false);
+  assert.equal(police.hasLineOfSight, true);
+  assert.ok(police.suspicion > 0, 'Police officer with clear LOS must still gain suspicion');
+
+  stepSeconds(state, 1.8, { ...IDLE_INPUT, sneak: true });
+  const mode: string = police.mode;
+  assert.ok(mode === 'ALERT' || mode === 'APPROACH', `expected police to alert/approach despite shopkeeper obstacle, got ${mode}`);
+});
+
+test('police officer in RETURN mode re-alerts when reacquiring the cat', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  const policeDef = FIRST_BLOCK.npcs!.find((n) => n.id === 'npc-police-1')!;
+  const police = state.npcs.find((n) => n.id === 'npc-police-1')!;
+  const wp0 = policeDef.route[0];
+  const wp1 = policeDef.route[1];
+  const dx = wp1.x - wp0.x;
+  const dz = wp1.z - wp0.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+
+  // Position officer 3.2m from route[0] along the first patrol leg walking back toward route[0]
+  police.x = wp0.x + ux * 3.2;
+  police.z = wp0.z + uz * 3.2;
+  police.facing = Math.atan2(-ux, -uz);
+  police.headAngle = 0;
+  police.mode = 'RETURN';
+  police.suspicion = 0.25;
+  police.pauseTimer = 0;
+
+  // Place exposed cat directly in front of officer along its return path
+  state.cat.x = wp0.x + ux * 1.4;
+  state.cat.z = wp0.z + uz * 1.4;
+  state.cat.sneaking = false;
+  state.cat.lastValidPos = { x: state.cat.x, y: 0, z: state.cat.z };
+  state.simTime = 130;
+
+  stepSeconds(state, 1.0, IDLE_INPUT);
+  const mode: string = police.mode;
+  assert.ok(mode === 'ALERT' || mode === 'APPROACH', `RETURN officer seeing cat must re-alert, got ${mode}`);
+});
+
+test('all sheltering NPCs reach their shelterSpot from every route waypoint during storm without stalling', () => {
+  const defs = (FIRST_BLOCK.npcs ?? []).filter((d) => d.shelterSpot);
+  assert.ok(defs.length >= 12);
+
+  for (const def of defs) {
+    for (let wpIdx = 0; wpIdx < def.route.length; wpIdx++) {
+      const state = createInitialSimulationState(FIRST_BLOCK);
+      if ((def.minDay ?? 1) > 1) {
+        advanceToNextDay(state, FIRST_BLOCK);
+      }
+      const npc = state.npcs.find((n) => n.id === def.id)!;
+      const wp = def.route[wpIdx];
+      npc.x = wp.x;
+      npc.z = wp.z;
+      npc.waypointIndex = wpIdx;
+      npc.pauseTimer = 0;
+      npc.sheltering = false;
+      npc.shelterIndex = 0;
+
+      // Tuck cat away so NPCs are undisturbed during storm walk
+      state.cat.x = -12.0;
+      state.cat.z = 11.2;
+      state.cat.resting = true;
+      state.cat.restingBedId = 'bed-garage';
+
+      const maxSteps = Math.round(75 / FIXED_DT);
+      for (let i = 0; i < maxSteps; i++) {
+        stepExtraNpcs(
+          FIRST_BLOCK,
+          state.npcs,
+          state.cat,
+          state.doorsClosed,
+          WEATHER_SCHEDULE.stormStart + 5,
+          state.day,
+          FIXED_DT,
+          'storm'
+        );
+        if (Math.hypot(npc.x - def.shelterSpot!.x, npc.z - def.shelterSpot!.z) < 0.5) {
+          break;
+        }
+      }
+
+      const dist = Math.hypot(npc.x - def.shelterSpot!.x, npc.z - def.shelterSpot!.z);
+      assert.ok(
+        dist < 0.5,
+        `${def.id} starting from waypoint[${wpIdx}] (${wp.x}, ${wp.z}) stalled at (${npc.x.toFixed(2)}, ${npc.z.toFixed(2)}), dist=${dist.toFixed(2)}m from shelter (${def.shelterSpot!.x}, ${def.shelterSpot!.z})`
+      );
+    }
+  }
+});
 

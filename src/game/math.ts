@@ -8,3 +8,9 @@ export function normalizeAngle(angle: number): number {
   while (out < -Math.PI) out += Math.PI * 2;
   return out;
 }
+
+export function rotateToward(current: number, target: number, maxStep: number): number {
+  const diff = normalizeAngle(target - current);
+  if (Math.abs(diff) <= maxStep) return normalizeAngle(target);
+  return normalizeAngle(current + Math.sign(diff) * maxStep);
+}

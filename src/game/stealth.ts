@@ -1,14 +1,19 @@
-import type {
-  CatState,
-  HiddenReason,
-  NpcState,
-  ShopkeeperState,
-  StealthState,
-  WeatherPhase,
-  WorldDef,
+import {
+  CAT_HEIGHT,
+  type CatState,
+  type HiddenReason,
+  type NpcState,
+  type ShopkeeperState,
+  type StealthState,
+  type WeatherPhase,
+  type WorldDef,
 } from '../world/types';
-import { getCoverZoneAt, hasClearLineOfSight, isSolidBlocking } from './collision';
-import { CAT_HEIGHT } from '../world/firstBlock';
+import {
+  distSqToBoxXZ,
+  getCoverZoneAt,
+  hasClearLineOfSight,
+  isSolidBlocking,
+} from './collision';
 import { normalizeAngle } from './math';
 
 export interface HumanObserver {
@@ -77,7 +82,8 @@ export function computeCatExposure(
 
 /**
  * Checks whether the cat is tucked closely beside or behind a solid sight-occluding
- * obstacle (dumpster, crate stack, car body, wall, steps) that conceals a crouched cat.
+ * obstacle (dumpster, crate stack, car body, wall, steps) that conceals a crouched cat
+ * relative to a specific human observer.
  */
 export function isCrouchedBehindObstacle(
   world: WorldDef,
@@ -85,7 +91,23 @@ export function isCrouchedBehindObstacle(
   npc: HumanObserver,
   doorsClosed: Record<string, boolean>
 ): boolean {
-  const margin = STEALTH_CONFIG.obstacleHideMargin;
+  const marginSq = STEALTH_CONFIG.obstacleHideMargin * STEALTH_CONFIG.obstacleHideMargin;
+  const clearToNpc = hasClearLineOfSight(
+    world,
+    { x: npc.x, z: npc.z },
+    { x: cat.x, z: cat.z },
+    doorsClosed,
+    cat.y
+  );
+
+  // Check whether this observer can actually look toward the cat right now
+  const dx = cat.x - npc.x;
+  const dz = cat.z - npc.z;
+  const distToNpc = Math.hypot(dx, dz);
+  const lookDir = npc.facing + npc.headAngle;
+  const npcFacingCat =
+    distToNpc <= STEALTH_CONFIG.humanSightRange &&
+    Math.abs(normalizeAngle(Math.atan2(dx, dz) - lookDir)) <= STEALTH_CONFIG.humanFovHalfRad;
 
   for (const box of world.solids) {
     if (!box.occludesSight) continue;
@@ -98,26 +120,15 @@ export function isCrouchedBehindObstacle(
       continue;
     }
 
-    const closestX = Math.max(box.minX, Math.min(cat.x, box.maxX));
-    const closestZ = Math.max(box.minZ, Math.min(cat.z, box.maxZ));
-    const dist = Math.hypot(cat.x - closestX, cat.z - closestZ);
+    const distSq = distSqToBoxXZ(cat.x, cat.z, box);
 
-    if (dist <= margin) {
-      // Check if the obstacle stands on the observer's side of the cat (or directly blocks LOS)
-      const clearToNpc = hasClearLineOfSight(
-        world,
-        { x: npc.x, z: npc.z },
-        { x: cat.x, z: cat.z },
-        doorsClosed,
-        cat.y
-      );
+    if (distSq <= marginSq) {
       if (!clearToNpc) {
         return true;
       }
 
-      // Also counts as hugging cover behind a prop if the prop is between the cat and the nearest lamp / open lane
-      // (i.e., cat is tucked right next to dumpster/crates/car and not standing out in bright spotlight)
-      if (dist <= 0.65 && cat.exposure <= 0.55) {
+      // Proximity hug-cover only conceals when the observer is not actively looking straight at the cat
+      if (!npcFacingCat && distSq <= 0.65 * 0.65 && cat.exposure <= 0.55) {
         return true;
       }
     }
@@ -131,12 +142,8 @@ export interface HiddenEvaluation {
 }
 
 /**
- * Determines whether the cat is currently in the 'hidden' stealth state.
- * The cat becomes hidden when:
- * - Resting curled up inside a sheltered dry bed (garage / under porch), OR
- * - Crouching (sneaking) inside strong concealment cover (under car, porch, covered passage, indoors), OR
- * - Crouching (sneaking) behind a solid sight-occluding obstacle (dumpster, crates, wall), OR
- * - Crouching (sneaking) in deep shadow (exposure <= hiddenShadowExposureMax).
+ * Determines whether the cat is currently in the 'hidden' stealth state relative
+ * to a given human observer (defaulting to the shopkeeper for HUD state).
  */
 export function evaluateCatHiddenState(
   world: WorldDef,
@@ -178,27 +185,23 @@ export function evaluateCatHiddenState(
 }
 
 /**
- * Derives the unified player-facing stealth status from hidden state and NPC awareness.
+ * Derives the unified player-facing stealth status from hidden state and all active threat NPCs.
  */
 export function deriveStealthState(
   cat: CatState,
-  shopkeeper: ShopkeeperState,
-  npcs?: NpcState[]
+  npc: ShopkeeperState,
+  extraNpcs: readonly NpcState[] = []
 ): StealthState {
-  if (shopkeeper.mode === 'APPROACH') return 'spotted';
-  if (npcs) {
-    for (const n of npcs) {
-      if (n.active && n.hasVisionCone && n.mode === 'APPROACH') return 'spotted';
-    }
+  if (npc.mode === 'APPROACH') return 'spotted';
+  let caution = npc.mode === 'ALERT' || npc.suspicion > 0.14;
+  for (const extra of extraNpcs) {
+    if (!extra.active) continue;
+    const isThreat = extra.kind === 'dog' || extra.hasVisionCone;
+    if (!isThreat) continue;
+    if (extra.mode === 'APPROACH') return 'spotted';
+    if (extra.mode === 'ALERT' || extra.suspicion > 0.14) caution = true;
   }
-  if (shopkeeper.mode === 'ALERT' || shopkeeper.suspicion > 0.14) return 'caution';
-  if (npcs) {
-    for (const n of npcs) {
-      if (n.active && n.hasVisionCone && (n.mode === 'ALERT' || n.suspicion > 0.14)) {
-        return 'caution';
-      }
-    }
-  }
+  if (caution) return 'caution';
   if (cat.hidden) return 'hidden';
   return 'exposed';
 }
@@ -211,8 +214,8 @@ export interface SightCheckResult {
 
 /**
  * Evaluates whether a human observer sees the cat and how quickly suspicion builds.
- * When the cat is in the 'hidden' state (crouched in shadow, under cover, or behind
- * an obstacle), NPCs are prevented from seeing the player.
+ * Obstacle concealment is evaluated per-observer so hiding behind a solid from one
+ * NPC does not grant invisibility to another observer with clear line of sight.
  */
 export function evaluateHumanSight(
   world: WorldDef,
@@ -224,8 +227,8 @@ export function evaluateHumanSight(
   const dz = cat.z - npc.z;
   const dist = Math.hypot(dx, dz);
 
-  // Hidden state prevents NPCs from seeing the player!
-  if (cat.hidden) {
+  // Per-observer concealment check (cover, deep shadow, or obstacle relative to THIS observer)
+  if (evaluateCatHiddenState(world, cat, npc, doorsClosed).hidden) {
     return { canSee: false, distance: dist, suspicionGainRate: 0 };
   }
 

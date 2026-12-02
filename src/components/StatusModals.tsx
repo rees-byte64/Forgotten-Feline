@@ -6,15 +6,33 @@ import type { PlayerSettings } from '../save/progress';
 import { formatSimClock } from '../game/weather';
 
 export interface RunSummarySnapshot {
+  day: number;
   outcome: 'survived' | 'frozen';
   clearTimeSec: number;
   ateCount: number;
+  availableFoods: number;
   completedBedName: string | null;
   discoveredCount: number;
   totalLandmarks: number;
 }
 
+const LANDMARK_AREAS = ['Harbour Block', "Fisherman's Wharf", 'West End', 'East End', 'Across the Street'] as const;
+
+function areaForLandmark(lm: (typeof FIRST_BLOCK.landmarks)[number]): (typeof LANDMARK_AREAS)[number] {
+  if (lm.z < -17.0) return "Fisherman's Wharf";
+  if (lm.z >= 16.5) return 'Across the Street';
+  if (lm.x < -18.0) return 'West End';
+  if (lm.x > 22.0) return 'East End';
+  return 'Harbour Block';
+}
+
+const LANDMARK_GROUPS = LANDMARK_AREAS.map((area) => ({
+  area,
+  items: FIRST_BLOCK.landmarks.filter((lm) => areaForLandmark(lm) === area),
+})).filter((g) => g.items.length > 0);
+
 interface PauseModalProps {
+  day?: number;
   settings: PlayerSettings;
   discoveredIds: string[];
   onResume: () => void;
@@ -24,6 +42,7 @@ interface PauseModalProps {
 }
 
 export function PauseModal({
+  day = 1,
   settings,
   discoveredIds,
   onResume,
@@ -47,7 +66,7 @@ export function PauseModal({
           Paused
         </h2>
         <p className="text-xs text-[#aebccf] mb-5">
-          First Rain · Harbour Block
+          {day === 1 ? 'First Rain · Harbour Block' : `Day ${day} · Harbour Block`}
         </p>
 
         {/* Primary actions */}
@@ -181,48 +200,34 @@ export function PauseModal({
               {discoveredIds.length}/{FIRST_BLOCK.landmarks.length}
             </span>
           </div>
-          {(() => {
-            const areaFor = (lm: (typeof FIRST_BLOCK.landmarks)[number]): string => {
-              if (lm.z < -17.0) return "Fisherman's Wharf";
-              if (lm.z >= 16.5) return 'Across the Street';
-              if (lm.x < -18.0) return 'West End';
-              if (lm.x > 22.0) return 'East End';
-              return 'Harbour Block';
-            };
-            const order = ['Harbour Block', "Fisherman's Wharf", 'West End', 'East End', 'Across the Street'];
-            return (
-              <div className="space-y-3">
-                {order.map((area) => {
-                  const items = FIRST_BLOCK.landmarks.filter((lm) => areaFor(lm) === area);
-                  if (items.length === 0) return null;
-                  const areaFound = items.filter((lm) => discoveredIds.includes(lm.id)).length;
-                  return (
-                    <div key={area}>
-                      <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#8fa4bd] mb-1">
-                        <span>{area}</span>
-                        <span className="font-mono tabular-nums">{areaFound}/{items.length}</span>
-                      </div>
-                      <ul className="space-y-1.5">
-                        {items.map((lm) => {
-                          const found = discoveredIds.includes(lm.id);
-                          return (
-                            <li key={lm.id} className="text-xs">
-                              <div className="font-medium text-[#ede7dc]">
-                                {found ? lm.name : 'Undiscovered harbour spot'}
-                              </div>
-                              {found && (
-                                <div className="text-[#a4b4c9] leading-snug">{lm.description}</div>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })()}
+          <div className="space-y-3">
+            {LANDMARK_GROUPS.map(({ area, items }) => {
+              const areaFound = items.filter((lm) => discoveredIds.includes(lm.id)).length;
+              return (
+                <div key={area}>
+                  <div className="flex items-center justify-between text-[11px] uppercase tracking-wider text-[#8fa4bd] mb-1">
+                    <span>{area}</span>
+                    <span className="font-mono tabular-nums">{areaFound}/{items.length}</span>
+                  </div>
+                  <ul className="space-y-1.5">
+                    {items.map((lm) => {
+                      const found = discoveredIds.includes(lm.id);
+                      return (
+                        <li key={lm.id} className="text-xs">
+                          <div className="font-medium text-[#ede7dc]">
+                            {found ? lm.name : 'Undiscovered harbour spot'}
+                          </div>
+                          {found && (
+                            <div className="text-[#a4b4c9] leading-snug">{lm.description}</div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
@@ -280,7 +285,7 @@ export function OutcomeModal({
           <div>
             <div className="text-[11px] text-[#9eb0c7]">Food Eaten</div>
             <div className="text-lg font-mono font-semibold tabular-nums text-[#f5efe4]">
-              {summary.ateCount}/{FIRST_BLOCK.foods.length}
+              {summary.ateCount}/{summary.availableFoods}
             </div>
           </div>
           <div>

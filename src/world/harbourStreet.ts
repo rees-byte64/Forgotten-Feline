@@ -1,6 +1,7 @@
 import type {
   BedDef,
   Box3D,
+  BuildingFootprint,
   CoverZone,
   FoodSourceDef,
   InteriorVolume,
@@ -11,6 +12,8 @@ import type {
   WalkableSurface,
 } from './types';
 import { box, interiorWorldData, perchLinks, type InteriorSpec } from './interiors';
+
+export type { BuildingFootprint };
 
 /**
  * Harbour Street expansion — the street continues west (police station,
@@ -25,16 +28,6 @@ import { box, interiorWorldData, perchLinks, type InteriorSpec } from './interio
  * The footprints below are the single source of truth for both collision
  * and the renderer (src/render/district/*), so the two can never drift.
  */
-
-export interface BuildingFootprint {
-  id: string;
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-  /** Wall / eave height (m). Gabled roofs rise above this visually. */
-  height: number;
-}
 
 const fp = (
   id: string,
@@ -157,16 +150,27 @@ function vehicleSolids(v: VehicleSpot, hatchback = false): Box3D[] {
   const hx = alongX ? v.halfLength : v.halfWidth;
   const hz = alongX ? v.halfWidth : v.halfLength;
   const solids: Box3D[] = hatchback
-    ? [
-        box(`${v.id}-hood`, v.x - hx, v.x - 0.7, v.chassisMinY, 0.98, v.z - hz, v.z + hz, {
-          occludesSight: true,
-          blocksHuman: true,
-        }),
-        box(`${v.id}-chassis`, v.x - 0.7, v.x + hx, v.chassisMinY, 1.58, v.z - hz, v.z + hz, {
-          occludesSight: true,
-          blocksHuman: true,
-        }),
-      ]
+    ? alongX
+      ? [
+          box(`${v.id}-hood`, v.x - hx, v.x - 0.7, v.chassisMinY, 0.98, v.z - hz, v.z + hz, {
+            occludesSight: true,
+            blocksHuman: true,
+          }),
+          box(`${v.id}-chassis`, v.x - 0.7, v.x + hx, v.chassisMinY, 1.58, v.z - hz, v.z + hz, {
+            occludesSight: true,
+            blocksHuman: true,
+          }),
+        ]
+      : [
+          box(`${v.id}-hood`, v.x - hx, v.x + hx, v.chassisMinY, 0.98, v.z - hz, v.z - 0.7, {
+            occludesSight: true,
+            blocksHuman: true,
+          }),
+          box(`${v.id}-chassis`, v.x - hx, v.x + hx, v.chassisMinY, 1.58, v.z - 0.7, v.z + hz, {
+            occludesSight: true,
+            blocksHuman: true,
+          }),
+        ]
     : [
         box(`${v.id}-chassis`, v.x - hx, v.x + hx, v.chassisMinY, v.roofY, v.z - hz, v.z + hz, {
           occludesSight: true,
@@ -470,6 +474,7 @@ export const HARBOUR_STREET_SURFACES: WalkableSurface[] = [
   { id: 'surface-cruiser-roof', minX: -26.7, maxX: -24.05, minZ: 9.7, maxZ: 11.4, elevation: 1.58, label: 'Cruiser Roof' },
   { id: 'surface-diner-bins', minX: -9.6, maxX: -8.2, minZ: 27.0, maxZ: 27.65, elevation: 1.07, label: 'Wheelie Bins' },
   { id: 'surface-fish-crates', minX: 16.2, maxX: 17.2, minZ: -21.2, maxZ: -20.0, elevation: 0.72, label: 'Fish Crates' },
+  { id: 'surface-wharf-deck', minX: WHARF_DECK.minX, maxX: WHARF_DECK.maxX, minZ: WHARF_DECK.minZ, maxZ: WHARF_DECK.maxZ, elevation: 0, label: 'Wharf Deck' },
   ...INTERIOR_DATA.flatMap((d) => d.surfaces),
 ];
 
@@ -817,6 +822,11 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     spawn: { x: -35.8, z: 18.4 },
     facing: Math.PI,
     walkSpeed: 1.25,
+    shelterWaypoints: [
+      { x: -32.2, z: 19.2 },
+      { x: -19.2, z: 17.0 },
+      { x: -16.8, z: 17.0 },
+    ],
     shelterSpot: { x: -16.8, z: 17.9 },
     route: [
       { x: -35.8, z: 18.4, pauseSeconds: 2.6, lookAngle: -Math.PI / 2 },
@@ -851,6 +861,10 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     spawn: { x: -28.0, z: 18.4 },
     facing: Math.PI / 2,
     walkSpeed: 1.02,
+    shelterWaypoints: [
+      { x: -19.2, z: 17.0 },
+      { x: -17.3, z: 17.0 },
+    ],
     shelterSpot: { x: -17.3, z: 17.9 },
     route: [
       { x: -28.0, z: 18.4, pauseSeconds: 2.8, lookAngle: Math.PI },
@@ -866,6 +880,7 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     spawn: { x: -2.0, z: 18.4 },
     facing: Math.PI / 2,
     walkSpeed: 1.16,
+    shelterWaypoints: [{ x: -6.2, z: 18.4 }],
     shelterSpot: { x: -6.2, z: 19.6 },
     route: [
       { x: -2.0, z: 18.4, pauseSeconds: 2.4, lookAngle: Math.PI },
@@ -881,6 +896,10 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     spawn: { x: -16.75, z: 17.85 },
     facing: Math.PI,
     walkSpeed: 1.24,
+    shelterWaypoints: [
+      { x: -14.2, z: 17.0 },
+      { x: -16.75, z: 17.0 },
+    ],
     shelterSpot: { x: -16.75, z: 17.9 },
     route: [
       { x: -16.75, z: 17.85, pauseSeconds: 3.4, lookAngle: Math.PI },
@@ -896,6 +915,12 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     spawn: { x: -14.6, z: 8.6 },
     facing: -Math.PI / 2,
     walkSpeed: 1.16,
+    shelterWaypoints: [
+      { x: -18.2, z: 8.6 },
+      { x: -18.2, z: 12.6 },
+      { x: -35.8, z: 12.6 },
+      { x: -35.8, z: 8.6 },
+    ],
     shelterSpot: { x: -35.8, z: 6.4 },
     route: [
       { x: -14.6, z: 8.6, pauseSeconds: 2.8, lookAngle: 0 },
@@ -926,6 +951,7 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     spawn: { x: 21.5, z: 18.4 },
     facing: Math.PI / 2,
     walkSpeed: 1.15,
+    shelterWaypoints: [{ x: 31.8, z: 18.4 }],
     shelterSpot: { x: 31.8, z: 19.8 },
     route: [
       { x: 21.5, z: 18.4, pauseSeconds: 2.5, lookAngle: Math.PI },
@@ -941,7 +967,8 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     spawn: { x: -20.0, z: 19.2 },
     facing: Math.PI / 2,
     walkSpeed: 1.28,
-    shelterSpot: { x: -16.2, z: 17.9 },
+    shelterWaypoints: [{ x: -6.8, z: 19.2 }],
+    shelterSpot: { x: -6.8, z: 19.6 },
     route: [
       { x: -20.0, z: 19.2, pauseSeconds: 2.2, lookAngle: Math.PI },
       { x: -13.0, z: 19.2, pauseSeconds: 2.4, lookAngle: Math.PI },
@@ -972,6 +999,7 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     spawn: { x: 22.8, z: 8.7 },
     facing: Math.PI / 2,
     walkSpeed: 1.18,
+    shelterWaypoints: [{ x: 25.8, z: 8.7 }],
     shelterSpot: { x: 37.2, z: 8.75 },
     route: [
       { x: 22.8, z: 8.7, pauseSeconds: 2.6, lookAngle: 0 },
@@ -987,6 +1015,7 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     spawn: { x: 14.2, z: 18.4 },
     facing: Math.PI,
     walkSpeed: 1.2,
+    shelterWaypoints: [{ x: 34.0, z: 18.4 }],
     shelterSpot: { x: 34.0, z: 19.8 },
     route: [
       { x: 14.2, z: 18.4, pauseSeconds: 2.6, lookAngle: 0 },
@@ -1009,7 +1038,11 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     scentRadius: 3.8,
     route: [
       { x: 21.0, z: 27.8, pauseSeconds: 3.0, lookAngle: Math.PI / 2 },
+      { x: 22.0, z: 28.68, pauseSeconds: 0.2 },
+      { x: 25.6, z: 28.68, pauseSeconds: 0.2 },
       { x: 26.5, z: 27.8, pauseSeconds: 3.0, lookAngle: -Math.PI / 2 },
+      { x: 25.6, z: 28.68, pauseSeconds: 0.2 },
+      { x: 22.0, z: 28.68, pauseSeconds: 0.2 },
     ],
   },
 ];

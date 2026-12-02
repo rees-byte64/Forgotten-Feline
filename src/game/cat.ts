@@ -1,13 +1,14 @@
-import type {
-  CatState,
-  InputSnapshot,
-  InteractionCandidate,
-  JumpLink,
-  NeedsState,
-  ShopkeeperState,
-  WorldDef,
+import {
+  CAT_HEIGHT,
+  CAT_RADIUS,
+  type CatState,
+  type InputSnapshot,
+  type InteractionCandidate,
+  type JumpLink,
+  type NeedsState,
+  type ShopkeeperState,
+  type WorldDef,
 } from '../world/types';
-import { CAT_HEIGHT, CAT_RADIUS } from '../world/firstBlock';
 import {
   getCoverZoneAt,
   getInsideBuildingIds,
@@ -18,13 +19,15 @@ import {
   sampleJumpArc,
 } from './collision';
 import { isFoodBlockedByShopkeeper } from './npc';
+import { isFoodAvailable } from './survival';
 import { normalizeAngle } from './math';
 
 export const CAT_CONFIG = {
   walkSpeed: 2.6, // m/s
   sneakSpeed: 1.3, // m/s
   tiredMultiplier: 0.75, // 25% slower when hunger === 0
-  jumpDuration: 0.34, // seconds
+  minJumpDuration: 0.36, // seconds
+  maxJumpDuration: 0.48, // seconds
   turnSpeed: 14.0,
 } as const;
 
@@ -119,9 +122,7 @@ export function selectInteraction(
   let bestFood: InteractionCandidate | null = null;
   let bestFoodDist = Infinity;
   for (const food of world.foods) {
-    if (day < (food.minDay ?? 1)) continue;
-    if (simTime < (food.availableAt ?? 0)) continue;
-    if (needs.foodConsumedIds.includes(food.id)) continue;
+    if (!isFoodAvailable(food, day, simTime, needs.foodConsumedIds)) continue;
     if (Math.abs(cat.y - food.y) > 0.45) continue;
     const dist = Math.hypot(cat.x - food.x, cat.z - food.z);
     if (dist <= food.interactRadius && dist < bestFoodDist) {
@@ -178,7 +179,10 @@ export function startCatJump(cat: CatState, link: JumpLink): void {
   const horiz = Math.hypot(link.to.x - cat.x, link.to.z - cat.z);
   const dy = Math.abs(link.to.y - cat.y);
   const climbBonus = link.to.y > cat.y + 0.25 ? 0.04 : 0;
-  const duration = Math.min(0.48, Math.max(0.36, 0.31 + horiz * 0.055 + dy * 0.06 + climbBonus));
+  const duration = Math.min(
+    CAT_CONFIG.maxJumpDuration,
+    Math.max(CAT_CONFIG.minJumpDuration, 0.31 + horiz * 0.055 + dy * 0.06 + climbBonus)
+  );
   cat.jump = {
     active: true,
     linkId: link.id,

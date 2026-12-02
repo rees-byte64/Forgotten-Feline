@@ -1,19 +1,26 @@
-import type { CatState, NpcDef, NpcState, ShopkeeperState, WeatherPhase, WorldDef } from '../world/types';
-import { HUMAN_HEIGHT, HUMAN_RADIUS } from '../world/firstBlock';
+import {
+  DOG_HEIGHT,
+  DOG_RADIUS,
+  HUMAN_HEIGHT,
+  HUMAN_RADIUS,
+  type CatState,
+  type NpcDef,
+  type NpcState,
+  type ShopkeeperState,
+  type WeatherPhase,
+  type WorldDef,
+} from '../world/types';
 import { hasClearLineOfSight, moveWithCollision } from './collision';
 import { evaluateHumanSight, evaluateShopkeeperSight, STEALTH_CONFIG } from './stealth';
-import { normalizeAngle } from './math';
+import { rotateToward } from './math';
 
 const NPC_ROUTINE_SPEED = 1.45; // m/s
 const NPC_APPROACH_SPEED = 1.85; // m/s
 const NPC_APPROACH_TIMEOUT = 5.5; // seconds before looking around & returning
 const NPC_GUARD_BLOCK_RADIUS = 1.5; // metres from food scrap
-
-function rotateToward(current: number, target: number, maxStep: number): number {
-  const diff = normalizeAngle(target - current);
-  if (Math.abs(diff) <= maxStep) return normalizeAngle(target);
-  return normalizeAngle(current + Math.sign(diff) * maxStep);
-}
+const DOG_ROUTINE_SPEED = 1.6; // m/s
+const DOG_APPROACH_SPEED = 2.05; // m/s
+const NEIGHBOUR_ROUTINE_SPEED = 1.15; // m/s
 
 /**
  * Steps the shopkeeper AI: ROUTINE -> ALERT -> APPROACH -> RETURN.
@@ -258,6 +265,7 @@ export function createInitialNpcStates(world: WorldDef, day: number): NpcState[]
     lastSeenPos: null,
     approachTimer: 0,
     sheltering: false,
+    shelterIndex: 0,
   }));
 }
 
@@ -269,31 +277,84 @@ function stepHumanWaypointRoutine(
   weatherPhase: WeatherPhase,
   dt: number
 ): void {
-  // Non-uniformed citizens with a shelterSpot hurry under cover during the storm
+  // Non-uniformed citizens with a shelterSpot hurry along clear corridor waypoints under cover during storm
   if (weatherPhase === 'storm' && def.shelterSpot) {
+    const waypoints = def.shelterWaypoints;
+    const totalTargets = (waypoints ? waypoints.length : 0) + 1;
+    if (!npc.sheltering && Math.hypot(def.shelterSpot.x - npc.x, def.shelterSpot.z - npc.z) <= 0.85) {
+      npc.shelterIndex = totalTargets - 1;
+    }
     npc.sheltering = true;
-    const dx = def.shelterSpot.x - npc.x;
-    const dz = def.shelterSpot.z - npc.z;
+    const idx = Math.min(npc.shelterIndex, totalTargets - 1);
+    const target =
+      waypoints && idx < waypoints.length ? waypoints[idx] : def.shelterSpot;
+
+    const dx = target.x - npc.x;
+    const dz = target.z - npc.z;
     const dist = Math.hypot(dx, dz);
+
     if (dist > 0.28) {
       const step = Math.min(dist, 1.55 * dt);
-      const moved = moveWithCollision(
+      const dirX = dx / dist;
+      const dirZ = dz / dist;
+      let moved = moveWithCollision(
         world,
         npc.x,
         0,
         npc.z,
-        (dx / dist) * step,
-        (dz / dist) * step,
+        dirX * step,
+        dirZ * step,
         HUMAN_RADIUS,
         HUMAN_HEIGHT,
         doorsClosed,
         true
       );
-      npc.distanceWalked += Math.hypot(moved.x - npc.x, moved.z - npc.z);
+      let delta = Math.hypot(moved.x - npc.x, moved.z - npc.z);
+
+      // If blocked by an obstacle corner, try a perpendicular slide step to route around it
+      if (delta < step * 0.25) {
+        const altA = moveWithCollision(
+          world,
+          npc.x,
+          0,
+          npc.z,
+          -dirZ * step,
+          dirX * step,
+          HUMAN_RADIUS,
+          HUMAN_HEIGHT,
+          doorsClosed,
+          true
+        );
+        const altB = moveWithCollision(
+          world,
+          npc.x,
+          0,
+          npc.z,
+          dirZ * step,
+          -dirX * step,
+          HUMAN_RADIUS,
+          HUMAN_HEIGHT,
+          doorsClosed,
+          true
+        );
+        const dA = Math.hypot(altA.x - npc.x, altA.z - npc.z);
+        const dB = Math.hypot(altB.x - npc.x, altB.z - npc.z);
+        if (dA >= dB && dA > delta) {
+          moved = altA;
+          delta = dA;
+        } else if (dB > delta) {
+          moved = altB;
+          delta = dB;
+        }
+      }
+
+      npc.distanceWalked += delta;
       npc.x = moved.x;
       npc.z = moved.z;
-      npc.facing = rotateToward(npc.facing, Math.atan2(dx, dz), 5.0 * dt);
+      npc.facing = rotateToward(npc.facing, Math.atan2(dirX, dirZ), 5.0 * dt);
       npc.headAngle = rotateToward(npc.headAngle, 0, 4.0 * dt);
+    } else if (idx < totalTargets - 1) {
+      npc.shelterIndex = idx + 1;
     } else {
       npc.facing = rotateToward(npc.facing, 0, 2.5 * dt);
       npc.headAngle = Math.sin(npc.pauseTimer * 1.1) * 0.2;
@@ -303,6 +364,7 @@ function stepHumanWaypointRoutine(
   }
 
   npc.sheltering = false;
+  npc.shelterIndex = 0;
   if (def.route.length === 0) return;
 
   const wp = def.route[npc.waypointIndex % def.route.length];
@@ -321,7 +383,7 @@ function stepHumanWaypointRoutine(
       npc.pauseTimer = def.route[npc.waypointIndex].pauseSeconds;
     }
   } else {
-    const speed = def.walkSpeed ?? 1.18;
+    const speed = def.walkSpeed ?? NEIGHBOUR_ROUTINE_SPEED;
     const step = Math.min(dist, speed * dt);
     const moved = moveWithCollision(
       world,
@@ -341,7 +403,6 @@ function stepHumanWaypointRoutine(
     npc.z = moved.z;
     npc.facing = rotateToward(npc.facing, Math.atan2(dx, dz), 4.5 * dt);
     npc.headAngle = rotateToward(npc.headAngle, 0, 4.0 * dt);
-    // Recover gracefully if a dynamic obstacle stalls forward motion
     if (delta < 0.001) {
       npc.pauseTimer -= dt * 2.0;
       if (npc.pauseTimer <= 0) {
@@ -370,7 +431,10 @@ function stepVisionPatrolNpc(
     if (npc.suspicion >= STEALTH_CONFIG.approachThreshold) {
       npc.mode = 'APPROACH';
       npc.approachTimer = NPC_APPROACH_TIMEOUT;
-    } else if (npc.suspicion >= STEALTH_CONFIG.alertThreshold && npc.mode === 'ROUTINE') {
+    } else if (
+      npc.suspicion >= STEALTH_CONFIG.alertThreshold &&
+      (npc.mode === 'ROUTINE' || npc.mode === 'RETURN')
+    ) {
       npc.mode = 'ALERT';
       npc.pauseTimer = 0.85;
     }
@@ -481,20 +545,15 @@ function stepVisionPatrolNpc(
 
 /**
  * Steps generalised NPCs (Police, Town Citizens, Role Staff, Kind Neighbour, Yard Dog) deterministically.
- * - Neighbour: walks routine and marks hasFedToday once simTime >= feedAtSec.
- * - Yard Dog: patrols yard waypoints and uses a short-range scent/hearing check
- *   that detects the cat even behind visual cover when within scentRadius.
- * - Police (`hasVisionCone`): evaluates human sight and runs ROUTINE -> ALERT -> APPROACH -> RETURN.
- * - Ambient Citizens & Staff: patrol sidewalks/plazas and shelter under awnings during storm.
  */
 export function stepExtraNpcs(
   world: WorldDef,
   npcs: NpcState[],
   cat: CatState,
+  doorsClosed: Record<string, boolean>,
   simTime: number,
   day: number,
   dt: number,
-  doorsClosed: Record<string, boolean> = {},
   weatherPhase: WeatherPhase = 'dry'
 ): { newlyAlerted: boolean } {
   const defs = world.npcs ?? [];
@@ -512,46 +571,108 @@ export function stepExtraNpcs(
       npc.hasFedToday = true;
     }
 
-    // Yard dog short-range scent/hearing check
+    // Yard dog short-range scent/hearing check + chase within yard envelope
     if (def.kind === 'dog') {
       const prevMode = npc.mode;
       const dist = Math.hypot(cat.x - npc.x, cat.z - npc.z);
       const radius = def.scentRadius ?? 3.8;
-      // Cat is safe if perched high (y > 0.4) or inside a building
-      const inRange = dist <= radius && cat.y < 0.4 && cat.insideBuildings.length === 0;
+      // Cat is safe if perched high (y >= 0.4) or inside a building; beyond close scent (1.8m), require open yard sight
+      const openYard =
+        dist <= 1.8 ||
+        hasClearLineOfSight(world, { x: npc.x, z: npc.z }, { x: cat.x, z: cat.z }, doorsClosed, cat.y);
+      const inRange = dist <= radius && cat.y < 0.4 && cat.insideBuildings.length === 0 && openYard;
       if (inRange) {
         const gain = (cat.sneaking ? 0.45 : 1.0) * (1.2 - 0.5 * (dist / radius));
         npc.suspicion = Math.min(1, npc.suspicion + gain * dt);
         npc.facing = rotateToward(npc.facing, Math.atan2(cat.x - npc.x, cat.z - npc.z), 6.0 * dt);
         if (npc.suspicion >= 0.85) npc.mode = 'APPROACH';
-        else if (npc.suspicion >= 0.35) npc.mode = 'ALERT';
+        else if (npc.suspicion >= 0.35 && (npc.mode === 'ROUTINE' || npc.mode === 'RETURN')) {
+          npc.mode = 'ALERT';
+        }
       } else {
         npc.suspicion = Math.max(0, npc.suspicion - 0.5 * dt);
-        if (npc.suspicion < 0.15) npc.mode = 'ROUTINE';
+        if (npc.suspicion < 0.15) {
+          npc.mode = npc.mode === 'APPROACH' ? 'RETURN' : 'ROUTINE';
+        }
       }
-      if (prevMode === 'ROUTINE' && (npc.mode === 'ALERT' || npc.mode === 'APPROACH')) {
+      if ((prevMode === 'ROUTINE' || prevMode === 'RETURN') && (npc.mode === 'ALERT' || npc.mode === 'APPROACH')) {
         newlyAlerted = true;
       }
 
-      if (npc.mode === 'ROUTINE' && def.route.length > 0) {
+      if (npc.mode === 'APPROACH') {
+        let minYardX = def.spawn.x;
+        let maxYardX = def.spawn.x;
+        let minYardZ = def.spawn.z;
+        let maxYardZ = def.spawn.z;
+        for (const wp of def.route) {
+          if (wp.x < minYardX) minYardX = wp.x;
+          if (wp.x > maxYardX) maxYardX = wp.x;
+          if (wp.z < minYardZ) minYardZ = wp.z;
+          if (wp.z > maxYardZ) maxYardZ = wp.z;
+        }
+        const targetX = Math.max(minYardX - 2.5, Math.min(maxYardX + 2.5, cat.x));
+        const targetZ = Math.max(minYardZ - 1.2, Math.min(maxYardZ + 1.0, cat.z));
+        const tdx = targetX - npc.x;
+        const tdz = targetZ - npc.z;
+        const tDist = Math.hypot(tdx, tdz);
+        if (tDist > 0.75) {
+          const step = Math.min(tDist, DOG_APPROACH_SPEED * dt);
+          const moved = moveWithCollision(
+            world,
+            npc.x,
+            0,
+            npc.z,
+            (tdx / tDist) * step,
+            (tdz / tDist) * step,
+            DOG_RADIUS,
+            DOG_HEIGHT,
+            doorsClosed,
+            true
+          );
+          npc.distanceWalked += Math.hypot(moved.x - npc.x, moved.z - npc.z);
+          npc.x = moved.x;
+          npc.z = moved.z;
+          npc.facing = rotateToward(npc.facing, Math.atan2(tdx, tdz), 6.5 * dt);
+        }
+        continue;
+      }
+
+      if ((npc.mode === 'ROUTINE' || npc.mode === 'RETURN') && def.route.length > 0) {
         const wp = def.route[npc.waypointIndex % def.route.length];
         const dx = wp.x - npc.x;
         const dz = wp.z - npc.z;
         const wpDist = Math.hypot(dx, dz);
-        if (wpDist <= 0.12) {
-          if (wp.lookAngle !== undefined) {
-            npc.facing = rotateToward(npc.facing, wp.lookAngle, 3.5 * dt);
-          }
-          npc.pauseTimer -= dt;
-          if (npc.pauseTimer <= 0) {
-            npc.waypointIndex = (npc.waypointIndex + 1) % def.route.length;
-            npc.pauseTimer = def.route[npc.waypointIndex].pauseSeconds;
+        if (wpDist <= 0.16) {
+          if (npc.mode === 'RETURN') {
+            npc.mode = 'ROUTINE';
+            npc.pauseTimer = wp.pauseSeconds;
+          } else {
+            if (wp.lookAngle !== undefined) {
+              npc.facing = rotateToward(npc.facing, wp.lookAngle, 3.5 * dt);
+            }
+            npc.pauseTimer -= dt;
+            if (npc.pauseTimer <= 0) {
+              npc.waypointIndex = (npc.waypointIndex + 1) % def.route.length;
+              npc.pauseTimer = def.route[npc.waypointIndex].pauseSeconds;
+            }
           }
         } else {
-          const step = Math.min(wpDist, 1.6 * dt);
-          npc.x += (dx / wpDist) * step;
-          npc.z += (dz / wpDist) * step;
-          npc.distanceWalked += step;
+          const step = Math.min(wpDist, DOG_ROUTINE_SPEED * dt);
+          const moved = moveWithCollision(
+            world,
+            npc.x,
+            0,
+            npc.z,
+            (dx / wpDist) * step,
+            (dz / wpDist) * step,
+            DOG_RADIUS,
+            DOG_HEIGHT,
+            doorsClosed,
+            true
+          );
+          npc.distanceWalked += Math.hypot(moved.x - npc.x, moved.z - npc.z);
+          npc.x = moved.x;
+          npc.z = moved.z;
           npc.facing = rotateToward(npc.facing, Math.atan2(dx, dz), 4.5 * dt);
         }
       }

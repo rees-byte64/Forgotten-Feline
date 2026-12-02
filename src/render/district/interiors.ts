@@ -1006,7 +1006,7 @@ interface FxAnchors {
 }
 
 function buildLife(kit: TownKit, g: THREE.Object3D, m: InteriorMats, a: FxAnchors, hooks: WindowHooks): void {
-  const pool = new THREE.InstancedMesh(kit.trackGeo(new THREE.PlaneGeometry(1, 1)), m.fx, FX_COUNT);
+  const pool = kit.trackInstanced(new THREE.InstancedMesh(kit.trackGeo(new THREE.PlaneGeometry(1, 1)), m.fx, FX_COUNT));
   pool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   pool.frustumCulled = false;
   pool.renderOrder = 3;
