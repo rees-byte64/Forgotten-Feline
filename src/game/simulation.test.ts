@@ -8,6 +8,7 @@ import {
   FIXED_DT,
   stepSimulation,
 } from './simulation';
+import { stepExtraNpcs } from './npc';
 import {
   getCoverZoneAt,
   getInsideBuildingIds,
@@ -818,6 +819,36 @@ test('Day 2 cycle: fallback bed is gated to Day 2, food restocks once, landmarks
   assert.deepEqual(migrated.discoveredLandmarks, ['landmark-garage']);
 });
 
+test('all Harbour Street NPC spawns, waypoints, and shelterSpots are valid for humans', () => {
+  const doors = { 'store-service-door': false };
+  const defs = FIRST_BLOCK.npcs ?? [];
+  assert.ok(defs.length >= 19, `expected full town NPC roster, got ${defs.length}`);
+
+  for (const def of defs) {
+    if (def.kind === 'dog') continue;
+    assert.equal(
+      isPositionValid(FIRST_BLOCK, def.spawn.x, 0, def.spawn.z, 0.32, 1.75, doors, true),
+      true,
+      `${def.id} spawn (${def.spawn.x}, ${def.spawn.z}) must be valid for humans`
+    );
+    for (let i = 0; i < def.route.length; i++) {
+      const wp = def.route[i];
+      assert.equal(
+        isPositionValid(FIRST_BLOCK, wp.x, 0, wp.z, 0.32, 1.75, doors, true),
+        true,
+        `${def.id} waypoint[${i}] (${wp.x}, ${wp.z}) must be valid for humans`
+      );
+    }
+    if (def.shelterSpot) {
+      assert.equal(
+        isPositionValid(FIRST_BLOCK, def.shelterSpot.x, 0, def.shelterSpot.z, 0.32, 1.75, doors, true),
+        true,
+        `${def.id} shelterSpot (${def.shelterSpot.x}, ${def.shelterSpot.z}) must be valid for humans`
+      );
+    }
+  }
+});
+
 test('every elevated jump link lands inside a matching WalkableSurface and wharf deck is supported', () => {
   for (const link of FIRST_BLOCK.jumpLinks) {
     if (link.to.y > 0.1) {
@@ -849,6 +880,39 @@ test('all three enterable interiors have sealed wall perimeters except across th
       }
     }
   }
+});
+
+test('police beat officers detect exposed cat, stay clamped to patrolBounds, and citizens shelter during storm', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  const police = state.npcs.find((n) => n.id === 'npc-police-1')!;
+  assert.equal(police.active, true);
+  assert.equal(police.hasVisionCone, true);
+
+  // Place police officer paused at waypoint 2 (-28.6, 12.6) facing +X toward cat on open street
+  police.x = -28.6;
+  police.z = 12.6;
+  police.waypointIndex = 2;
+  police.pauseTimer = 3.0;
+  police.facing = Math.PI / 2;
+  police.headAngle = 0;
+  police.mode = 'ROUTINE';
+  police.suspicion = 0;
+
+  state.cat.x = -26.6;
+  state.cat.z = 12.6;
+  state.cat.sneaking = false;
+  state.cat.lastValidPos = { x: -26.6, y: 0, z: 12.6 };
+  state.simTime = 130; // lamps on
+
+  stepSeconds(state, 2.2, IDLE_INPUT);
+  const pm: string = police.mode;
+  assert.ok(pm === 'ALERT' || pm === 'APPROACH', `police should alert/approach exposed cat, mode=${pm}`);
+
+  // Citizens with shelterSpot head toward shelter during storm phase
+  const citizen03 = state.npcs.find((n) => n.id === 'npc-citizen-03')!;
+  state.simTime = WEATHER_SCHEDULE.stormStart + 5;
+  stepSeconds(state, 2.0, IDLE_INPUT);
+  assert.equal(citizen03.sheltering, true);
 });
 
 test('police cruiser supports full jump-climb chain (ground -> hood -> roof -> ground)', () => {
@@ -976,5 +1040,124 @@ test('parseProgress deduplicates completedBeds and reconciles firstRainCompleted
   assert.equal(parsed.firstRainCompleted, true);
   assert.equal(parsed.highestDayCompleted, 2);
   assert.deepEqual(parsed.completedBeds, ['bed-garage', 'bed-porch']);
+});
+
+test('obstacle concealment is evaluated per-observer so police officer still sees crouched cat', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  // Cat crouched beside store east wall (exposure ~0.38: NOT in shadow cover)
+  // Shopkeeper inside/west of store wall cannot see cat (shopkeeper-relative cat.hidden === 'obstacle')
+  state.cat.x = -2.75;
+  state.cat.z = 6.75;
+  state.cat.lastValidPos = { x: -2.75, y: 0, z: 6.75 };
+  state.shopkeeper.x = -5.5;
+  state.shopkeeper.z = 6.75;
+  state.shopkeeper.facing = Math.PI / 2;
+  state.shopkeeper.headAngle = 0;
+
+  // Police officer stands on the east sidewalk with unobstructed line of sight to the cat
+  const police = state.npcs.find((n) => n.id === 'npc-police-1')!;
+  police.x = -0.8;
+  police.z = 6.75;
+  police.pauseTimer = 3.0;
+  police.facing = -Math.PI / 2;
+  police.headAngle = 0;
+  police.mode = 'ROUTINE';
+  police.suspicion = 0;
+  state.simTime = 130;
+
+  stepSimulation(state, { ...IDLE_INPUT, sneak: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.hidden, true);
+  assert.equal(state.cat.hiddenReason, 'obstacle');
+  assert.equal(state.shopkeeper.hasLineOfSight, false);
+  assert.equal(police.hasLineOfSight, true);
+  assert.ok(police.suspicion > 0, 'Police officer with clear LOS must still gain suspicion');
+
+  stepSeconds(state, 1.8, { ...IDLE_INPUT, sneak: true });
+  const mode: string = police.mode;
+  assert.ok(mode === 'ALERT' || mode === 'APPROACH', `expected police to alert/approach despite shopkeeper obstacle, got ${mode}`);
+});
+
+test('police officer in RETURN mode re-alerts when reacquiring the cat', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  const policeDef = FIRST_BLOCK.npcs!.find((n) => n.id === 'npc-police-1')!;
+  const police = state.npcs.find((n) => n.id === 'npc-police-1')!;
+  const wp0 = policeDef.route[0];
+  const wp1 = policeDef.route[1];
+  const dx = wp1.x - wp0.x;
+  const dz = wp1.z - wp0.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+
+  // Position officer 3.2m from route[0] along the first patrol leg walking back toward route[0]
+  police.x = wp0.x + ux * 3.2;
+  police.z = wp0.z + uz * 3.2;
+  police.facing = Math.atan2(-ux, -uz);
+  police.headAngle = 0;
+  police.mode = 'RETURN';
+  police.suspicion = 0.25;
+  police.pauseTimer = 0;
+
+  // Place exposed cat directly in front of officer along its return path
+  state.cat.x = wp0.x + ux * 1.4;
+  state.cat.z = wp0.z + uz * 1.4;
+  state.cat.sneaking = false;
+  state.cat.lastValidPos = { x: state.cat.x, y: 0, z: state.cat.z };
+  state.simTime = 130;
+
+  stepSeconds(state, 1.0, IDLE_INPUT);
+  const mode: string = police.mode;
+  assert.ok(mode === 'ALERT' || mode === 'APPROACH', `RETURN officer seeing cat must re-alert, got ${mode}`);
+});
+
+test('all sheltering NPCs reach their shelterSpot from every route waypoint during storm without stalling', () => {
+  const defs = (FIRST_BLOCK.npcs ?? []).filter((d) => d.shelterSpot);
+  assert.ok(defs.length >= 12);
+
+  for (const def of defs) {
+    for (let wpIdx = 0; wpIdx < def.route.length; wpIdx++) {
+      const state = createInitialSimulationState(FIRST_BLOCK);
+      if ((def.minDay ?? 1) > 1) {
+        advanceToNextDay(state, FIRST_BLOCK);
+      }
+      const npc = state.npcs.find((n) => n.id === def.id)!;
+      const wp = def.route[wpIdx];
+      npc.x = wp.x;
+      npc.z = wp.z;
+      npc.waypointIndex = wpIdx;
+      npc.pauseTimer = 0;
+      npc.sheltering = false;
+      npc.shelterIndex = 0;
+
+      // Tuck cat away so NPCs are undisturbed during storm walk
+      state.cat.x = -12.0;
+      state.cat.z = 11.2;
+      state.cat.resting = true;
+      state.cat.restingBedId = 'bed-garage';
+
+      const maxSteps = Math.round(75 / FIXED_DT);
+      for (let i = 0; i < maxSteps; i++) {
+        stepExtraNpcs(
+          FIRST_BLOCK,
+          state.npcs,
+          state.cat,
+          state.doorsClosed,
+          WEATHER_SCHEDULE.stormStart + 5,
+          state.day,
+          FIXED_DT,
+          'storm'
+        );
+        if (Math.hypot(npc.x - def.shelterSpot!.x, npc.z - def.shelterSpot!.z) < 0.5) {
+          break;
+        }
+      }
+
+      const dist = Math.hypot(npc.x - def.shelterSpot!.x, npc.z - def.shelterSpot!.z);
+      assert.ok(
+        dist < 0.5,
+        `${def.id} starting from waypoint[${wpIdx}] (${wp.x}, ${wp.z}) stalled at (${npc.x.toFixed(2)}, ${npc.z.toFixed(2)}), dist=${dist.toFixed(2)}m from shelter (${def.shelterSpot!.x}, ${def.shelterSpot!.z})`
+      );
+    }
+  }
 });
 

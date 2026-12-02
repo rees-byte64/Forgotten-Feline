@@ -383,7 +383,8 @@ export function stepSimulation(
     state.doorsClosed,
     state.simTime,
     state.day,
-    dt
+    dt,
+    state.weatherPhase
   );
   if (npcRes.newlyAlerted || extraNpcRes.newlyAlerted) {
     state.events.alertCount += 1;

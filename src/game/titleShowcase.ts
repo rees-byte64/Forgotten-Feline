@@ -1,5 +1,6 @@
 import { FIRST_BLOCK } from '../world/firstBlock';
 import type { SimulationState } from '../world/types';
+import { stepExtraNpcs } from './npc';
 import { createInitialSimulationState } from './simulation';
 
 /**
@@ -58,4 +59,7 @@ export function animateTitleShowcase(s: SimulationState, t: number, dt: number):
   cat.vx = moving ? speed : 0;
   cat.vz = 0;
   if (moving) cat.distanceWalked += speed * dt;
+  if (dt > 0) {
+    stepExtraNpcs(FIRST_BLOCK, s.npcs, s.cat, s.doorsClosed, s.simTime, s.day, dt, s.weatherPhase);
+  }
 }

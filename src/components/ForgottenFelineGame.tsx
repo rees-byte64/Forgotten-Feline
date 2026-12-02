@@ -31,6 +31,7 @@ import {
 } from '../render/renderer';
 import type { PostFrameParams } from '../render/postShaders';
 import { createProceduralTextures } from '../render/textures';
+import { createCitizenAtlasTextures } from '../render/characterTextures';
 import { createTownVisual, type TownVisual } from '../render/createTown';
 import { createCatVisual } from '../render/createCat';
 import { createExtraNpcsVisual } from '../render/createExtraNpcs';
@@ -49,7 +50,7 @@ type ScreenState = 'title' | 'playing' | 'paused' | 'gameover';
 function maxThreatSuspicion(sim: SimulationState): number {
   let maxSusp = sim.shopkeeper.suspicion;
   for (const n of sim.npcs) {
-    if (n.active && n.kind === 'dog' && n.suspicion > maxSusp) {
+    if (n.active && (n.kind === 'dog' || n.hasVisionCone) && n.suspicion > maxSusp) {
       maxSusp = n.suspicion;
     }
   }
@@ -57,6 +58,9 @@ function maxThreatSuspicion(sim: SimulationState): number {
 }
 
 function buildHudSnapshot(sim: SimulationState): HudSnapshot {
+  if (typeof document !== 'undefined') {
+    document.body.dataset.stealth = sim.cat.stealthState;
+  }
   return {
     day: sim.day,
     simTime: sim.simTime,
@@ -310,11 +314,12 @@ export default function ForgottenFelineGame() {
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const textures = createProceduralTextures(maxAniso);
+    const citizenAtlas = createCitizenAtlasTextures();
     const town = createTownVisual(scene, FIRST_BLOCK, textures, initialTier);
     townRef.current = town;
     const catVisual = createCatVisual(textures.contactShadowTex);
-    const clerkVisual = createShopkeeperVisual(textures.contactShadowTex);
-    const extraNpcsVisual = createExtraNpcsVisual(FIRST_BLOCK, textures.contactShadowTex);
+    const clerkVisual = createShopkeeperVisual(textures.contactShadowTex, citizenAtlas);
+    const extraNpcsVisual = createExtraNpcsVisual(FIRST_BLOCK, textures.contactShadowTex, citizenAtlas);
     scene.add(catVisual.root);
     scene.add(clerkVisual.root);
     scene.add(extraNpcsVisual.root);
@@ -365,11 +370,15 @@ export default function ForgottenFelineGame() {
       let targetTension = 0.0;
       if (playing) {
         const susp = maxThreatSuspicion(visualSim);
-        const dogSpotted = visualSim.npcs.some((n) => n.active && n.kind === 'dog' && n.mode === 'APPROACH');
-        const dogAlert = visualSim.npcs.some((n) => n.active && n.kind === 'dog' && n.mode === 'ALERT');
-        if (visualSim.shopkeeper.mode === 'APPROACH' || dogSpotted) {
+        const threatSpotted = visualSim.npcs.some(
+          (n) => n.active && (n.kind === 'dog' || n.hasVisionCone) && n.mode === 'APPROACH'
+        );
+        const threatAlert = visualSim.npcs.some(
+          (n) => n.active && (n.kind === 'dog' || n.hasVisionCone) && n.mode === 'ALERT'
+        );
+        if (visualSim.shopkeeper.mode === 'APPROACH' || threatSpotted) {
           targetTension = 1.0;
-        } else if (visualSim.shopkeeper.mode === 'ALERT' || dogAlert) {
+        } else if (visualSim.shopkeeper.mode === 'ALERT' || threatAlert) {
           targetTension = Math.max(0.55, susp);
         } else {
           targetTension = Math.max(0, susp - 0.12) * 0.75;
@@ -400,8 +409,8 @@ export default function ForgottenFelineGame() {
     if (!shouldAutostart) animateTitleShowcase(showcase, 0, 0);
     town.update(firstSim, 0, 0.016, progressRef.current.settings.rainParticlesEnabled);
     catVisual.update(firstSim.cat, firstSim.needs.wetness, 0, 0.016);
-    clerkVisual.update(firstSim.shopkeeper, 0, 0.016);
-    extraNpcsVisual.update(firstSim.npcs, 0, 0.016);
+    clerkVisual.update(firstSim.shopkeeper, 0, 0.016, firstSim.rainIntensity);
+    extraNpcsVisual.update(firstSim.npcs, 0, 0.016, firstSim.rainIntensity);
     syncPostParams(firstSim, shouldAutostart ? 'playing' : 'title', 0, 0);
 
     // Pre-compile shaders on real GPU (skip on Low/software WebGL per threejs skill)
@@ -427,11 +436,13 @@ export default function ForgottenFelineGame() {
     const testApi = {
       getState: () => ({
         screen: screenRef.current,
+        day: simRef.current.day,
         simTime: simRef.current.simTime,
         weatherPhase: simRef.current.weatherPhase,
         cat: { ...simRef.current.cat },
         needs: { ...simRef.current.needs },
         shopkeeper: { ...simRef.current.shopkeeper },
+        npcs: simRef.current.npcs.map((n) => ({ ...n })),
         outcome: simRef.current.outcome,
         interaction: simRef.current.interaction,
       }),
@@ -452,6 +463,10 @@ export default function ForgottenFelineGame() {
             FIRST_BLOCK
           );
         }
+        setHud(buildHudSnapshot(simRef.current));
+      },
+      advanceToNextDay: () => {
+        advanceToNextDay(simRef.current, FIRST_BLOCK);
         setHud(buildHudSnapshot(simRef.current));
       },
       getQuality: () => managed.getQuality(),
@@ -645,8 +660,8 @@ export default function ForgottenFelineGame() {
         progressRef.current.settings.rainParticlesEnabled
       );
       catVisual.update(visualSim.cat, visualSim.needs.wetness, visualTime, activeVisualDt);
-      clerkVisual.update(visualSim.shopkeeper, visualTime, activeVisualDt);
-      extraNpcsVisual.update(visualSim.npcs, visualTime, activeVisualDt);
+      clerkVisual.update(visualSim.shopkeeper, visualTime, activeVisualDt, visualSim.rainIntensity);
+      extraNpcsVisual.update(visualSim.npcs, visualTime, activeVisualDt, visualSim.rainIntensity);
       syncPostParams(visualSim, mode, visualTime, activeVisualDt);
 
       managed.render(camRig.camera);
@@ -671,6 +686,7 @@ export default function ForgottenFelineGame() {
       catVisual.dispose();
       clerkVisual.dispose();
       extraNpcsVisual.dispose();
+      citizenAtlas.dispose();
       town.dispose();
       textures.dispose();
       managed.dispose();
