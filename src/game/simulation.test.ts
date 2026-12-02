@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { FIRST_BLOCK, CAT_HEIGHT, CAT_RADIUS } from '../world/firstBlock';
 import type { InputSnapshot } from '../world/types';
 import {
+  advanceToNextDay,
   createInitialSimulationState,
   FIXED_DT,
   stepSimulation,
@@ -11,9 +12,11 @@ import { getCoverZoneAt, getInsideBuildingIds, isJumpPathClear, isPositionValid 
 import { isOccludedByBox } from '../render/occlusion';
 import {
   AMBULANCE,
+  DINER_INTERIOR,
   FIRE_ENGINE,
   HARBOUR_STREET_FOOTPRINTS,
   HARBOUR_STREET_LANDMARKS,
+  LAUNDROMAT_INTERIOR,
   POLICE_CRUISER,
   RED_HOUSE_INTERIOR,
 } from '../world/harbourStreet';
@@ -302,11 +305,11 @@ test('shopkeeper detects cat in lit open view, blocks food within 1.5m when appr
 
 test('persistence parser handles missing and corrupt localStorage safely', () => {
   const fresh = parseProgress(null);
-  assert.equal(fresh.version, 1);
+  assert.equal(fresh.version, 2);
   assert.equal(fresh.firstRainCompleted, false);
 
   const corrupt = parseProgress('{not valid json!!!');
-  assert.equal(corrupt.version, 1);
+  assert.equal(corrupt.version, 2);
   assert.deepEqual(corrupt.discoveredLandmarks, []);
 
   const valid = parseProgress(
@@ -494,8 +497,8 @@ test('every landmark, bed and food stays reachable on foot from the garage, with
       assert.ok(reachable(food.x, food.z, food.interactRadius), `food ${food.id} reachable`);
     }
   }
-  assert.equal(FIRST_BLOCK.landmarks.length, 13);
-  assert.equal(HARBOUR_STREET_LANDMARKS.length, 6);
+  assert.equal(FIRST_BLOCK.landmarks.length, 16);
+  assert.equal(HARBOUR_STREET_LANDMARKS.length, 9);
 });
 
 test('Harbour Street crawl spots let the cat under parked vehicles and porch decks but stop humans', () => {
@@ -618,6 +621,61 @@ test('red house: walking in through the gap ends indoors', () => {
   assert.equal(state.cat.shelterStatus, 'indoor');
 });
 
+test('laundromat and diner interiors: cat-only gap, sealed perimeter, reachability, and walk-in', () => {
+  const catReach = floodReachable(DOORS_OPEN, CAT_ACTOR);
+  const humanReach = floodReachable(DOORS_OPEN, HUMAN_ACTOR);
+
+  for (const spec of [LAUNDROMAT_INTERIOR, DINER_INTERIOR]) {
+    const gap = gapRects(spec)[0];
+    const gx = (gap.minX + gap.maxX) / 2;
+    const gz = (gap.minZ + gap.maxZ) / 2;
+    assert.equal(isPositionValid(FIRST_BLOCK, gx, 0, gz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), true, `${spec.buildingId}: cat passes gap`);
+    assert.equal(isPositionValid(FIRST_BLOCK, gx, 0, gz, 0.32, 1.75, DOORS_OPEN, true), false, `${spec.buildingId}: human blocked in gap`);
+    assert.ok(spec.gaps[0].width >= 0.8);
+
+    const inner = innerRect(spec);
+    const cx = (inner.minX + inner.maxX) / 2;
+    const cz = (inner.minZ + inner.maxZ) / 2;
+    assert.equal(getCoverZoneAt(FIRST_BLOCK, cx, cz)?.kind, 'indoor');
+    assert.deepEqual(getInsideBuildingIds(FIRST_BLOCK, cx, cz), [spec.buildingId]);
+
+    const lm = spec.landmark!;
+    assert.ok(catReach(lm.x, lm.z, lm.discoverRadius), `${spec.buildingId}: cat reaches landmark`);
+    assert.ok(!humanReach(lm.x, lm.z, 0.3), `${spec.buildingId}: human cannot enter`);
+
+    const state = createInitialSimulationState(FIRST_BLOCK);
+    const startX = spec.f.maxX + 0.85;
+    state.cat.x = startX;
+    state.cat.z = gz;
+    state.cat.y = 0;
+    state.cat.lastValidPos = { x: startX, y: 0, z: gz };
+    stepSeconds(state, 2.0, { ...IDLE_INPUT, moveX: -0.7071, moveY: 0.7071 });
+    assert.ok(state.cat.x < spec.f.maxX - spec.wallT - 0.2, `${spec.buildingId}: cat entered, x=${state.cat.x.toFixed(2)}`);
+    assert.ok(state.cat.insideBuildings.includes(spec.buildingId));
+    assert.equal(state.cat.shelterStatus, 'indoor');
+  }
+});
+
+test('fishermans wharf: covered walkway stays dry in storm and harbour water is blocked', () => {
+  // Covered walkway gives awning cover
+  const cover = getCoverZoneAt(FIRST_BLOCK, 11.8, -18.2);
+  assert.equal(cover?.id, 'cover-fish-shop-walkway');
+  assert.equal(cover?.kind, 'awning');
+  // Harbour water outside the wharf deck is blocked
+  assert.equal(isPositionValid(FIRST_BLOCK, -20, 0, -20, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), false);
+  assert.equal(isPositionValid(FIRST_BLOCK, 30, 0, -20, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), false);
+  assert.equal(isPositionValid(FIRST_BLOCK, 11.8, 0, -18.2, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), true);
+  // Staying under the walkway during the storm does not gain wetness
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  state.cat.x = 11.8;
+  state.cat.z = -18.2;
+  state.cat.lastValidPos = { x: 11.8, y: 0, z: -18.2 };
+  state.simTime = WEATHER_SCHEDULE.stormStart + 5;
+  stepSeconds(state, 10, IDLE_INPUT);
+  assert.equal(state.cat.shelterStatus, 'awning');
+  assert.equal(state.needs.wetness, 0);
+});
+
 test('cat can jump and climb across parked car hood, roof, and dumpster', () => {
   const state = createInitialSimulationState(FIRST_BLOCK);
 
@@ -683,5 +741,73 @@ test('isOccludedByBox detects cat behind original block buildings (Blue House, S
   assert.equal(isOccludedByBox(-14.5, 0.2, 5.0, cornerStoreFront, 0.55), true);
   // Street in front of Blue House is NOT occluded
   assert.equal(isOccludedByBox(11.0, 0.2, 11.0, blueHouse, 0.55), false);
+});
+
+test('Day 2 cycle: fallback bed is gated to Day 2, food restocks once, landmarks persist, and v1 saves migrate', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK, ['landmark-garage']);
+  // On Day 1, Red House porch fallback bed is NOT active
+  state.cat.x = 7.0;
+  state.cat.z = 19.9;
+  state.cat.lastValidPos = { x: 7.0, y: 0, z: 19.9 };
+  stepSimulation(state, IDLE_INPUT, FIXED_DT, FIRST_BLOCK);
+  assert.notEqual(state.interaction?.targetId, 'bed-red-house-porch');
+
+  // Consume a Day 1 food and complete Day 1
+  state.needs.foodConsumedIds.push('food-store-scrap');
+  state.needs.ateCount = 1;
+  state.discoveredLandmarks.push('landmark-fish-shop');
+
+  // Advance to Day 2 without reload
+  advanceToNextDay(state, FIRST_BLOCK);
+  assert.equal(state.day, 2);
+  assert.equal(state.simTime, 0);
+  assert.equal(state.weatherPhase, 'dry');
+  assert.equal(state.needs.foodConsumedIds.length, 0);
+  assert.equal(state.needs.ateCount, 0);
+  assert.ok(state.discoveredLandmarks.includes('landmark-garage'));
+  assert.ok(state.discoveredLandmarks.includes('landmark-fish-shop'));
+
+  // On Day 2, Red House porch fallback bed IS active and completes Day 2 after clearing + eating
+  assert.equal(state.interaction?.kind, 'rest');
+  assert.equal(state.interaction?.targetId, 'bed-red-house-porch');
+
+  // Neighbour food is unavailable before t = 30s, then available at t >= 30s
+  state.cat.x = 10.4;
+  state.cat.z = 19.8;
+  state.cat.lastValidPos = { x: 10.4, y: 0, z: 19.8 };
+  stepSimulation(state, IDLE_INPUT, FIXED_DT, FIRST_BLOCK);
+  assert.notEqual(state.interaction?.targetId, 'food-neighbour-bowl');
+  state.simTime = 31;
+  stepSimulation(state, IDLE_INPUT, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.interaction?.kind, 'eat');
+  assert.equal(state.interaction?.targetId, 'food-neighbour-bowl');
+  const neighbour = state.npcs.find((n) => n.id === 'npc-neighbour')!;
+  assert.equal(neighbour.hasFedToday, true);
+
+  // Yard dog detects cat within short-range scent radius on Day 2
+  const dog = state.npcs.find((n) => n.id === 'npc-yard-dog')!;
+  assert.equal(dog.active, true);
+  state.cat.x = dog.x + 1.5;
+  state.cat.z = dog.z;
+  state.cat.lastValidPos = { x: state.cat.x, y: 0, z: state.cat.z };
+  stepSeconds(state, 1.2, IDLE_INPUT);
+  assert.ok(dog.suspicion >= 0.35, `dog should detect nearby cat, suspicion=${dog.suspicion}`);
+  assert.ok(dog.mode === 'ALERT' || dog.mode === 'APPROACH');
+
+  // v1 save migrates cleanly to v2
+  const migrated = parseProgress(
+    JSON.stringify({
+      version: 1,
+      firstRainCompleted: true,
+      completedBeds: ['bed-garage'],
+      bestClearTimeSec: 310,
+      discoveredLandmarks: ['landmark-garage'],
+      settings: { masterVolume: 0.5 },
+    })
+  );
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.firstRainCompleted, true);
+  assert.equal(migrated.highestDayCompleted, 1);
+  assert.deepEqual(migrated.discoveredLandmarks, ['landmark-garage']);
 });
 

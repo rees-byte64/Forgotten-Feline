@@ -89,6 +89,10 @@ export interface FoodSourceDef {
   scentTrail: Vec2[];
   /** Whether the food is outdoors (rain shrinks outdoor scent range) */
   isOutdoors: boolean;
+  /** First day this food source is active (default 1) */
+  minDay?: number;
+  /** Simulation time in seconds when this food becomes available on its day (default 0) */
+  availableAt?: number;
 }
 
 export interface BedDef {
@@ -99,6 +103,8 @@ export interface BedDef {
   y: number;
   z: number;
   radius: number;
+  /** First day this bed is active (default 1) */
+  minDay?: number;
 }
 
 export interface JumpLink {
@@ -124,6 +130,38 @@ export interface Waypoint {
   z: number;
   pauseSeconds: number;
   lookAngle?: number;
+}
+
+export type NpcKind = 'shopkeeper' | 'neighbour' | 'dog';
+
+export interface NpcDef {
+  id: string;
+  kind: NpcKind;
+  spawn: Vec2;
+  facing: number;
+  route: Waypoint[];
+  /** First day this NPC is active (default 1) */
+  minDay?: number;
+  /** For 'dog': short-range scent/hearing detection radius (m) */
+  scentRadius?: number;
+  /** For 'neighbour': food ID placed out on schedule */
+  feedsFoodId?: string;
+  /** For 'neighbour': simulation time (s) when food is placed */
+  feedAtSec?: number;
+}
+
+export interface NpcState {
+  id: string;
+  kind: NpcKind;
+  x: number;
+  z: number;
+  facing: number;
+  mode: NpcMode;
+  suspicion: number; // 0..1
+  waypointIndex: number;
+  pauseTimer: number;
+  active: boolean;
+  hasFedToday: boolean;
 }
 
 export interface WorldDef {
@@ -157,6 +195,8 @@ export interface WorldDef {
     openRoute: Waypoint[];
     closedRoute: Waypoint[];
   };
+  /** Additional generalised NPCs (e.g. kind neighbour, yard dog) */
+  npcs?: NpcDef[];
 }
 
 export type WeatherPhase = 'dry' | 'warning' | 'storm' | 'clearing';
@@ -262,6 +302,8 @@ export interface OnboardingState {
 }
 
 export interface SimulationState {
+  /** Current day number (1 = First Rain, 2+ = expanded multi-day survival) */
+  day: number;
   simTime: number;
   weatherPhase: WeatherPhase;
   rainIntensity: number; // 0..1
@@ -271,6 +313,8 @@ export interface SimulationState {
   cat: CatState;
   needs: NeedsState;
   shopkeeper: ShopkeeperState;
+  /** Additional generalised NPCs (neighbour, yard dog, etc.) */
+  npcs: NpcState[];
   interaction: InteractionCandidate | null;
   outcome: RunOutcome;
   completedBedId: string | null;

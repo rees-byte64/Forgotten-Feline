@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { FIRST_BLOCK } from '../world/firstBlock';
 import type { SimulationState } from '../world/types';
 import {
+  advanceToNextDay,
   createInitialSimulationState,
   FIXED_DT,
   getGoalBannerText,
@@ -610,6 +611,7 @@ export default function ForgottenFelineGame() {
             callbacksRef.current.persistProgress({
               ...cur,
               firstRainCompleted: true,
+              highestDayCompleted: Math.max(cur.highestDayCompleted, sim.day),
               completedBeds,
               bestClearTimeSec: bestTime,
               discoveredLandmarks: [
@@ -744,6 +746,14 @@ export default function ForgottenFelineGame() {
       {screen === 'gameover' && runSummary && (
         <OutcomeModal
           summary={runSummary}
+          day={Math.max(1, progress.highestDayCompleted)}
+          onNextDay={() => {
+            advanceToNextDay(simRef.current, FIRST_BLOCK);
+            setRunSummary(null);
+            screenRef.current = 'playing';
+            setScreen('playing');
+            syncBodyState('playing');
+          }}
           onRetry={startFreshRun}
           onReturnTitle={handleReturnTitle}
         />

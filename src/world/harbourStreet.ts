@@ -1,10 +1,13 @@
 import type {
+  BedDef,
   Box3D,
   CoverZone,
+  FoodSourceDef,
   InteriorVolume,
   JumpLink,
   LampZone,
   LandmarkDef,
+  NpcDef,
   WalkableSurface,
 } from './types';
 import { box, interiorWorldData, perchLinks, type InteriorSpec } from './interiors';
@@ -64,6 +67,8 @@ export const HARBOUR_STREET_FOOTPRINTS = {
   duplex: fp('duplex', 20.0, 27.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 5.0),
   cornerShop: fp('corner-shop', 30.0, 36.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.2),
   whiteHouse: fp('white-house', 38.0, 44.0, SOUTH_ROW_FRONT_Z, SOUTH_ROW_BACK_Z, 4.4),
+  // North harbour wharf
+  fishShop: fp('fish-shop', 8.0, 15.6, -23.4, -19.2, 4.2),
 } as const;
 
 /** South-row footprints in street order — the renderer fades each when it hides the cat. */
@@ -138,6 +143,9 @@ export const HOSPITAL_CANOPY = { minX: 33.0, maxX: 40.0, minZ: 5.0, maxZ: 9.4, r
 export const FIREHALL_BAYS = { minX: -44.6, maxX: -33.9, minZ: -3.6, maxZ: 7.6, doorTop: 4.2 };
 export const BUS_SHELTER = { minX: -18.0, maxX: -15.5, minZ: 17.3, maxZ: 18.6, roofY: 2.4 };
 export const RED_HOUSE_PORCH = { minX: 5.2, maxX: 8.8, minZ: 19.2, maxZ: 20.5, deckMinY: 0.6, deckTop: 0.95 };
+/** Fisherman's Wharf timber deck & Fish Shop covered walkway extending over the northern harbour. */
+export const WHARF_DECK = { minX: 6.2, maxX: 17.8, minZ: -24.0, maxZ: -17.0 };
+export const FISH_SHOP_WALKWAY = { minX: 7.6, maxX: 16.0, minZ: -19.2, maxZ: -17.3, roofY: 3.1 };
 
 function footprintSolid(f: BuildingFootprint): Box3D {
   return box(`${f.id}-main`, f.minX, f.maxX, 0, f.height, f.minZ, f.maxZ, { occludesSight: true });
@@ -245,7 +253,110 @@ export const RED_HOUSE_INTERIOR: InteriorSpec = {
   },
 };
 
-const INTERIOR_SPECS: InteriorSpec[] = [RED_HOUSE_INTERIOR];
+/**
+ * Laundromat interior. The cat slips in through a dryer lint hatch on the
+ * camera-facing +X wall (z = 24.4); humans cannot follow.
+ * Inner room: x 11.75..17.75, z 20.75..26.25.
+ */
+export const LAUNDROMAT_INTERIOR: InteriorSpec = {
+  buildingId: 'laundromat',
+  label: 'Harbour Laundromat',
+  f: F.laundromat,
+  wallT: 0.25,
+  gaps: [{ face: '+x', at: 24.4, width: 0.85 }],
+  windows: [
+    { face: '-z', at: 12.9, y: 1.65, w: 1.8, h: 1.7 },
+    { face: '-z', at: 16.6, y: 1.65, w: 1.8, h: 1.7 },
+  ],
+  shadeFactor: 0.22,
+  props: [
+    { id: 'laundromat-dryers', kind: 'dryer-bank', minX: 11.8, maxX: 16.0, minZ: 20.75, maxZ: 21.65, h: 1.45, against: '-z' },
+    {
+      id: 'laundromat-washers',
+      kind: 'washer-bank',
+      minX: 11.75,
+      maxX: 12.55,
+      minZ: 22.1,
+      maxZ: 25.3,
+      h: 0.95,
+      against: '-x',
+      perch: { label: 'Washer Top', floor: { x: 13.2, z: 23.7 }, top: { x: 12.15, z: 23.7 } },
+    },
+    {
+      id: 'laundromat-folding-table',
+      kind: 'folding-table',
+      minX: 14.0,
+      maxX: 15.8,
+      minZ: 23.2,
+      maxZ: 24.1,
+      h: 0.82,
+      perch: { label: 'Folding Table', floor: { x: 14.9, z: 24.8 }, top: { x: 14.9, z: 23.65 } },
+    },
+    { id: 'laundromat-lamp', kind: 'lamp', minX: 11.85, maxX: 12.15, minZ: 25.7, maxZ: 26.0, h: 1.5, against: '-x', solid: false },
+  ],
+  landmark: {
+    id: 'landmark-laundromat-interior',
+    name: 'Harbour Laundromat',
+    description: 'A loose dryer lint hatch on the east wall opens into a steamy, humming room of glowing drums and warm folding tables.',
+    x: 14.8,
+    z: 23.5,
+    discoverRadius: 2.2,
+  },
+};
+
+/**
+ * Harbour Diner interior. The cat slips in through a torn screen vent on the
+ * camera-facing +X wall (z = 24.4); humans cannot follow.
+ * Inner room: x -11.75..-5.25, z 20.75..26.25.
+ */
+export const DINER_INTERIOR: InteriorSpec = {
+  buildingId: 'diner',
+  label: 'Harbour Diner',
+  f: F.diner,
+  wallT: 0.25,
+  gaps: [{ face: '+x', at: 24.4, width: 0.85 }],
+  windows: [
+    { face: '-z', at: -10.6, y: 1.65, w: 1.7, h: 1.7 },
+    { face: '-z', at: -6.4, y: 1.65, w: 1.7, h: 1.7 },
+  ],
+  shadeFactor: 0.24,
+  props: [
+    {
+      id: 'diner-counter',
+      kind: 'diner-counter',
+      minX: -10.8,
+      maxX: -6.2,
+      minZ: 21.7,
+      maxZ: 22.4,
+      h: 0.95,
+      against: '-z',
+      perch: { label: 'Diner Counter', floor: { x: -8.5, z: 23.1 }, top: { x: -8.5, z: 22.05 } },
+    },
+    { id: 'diner-jukebox', kind: 'jukebox', minX: -11.75, maxX: -11.05, minZ: 22.8, maxZ: 23.8, h: 1.55, against: '-x' },
+    {
+      id: 'diner-booth',
+      kind: 'diner-booth',
+      minX: -11.75,
+      maxX: -10.4,
+      minZ: 24.4,
+      maxZ: 25.9,
+      h: 0.5,
+      against: '-x',
+      perch: { label: 'Diner Booth', floor: { x: -9.8, z: 25.15 }, top: { x: -11.0, z: 25.15 } },
+    },
+    { id: 'diner-lamp', kind: 'lamp', minX: -11.65, maxX: -11.35, minZ: 20.85, maxZ: 21.15, h: 1.5, against: '-x', solid: false },
+  ],
+  landmark: {
+    id: 'landmark-diner-interior',
+    name: 'Harbour Diner',
+    description: 'A torn service screen on the east wall leads past the humming neon into a quiet diner of vinyl booths and chrome stools.',
+    x: -8.5,
+    z: 23.8,
+    discoverRadius: 2.2,
+  },
+};
+
+const INTERIOR_SPECS: InteriorSpec[] = [RED_HOUSE_INTERIOR, LAUNDROMAT_INTERIOR, DINER_INTERIOR];
 const INTERIOR_DATA = INTERIOR_SPECS.map(interiorWorldData);
 /** Footprint keys replaced by a hollow interior (their solid is built from wall slabs). */
 const HOLLOW_FOOTPRINT_IDS = new Set(INTERIOR_SPECS.map((s) => s.f.id));
@@ -333,6 +444,21 @@ export const HARBOUR_STREET_SOLIDS: Box3D[] = [
   // Back-yard clutter: wheelie bins behind the diner, garden shed behind the duplex
   box('diner-bins', -9.6, -8.2, 0, 1.07, 27.0, 27.65, { occludesSight: true }),
   box('duplex-shed', 22.6, 25.0, 0, 2.3, 26.95, 28.35, { occludesSight: true }),
+
+  // ========================
+  // FISHERMAN'S WHARF & FISH SHOP (north harbour edge)
+  // ========================
+  // Harbour water barriers keeping cat & humans on land outside the wharf deck
+  box('harbour-water-west', -46.5, WHARF_DECK.minX, 0, 2.0, -25.0, -17.0),
+  box('harbour-water-east', WHARF_DECK.maxX, 47.5, 0, 2.0, -25.0, -17.0),
+  box('harbour-water-north', WHARF_DECK.minX, WHARF_DECK.maxX, 0, 2.0, -25.0, WHARF_DECK.minZ),
+  footprintSolid(F.fishShop),
+  // Covered walkway timber posts
+  box('fish-shop-post-w', 7.72, 7.9, 0, FISH_SHOP_WALKWAY.roofY, -17.52, -17.34),
+  box('fish-shop-post-m', 11.71, 11.89, 0, FISH_SHOP_WALKWAY.roofY, -17.52, -17.34),
+  box('fish-shop-post-e', 15.72, 15.9, 0, FISH_SHOP_WALKWAY.roofY, -17.52, -17.34),
+  // Stacked fish crates (perch, top y = 0.72)
+  box('fish-crates', 16.2, 17.2, 0, 0.72, -21.2, -20.0, { occludesSight: true }),
 ];
 
 
@@ -343,6 +469,7 @@ export const HARBOUR_STREET_SURFACES: WalkableSurface[] = [
   { id: 'surface-cruiser-hood', minX: -28.4, maxX: -27.12, minZ: 9.7, maxZ: 11.4, elevation: 0.98, label: 'Cruiser Hood' },
   { id: 'surface-cruiser-roof', minX: -26.7, maxX: -24.05, minZ: 9.7, maxZ: 11.4, elevation: 1.58, label: 'Cruiser Roof' },
   { id: 'surface-diner-bins', minX: -9.6, maxX: -8.2, minZ: 27.0, maxZ: 27.65, elevation: 1.07, label: 'Wheelie Bins' },
+  { id: 'surface-fish-crates', minX: 16.2, maxX: 17.2, minZ: -21.2, maxZ: -20.0, elevation: 0.72, label: 'Fish Crates' },
   ...INTERIOR_DATA.flatMap((d) => d.surfaces),
 ];
 
@@ -360,6 +487,7 @@ export const HARBOUR_STREET_COVER: CoverZone[] = [
   { id: 'cover-diner-awning', label: 'Diner Awning', minX: -12.0, maxX: -5.0, minZ: 19.0, maxZ: 20.5, kind: 'awning', shadeFactor: 0.5 },
   { id: 'cover-red-porch', label: 'Red House Porch', minX: RED_HOUSE_PORCH.minX, maxX: RED_HOUSE_PORCH.maxX, minZ: RED_HOUSE_PORCH.minZ, maxZ: RED_HOUSE_PORCH.maxZ, kind: 'indoor', shadeFactor: 0.15 },
   { id: 'cover-corner-shop-awning', label: 'Corner Shop Awning', minX: 30.0, maxX: 36.0, minZ: 19.4, maxZ: 20.5, kind: 'awning', shadeFactor: 0.55 },
+  { id: 'cover-fish-shop-walkway', label: 'Fish Shop Walkway', minX: FISH_SHOP_WALKWAY.minX, maxX: FISH_SHOP_WALKWAY.maxX, minZ: FISH_SHOP_WALKWAY.minZ, maxZ: FISH_SHOP_WALKWAY.maxZ, kind: 'awning', shadeFactor: 0.4 },
   ...INTERIOR_DATA.flatMap((d) => d.cover),
 ];
 
@@ -384,6 +512,7 @@ export const HARBOUR_STREET_LAMPS: LampZone[] = [
   { id: 'lamp-firehall-bays', x: -39.2, y: 4.5, z: 8.0, radius: 5.0, intensity: 0.6, turnsOnAt: 120, color: 0xffb35a, castsLight: false },
   { id: 'lamp-hospital-canopy', x: 36.6, y: 3.4, z: 8.6, radius: 6.0, intensity: 0.9, turnsOnAt: 0, color: 0xe6eeff, castsLight: false },
   { id: 'lamp-diner-neon', x: -8.5, y: 3.3, z: 20.3, radius: 4.0, intensity: 0.5, turnsOnAt: 0, color: 0xff5a8a, castsLight: false },
+  { id: 'lamp-fish-shop', x: 11.8, y: 2.8, z: -17.5, radius: 4.5, intensity: 0.65, turnsOnAt: 120, color: 0xffb357, castsLight: false },
   ...STREETLAMP_POSTS.map(
     (p): LampZone => ({
       id: p.id,
@@ -405,6 +534,7 @@ export const HARBOUR_STREET_JUMPS: JumpLink[] = [
   ...perchLinks('firehall-bench', 'Bench', { x: -35.3, z: 1.1 }, { x: -34.2, y: 0.48, z: 1.1 }),
   ...perchLinks('hospital-bench', 'Bench', { x: 42.4, z: 8.4 }, { x: 42.4, y: 0.46, z: 7.45 }),
   ...perchLinks('diner-bins', 'Bins', { x: -8.9, z: 28.25 }, { x: -8.9, y: 1.07, z: 27.32 }),
+  ...perchLinks('fish-crates', 'Fish Crates', { x: 16.7, z: -19.2 }, { x: 16.7, y: 0.72, z: -20.6 }),
   // Police cruiser hood & roof traversal
   {
     id: 'jump-sidewalk-to-cruiser-hood',
@@ -514,5 +644,79 @@ export const HARBOUR_STREET_LANDMARKS: LandmarkDef[] = [
     z: 19.6,
     discoverRadius: 3.5,
   },
+  {
+    id: 'landmark-fish-shop',
+    name: 'Harbour Fish Shop & Wharf',
+    description: 'A weathered timber wharf jutting over the dark harbour water. The deep covered walkway stays dry when the squall hits.',
+    x: 11.8,
+    z: -18.2,
+    discoverRadius: 2.8,
+  },
   ...INTERIOR_DATA.flatMap((d) => d.landmarks),
+];
+
+/** Day 2 fallback bed (T7): Red House porch crawlspace, gated to Day 2+ so First Rain balance stays untouched. */
+export const HARBOUR_STREET_BEDS: BedDef[] = [
+  {
+    id: 'bed-red-house-porch',
+    name: 'Red House Porch Crawlspace',
+    landmarkId: 'landmark-red-house',
+    x: 7.0,
+    y: 0,
+    z: 19.9,
+    radius: 1.15,
+    minDay: 2,
+  },
+];
+
+/** Day 2 neighbour feeding bowl (T6): placed out by the Kind Neighbour at t = 30s on Day 2+. */
+export const HARBOUR_STREET_FOODS: FoodSourceDef[] = [
+  {
+    id: 'food-neighbour-bowl',
+    name: "Neighbour's Fish Bowl",
+    x: 10.4,
+    y: 0,
+    z: 19.8,
+    interactRadius: 1.25,
+    restoreAmount: 35,
+    guardedByShopkeeper: false,
+    scentTrail: [
+      { x: 10.4, z: 18.2 },
+      { x: 10.4, z: 19.0 },
+      { x: 10.4, z: 19.8 },
+    ],
+    isOutdoors: true,
+    minDay: 2,
+    availableAt: 30,
+  },
+];
+
+/** Generalised NPCs (T6): Kind Neighbour (scheduled feeding) and Yard Dog (scent patrol), active Day 2+. */
+export const HARBOUR_STREET_NPCS: NpcDef[] = [
+  {
+    id: 'npc-neighbour',
+    kind: 'neighbour',
+    spawn: { x: 10.4, z: 18.6 },
+    facing: 0,
+    minDay: 2,
+    feedsFoodId: 'food-neighbour-bowl',
+    feedAtSec: 30,
+    route: [
+      { x: 10.4, z: 18.6, pauseSeconds: 26, lookAngle: 0 },
+      { x: 10.4, z: 19.5, pauseSeconds: 6, lookAngle: 0 },
+      { x: 10.4, z: 18.6, pauseSeconds: 40, lookAngle: Math.PI },
+    ],
+  },
+  {
+    id: 'npc-yard-dog',
+    kind: 'dog',
+    spawn: { x: 21.0, z: 27.8 },
+    facing: Math.PI / 2,
+    minDay: 2,
+    scentRadius: 3.8,
+    route: [
+      { x: 21.0, z: 27.8, pauseSeconds: 3.0, lookAngle: Math.PI / 2 },
+      { x: 26.5, z: 27.8, pauseSeconds: 3.0, lookAngle: -Math.PI / 2 },
+    ],
+  },
 ];

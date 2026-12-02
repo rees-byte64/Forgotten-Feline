@@ -102,7 +102,7 @@ export class IsometricCameraRig {
     // Frame the cat with gentle space ahead to read the next crossing
     const lookAhead = 1.65;
     const tx = THREE.MathUtils.clamp(catX + Math.sin(catFacing) * lookAhead, -43.0, 44.0);
-    const tz = THREE.MathUtils.clamp(catZ + Math.cos(catFacing) * lookAhead, -13.5, 26.0);
+    const tz = THREE.MathUtils.clamp(catZ + Math.cos(catFacing) * lookAhead, -19.5, 26.0);
     const ty = catY * 0.45 + 0.4;
 
     this.desired.set(tx, ty, tz);

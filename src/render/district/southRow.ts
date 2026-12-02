@@ -7,7 +7,7 @@ import {
   SOUTH_ROW_FRONT_Z,
   type BuildingFootprint,
 } from '../../world/harbourStreet';
-import { RED_HOUSE_INTERIOR } from '../../world/harbourStreet';
+import { DINER_INTERIOR, LAUNDROMAT_INTERIOR, RED_HOUSE_INTERIOR } from '../../world/harbourStreet';
 import { innerRect } from '../../world/interiors';
 import type { OccluderBox } from '../occlusion';
 import type { TownKit } from '../townKit';
@@ -128,14 +128,28 @@ export function buildSouthRow(kit: TownKit): void {
     kit.addAO(cxs, 18.0, w + 0.8, 1.8, 0.033, 0.55);
   }
 
-  // ---------- Diner ----------
+  // ---------- Diner (enterable via +X torn screen vent) ----------
   {
-    const f = F.diner;
-    const { g, m } = shell('diner', f, 1.4);
+    const spec = DINER_INTERIOR;
+    const f = spec.f;
+    const key = 'diner';
+    const mk = (suffix: string): { g: THREE.Group; m: MatMap } => {
+      const g = new THREE.Group();
+      g.name = `Interior:${key}:${suffix}`;
+      kit.root.add(g);
+      const fadeKey = suffix === 'far' ? `${key}-far` : key;
+      return { g, m: (mat) => kit.fade(fadeKey, mat) };
+    };
+    const near = mk('near');
+    const far = mk('far');
+    const contents = new THREE.Group();
+    contents.name = `Interior:${key}:contents`;
+    kit.root.add(contents);
+
     buildFlatBlock(kit, {
       f,
-      parent: g,
-      m,
+      parent: near.g,
+      m: near.m,
       wall: d.stainless,
       street: '-z',
       shopWindows: [
@@ -155,17 +169,32 @@ export function buildSouthRow(kit: TownKit): void {
       awning: { mat: mats.awning, depth: 1.45 },
       roofUnits: true,
       backDoorX: -7.0,
+      hollow: { spec, far: far.g, mFar: far.m },
     });
-    // Red enamel band wrapping the visible faces
-    const band = m(d.redLamp);
-    kit.addBox(g, f.maxX - f.minX + 0.04, 0.22, 0.02, (f.minX + f.maxX) / 2, 1.05, f.maxZ + 0.01, band, false, false);
-    kit.addBox(g, 0.02, 0.22, f.maxZ - f.minZ + 0.04, f.maxX + 0.01, 1.05, (f.minZ + f.maxZ) / 2, band, false, false);
+    buildInterior(kit, spec, contents);
+    kit.registerInterior({
+      buildingId: spec.buildingId,
+      near: near.g,
+      nearKey: key,
+      far: far.g,
+      farKey: `${key}-far`,
+      contents,
+      occluders: [{ minX: f.minX, maxX: f.maxX, minY: 0, maxY: f.height + 1.4, minZ: f.minZ, maxZ: f.maxZ }],
+      inner: innerRect(spec),
+      roofY: f.height + 1.4,
+    });
+    // Red enamel band wrapping the visible faces (near group)
+    const band = near.m(d.redLamp);
+    kit.addBox(near.g, f.maxX - f.minX + 0.04, 0.22, 0.02, (f.minX + f.maxX) / 2, 1.05, f.maxZ + 0.01, band, false, false);
+    kit.addBox(near.g, 0.02, 0.22, f.maxZ - f.minZ + 0.04, f.maxX + 0.01, 1.05, (f.minZ + f.maxZ) / 2, band, false, false);
     // Double-sided neon roof sign — readable from the street and from the camera
     const neon = { fg: '#ff8fb5', bg: '#1a0c18', border: '#ff5a8a', glow: 1.6, font: 'Georgia, serif' };
-    kit.addBox(g, 3.4, 0.12, 0.12, -8.5, f.height + 0.55, SOUTH_ROW_FRONT_Z + 0.5, m(mats.darkMetal), false);
-    for (const px of [-9.9, -7.1]) kit.addBox(g, 0.08, 0.9, 0.08, px, f.height + 0.3, SOUTH_ROW_FRONT_Z + 0.5, m(mats.darkMetal), false);
-    addSign(kit, g, 'DINER', neon, -8.5, f.height + 1.1, SOUTH_ROW_FRONT_Z + 0.44, 3.2, 1.0, '-z', m);
-    addSign(kit, g, 'DINER', neon, -8.5, f.height + 1.1, SOUTH_ROW_FRONT_Z + 0.56, 3.2, 1.0, '+z', m);
+    kit.addBox(near.g, 3.4, 0.12, 0.12, -8.5, f.height + 0.55, SOUTH_ROW_FRONT_Z + 0.5, near.m(mats.darkMetal), false);
+    for (const px of [-9.9, -7.1]) kit.addBox(near.g, 0.08, 0.9, 0.08, px, f.height + 0.3, SOUTH_ROW_FRONT_Z + 0.5, near.m(mats.darkMetal), false);
+    addSign(kit, near.g, 'DINER', neon, -8.5, f.height + 1.1, SOUTH_ROW_FRONT_Z + 0.44, 3.2, 1.0, '-z', near.m);
+    addSign(kit, near.g, 'DINER', neon, -8.5, f.height + 1.1, SOUTH_ROW_FRONT_Z + 0.56, 3.2, 1.0, '+z', near.m);
+    // Dark AO under the east-wall cat gap
+    kit.addAO(f.maxX + 0.3, spec.gaps[0].at, 0.9, 1.3, 0.026, 0.8);
     // Wheelie bins out back (collision: diner-bins)
     for (const [bx, col] of [
       [-9.25, 0x2f5a3a],
@@ -329,14 +358,28 @@ export function buildSouthRow(kit: TownKit): void {
     }
   }
 
-  // ---------- Laundromat (steam puffs from the dryer vent) ----------
+  // ---------- Laundromat (enterable via +X lint hatch, steam puffs from roof vent) ----------
   {
-    const f = F.laundromat;
-    const { g, m } = shell('laundromat', f, 0.6);
+    const spec = LAUNDROMAT_INTERIOR;
+    const f = spec.f;
+    const key = 'laundromat';
+    const mk = (suffix: string): { g: THREE.Group; m: MatMap } => {
+      const g = new THREE.Group();
+      g.name = `Interior:${key}:${suffix}`;
+      kit.root.add(g);
+      const fadeKey = suffix === 'far' ? `${key}-far` : key;
+      return { g, m: (mat) => kit.fade(fadeKey, mat) };
+    };
+    const near = mk('near');
+    const far = mk('far');
+    const contents = new THREE.Group();
+    contents.name = `Interior:${key}:contents`;
+    kit.root.add(contents);
+
     buildFlatBlock(kit, {
       f,
-      parent: g,
-      m,
+      parent: near.g,
+      m: near.m,
       wall: d.paintedBlock,
       street: '-z',
       shopWindows: [
@@ -350,11 +393,25 @@ export function buildSouthRow(kit: TownKit): void {
       ],
       sideSign: { text: 'LAUNDROMAT', opts: { fg: '#e8f4ff', bg: '#2f5f9a', glow: 0.7, font: 'Arial, Helvetica, sans-serif' }, w: 3.6, h: 0.6, y: 3.3, z: 23.5 },
       backDoorX: 15.0,
+      hollow: { spec, far: far.g, mFar: far.m },
     });
+    buildInterior(kit, spec, contents);
+    kit.registerInterior({
+      buildingId: spec.buildingId,
+      near: near.g,
+      nearKey: key,
+      far: far.g,
+      farKey: `${key}-far`,
+      contents,
+      occluders: [{ minX: f.minX, maxX: f.maxX, minY: 0, maxY: f.height + 0.6, minZ: f.minZ, maxZ: f.maxZ }],
+      inner: innerRect(spec),
+      roofY: f.height + 0.6,
+    });
+    kit.addAO(f.maxX + 0.3, spec.gaps[0].at, 0.9, 1.3, 0.026, 0.8);
     const ventX = 16.5;
     const ventZ = 25.2;
-    kit.addCyl(g, 0.22, 0.22, 0.9, ventX, f.height + 0.45, ventZ, m(mats.darkMetal), 12);
-    kit.addCyl(g, 0.34, 0.3, 0.12, ventX, f.height + 0.95, ventZ, m(mats.darkMetal), 12, false);
+    kit.addCyl(near.g, 0.22, 0.22, 0.9, ventX, f.height + 0.45, ventZ, near.m(mats.darkMetal), 12);
+    kit.addCyl(near.g, 0.34, 0.3, 0.12, ventX, f.height + 0.95, ventZ, near.m(mats.darkMetal), 12, false);
     const puffMat = kit.trackMat(
       new THREE.MeshBasicMaterial({ color: 0xc8d2e0, map: kit.tex.glowTex, transparent: true, opacity: 0.3, depthWrite: false })
     );
