@@ -1,3 +1,20 @@
+export const CAT_RADIUS = 0.22;
+export const CAT_HEIGHT = 0.38;
+export const HUMAN_RADIUS = 0.32;
+export const HUMAN_HEIGHT = 1.75;
+export const DOG_RADIUS = 0.26;
+export const DOG_HEIGHT = 0.55;
+
+export interface BuildingFootprint {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Wall / eave height (m). Gabled roofs rise above this visually. */
+  height: number;
+}
+
 export interface Vec2 {
   x: number;
   z: number;
@@ -162,6 +179,7 @@ export interface NpcState {
   pauseTimer: number;
   active: boolean;
   hasFedToday: boolean;
+  distanceWalked: number;
 }
 
 export interface WorldDef {

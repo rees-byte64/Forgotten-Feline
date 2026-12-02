@@ -17,10 +17,38 @@ import {
   deriveStealthState,
   evaluateCatHiddenState,
 } from './stealth';
-import { consumeFoodPortion, stepSurvival, SURVIVAL_CONFIG } from './survival';
+import {
+  consumeFoodPortion,
+  isFoodAvailable,
+  stepSurvival,
+  SURVIVAL_CONFIG,
+} from './survival';
 import { evaluateWeather } from './weather';
 
 export const FIXED_DT = 1 / 60;
+
+function syncInitialPerception(world: WorldDef, state: SimulationState): void {
+  refreshCatShelter(world, state.cat);
+  state.cat.exposure = computeCatExposure(world, state.cat, state.simTime, state.weatherPhase);
+  const initHidden = evaluateCatHiddenState(
+    world,
+    state.cat,
+    state.shopkeeper,
+    state.doorsClosed
+  );
+  state.cat.hidden = initHidden.hidden;
+  state.cat.hiddenReason = initHidden.reason;
+  state.cat.stealthState = deriveStealthState(state.cat, state.shopkeeper, state.npcs);
+  state.interaction = selectInteraction(
+    world,
+    state.cat,
+    state.needs,
+    state.shopkeeper,
+    state.doorsClosed,
+    state.day,
+    state.simTime
+  );
+}
 
 export function createInitialSimulationState(
   world: WorldDef = FIRST_BLOCK,
@@ -112,26 +140,7 @@ export function createInitialSimulationState(
     },
   };
 
-  refreshCatShelter(world, state.cat);
-  state.cat.exposure = computeCatExposure(world, state.cat, 0, 'dry');
-  const initHidden = evaluateCatHiddenState(
-    world,
-    state.cat,
-    state.shopkeeper,
-    state.doorsClosed
-  );
-  state.cat.hidden = initHidden.hidden;
-  state.cat.hiddenReason = initHidden.reason;
-  state.cat.stealthState = deriveStealthState(state.cat, state.shopkeeper);
-  state.interaction = selectInteraction(
-    world,
-    state.cat,
-    state.needs,
-    state.shopkeeper,
-    state.doorsClosed,
-    state.day,
-    state.simTime
-  );
+  syncInitialPerception(world, state);
   return state;
 }
 
@@ -184,7 +193,7 @@ function updateOnboardingHints(world: WorldDef, state: SimulationState): void {
 
   if (!ob.learnedSniff && state.needs.ateCount === 0) {
     for (const food of world.foods) {
-      if (state.needs.foodConsumedIds.includes(food.id)) continue;
+      if (!isFoodAvailable(food, state.day, state.simTime, state.needs.foodConsumedIds)) continue;
       const d = Math.hypot(state.cat.x - food.x, state.cat.z - food.z);
       if (d < 10.0) {
         ob.activeHint = 'Hold Q (or Sniff) to follow food scents through the alley.';
@@ -371,6 +380,7 @@ export function stepSimulation(
     world,
     state.npcs,
     state.cat,
+    state.doorsClosed,
     state.simTime,
     state.day,
     dt
@@ -380,7 +390,7 @@ export function stepSimulation(
   }
 
   // Finalize unified stealth state after NPC awareness update
-  state.cat.stealthState = deriveStealthState(state.cat, state.shopkeeper);
+  state.cat.stealthState = deriveStealthState(state.cat, state.shopkeeper, state.npcs);
 
   // 5. Advance survival needs & check outcomes
   const survRes = stepSurvival(state.needs, state.cat, state.weatherPhase, dt);
@@ -416,6 +426,10 @@ export function advanceToNextDay(
   state.needs.ateCount = 0;
 
   // Wake cat up in place so exploration continues seamlessly
+  state.cat.vx = 0;
+  state.cat.vz = 0;
+  state.cat.sneaking = false;
+  state.cat.sniffing = false;
   state.cat.resting = false;
   state.cat.restingBedId = null;
   state.cat.pose = 'idle';
@@ -426,25 +440,20 @@ export function advanceToNextDay(
   state.shopkeeper.x = world.shopkeeper.spawn.x;
   state.shopkeeper.z = world.shopkeeper.spawn.z;
   state.shopkeeper.facing = world.shopkeeper.facing;
+  state.shopkeeper.headAngle = 0;
   state.shopkeeper.mode = 'ROUTINE';
   state.shopkeeper.suspicion = 0;
   state.shopkeeper.waypointIndex = 0;
   state.shopkeeper.pauseTimer = 0.5;
   state.shopkeeper.lastSeenPos = null;
   state.shopkeeper.approachTimer = 0;
+  state.shopkeeper.carryingBox = false;
+  state.shopkeeper.hasLineOfSight = false;
+  state.shopkeeper.distanceWalked = 0;
   state.npcs = createInitialNpcStates(world, state.day);
 
   state.statusMessage = `Day ${state.day} · New food & routes unlocked`;
   state.statusTimer = 3.5;
 
-  refreshCatShelter(world, state.cat);
-  state.interaction = selectInteraction(
-    world,
-    state.cat,
-    state.needs,
-    state.shopkeeper,
-    state.doorsClosed,
-    state.day,
-    state.simTime
-  );
+  syncInitialPerception(world, state);
 }

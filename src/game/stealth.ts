@@ -1,13 +1,19 @@
-import type {
-  CatState,
-  HiddenReason,
-  ShopkeeperState,
-  StealthState,
-  WeatherPhase,
-  WorldDef,
+import {
+  CAT_HEIGHT,
+  type CatState,
+  type HiddenReason,
+  type NpcState,
+  type ShopkeeperState,
+  type StealthState,
+  type WeatherPhase,
+  type WorldDef,
 } from '../world/types';
-import { getCoverZoneAt, hasClearLineOfSight, isSolidBlocking } from './collision';
-import { CAT_HEIGHT } from '../world/firstBlock';
+import {
+  distSqToBoxXZ,
+  getCoverZoneAt,
+  hasClearLineOfSight,
+  isSolidBlocking,
+} from './collision';
 import { normalizeAngle } from './math';
 
 export const STEALTH_CONFIG = {
@@ -77,7 +83,23 @@ export function isCrouchedBehindObstacle(
   npc: ShopkeeperState,
   doorsClosed: Record<string, boolean>
 ): boolean {
-  const margin = STEALTH_CONFIG.obstacleHideMargin;
+  const marginSq = STEALTH_CONFIG.obstacleHideMargin * STEALTH_CONFIG.obstacleHideMargin;
+  const clearToNpc = hasClearLineOfSight(
+    world,
+    { x: npc.x, z: npc.z },
+    { x: cat.x, z: cat.z },
+    doorsClosed,
+    cat.y
+  );
+
+  // Check whether the shopkeeper can actually look toward the cat right now
+  const dx = cat.x - npc.x;
+  const dz = cat.z - npc.z;
+  const distToNpc = Math.hypot(dx, dz);
+  const lookDir = npc.facing + npc.headAngle;
+  const npcFacingCat =
+    distToNpc <= STEALTH_CONFIG.humanSightRange &&
+    Math.abs(normalizeAngle(Math.atan2(dx, dz) - lookDir)) <= STEALTH_CONFIG.humanFovHalfRad;
 
   for (const box of world.solids) {
     if (!box.occludesSight) continue;
@@ -90,26 +112,15 @@ export function isCrouchedBehindObstacle(
       continue;
     }
 
-    const closestX = Math.max(box.minX, Math.min(cat.x, box.maxX));
-    const closestZ = Math.max(box.minZ, Math.min(cat.z, box.maxZ));
-    const dist = Math.hypot(cat.x - closestX, cat.z - closestZ);
+    const distSq = distSqToBoxXZ(cat.x, cat.z, box);
 
-    if (dist <= margin) {
-      // Check if the obstacle stands on the shopkeeper's side of the cat (or directly blocks LOS)
-      const clearToNpc = hasClearLineOfSight(
-        world,
-        { x: npc.x, z: npc.z },
-        { x: cat.x, z: cat.z },
-        doorsClosed,
-        cat.y
-      );
+    if (distSq <= marginSq) {
       if (!clearToNpc) {
         return true;
       }
 
-      // Also counts as hugging cover behind a prop if the prop is between the cat and the nearest lamp / open lane
-      // (i.e., cat is tucked right next to dumpster/crates/car and not standing out in bright spotlight)
-      if (dist <= 0.65 && cat.exposure <= 0.55) {
+      // Proximity hug-cover only conceals when the shopkeeper is not actively looking straight at the cat
+      if (!npcFacingCat && distSq <= 0.65 * 0.65 && cat.exposure <= 0.55) {
         return true;
       }
     }
@@ -170,14 +181,21 @@ export function evaluateCatHiddenState(
 }
 
 /**
- * Derives the unified player-facing stealth status from hidden state and NPC awareness.
+ * Derives the unified player-facing stealth status from hidden state and all active threat NPCs.
  */
 export function deriveStealthState(
   cat: CatState,
-  npc: ShopkeeperState
+  npc: ShopkeeperState,
+  extraNpcs: readonly NpcState[] = []
 ): StealthState {
   if (npc.mode === 'APPROACH') return 'spotted';
-  if (npc.mode === 'ALERT' || npc.suspicion > 0.14) return 'caution';
+  let caution = npc.mode === 'ALERT' || npc.suspicion > 0.14;
+  for (const extra of extraNpcs) {
+    if (!extra.active || extra.kind !== 'dog') continue;
+    if (extra.mode === 'APPROACH') return 'spotted';
+    if (extra.mode === 'ALERT' || extra.suspicion > 0.14) caution = true;
+  }
+  if (caution) return 'caution';
   if (cat.hidden) return 'hidden';
   return 'exposed';
 }

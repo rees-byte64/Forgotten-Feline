@@ -1,6 +1,7 @@
 import type {
   BedDef,
   Box3D,
+  BuildingFootprint,
   CoverZone,
   FoodSourceDef,
   InteriorVolume,
@@ -11,6 +12,8 @@ import type {
   WalkableSurface,
 } from './types';
 import { box, interiorWorldData, perchLinks, type InteriorSpec } from './interiors';
+
+export type { BuildingFootprint };
 
 /**
  * Harbour Street expansion — the street continues west (police station,
@@ -25,16 +28,6 @@ import { box, interiorWorldData, perchLinks, type InteriorSpec } from './interio
  * The footprints below are the single source of truth for both collision
  * and the renderer (src/render/district/*), so the two can never drift.
  */
-
-export interface BuildingFootprint {
-  id: string;
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-  /** Wall / eave height (m). Gabled roofs rise above this visually. */
-  height: number;
-}
 
 const fp = (
   id: string,
@@ -157,16 +150,27 @@ function vehicleSolids(v: VehicleSpot, hatchback = false): Box3D[] {
   const hx = alongX ? v.halfLength : v.halfWidth;
   const hz = alongX ? v.halfWidth : v.halfLength;
   const solids: Box3D[] = hatchback
-    ? [
-        box(`${v.id}-hood`, v.x - hx, v.x - 0.7, v.chassisMinY, 0.98, v.z - hz, v.z + hz, {
-          occludesSight: true,
-          blocksHuman: true,
-        }),
-        box(`${v.id}-chassis`, v.x - 0.7, v.x + hx, v.chassisMinY, 1.58, v.z - hz, v.z + hz, {
-          occludesSight: true,
-          blocksHuman: true,
-        }),
-      ]
+    ? alongX
+      ? [
+          box(`${v.id}-hood`, v.x - hx, v.x - 0.7, v.chassisMinY, 0.98, v.z - hz, v.z + hz, {
+            occludesSight: true,
+            blocksHuman: true,
+          }),
+          box(`${v.id}-chassis`, v.x - 0.7, v.x + hx, v.chassisMinY, 1.58, v.z - hz, v.z + hz, {
+            occludesSight: true,
+            blocksHuman: true,
+          }),
+        ]
+      : [
+          box(`${v.id}-hood`, v.x - hx, v.x + hx, v.chassisMinY, 0.98, v.z - hz, v.z - 0.7, {
+            occludesSight: true,
+            blocksHuman: true,
+          }),
+          box(`${v.id}-chassis`, v.x - hx, v.x + hx, v.chassisMinY, 1.58, v.z - 0.7, v.z + hz, {
+            occludesSight: true,
+            blocksHuman: true,
+          }),
+        ]
     : [
         box(`${v.id}-chassis`, v.x - hx, v.x + hx, v.chassisMinY, v.roofY, v.z - hz, v.z + hz, {
           occludesSight: true,
@@ -470,6 +474,7 @@ export const HARBOUR_STREET_SURFACES: WalkableSurface[] = [
   { id: 'surface-cruiser-roof', minX: -26.7, maxX: -24.05, minZ: 9.7, maxZ: 11.4, elevation: 1.58, label: 'Cruiser Roof' },
   { id: 'surface-diner-bins', minX: -9.6, maxX: -8.2, minZ: 27.0, maxZ: 27.65, elevation: 1.07, label: 'Wheelie Bins' },
   { id: 'surface-fish-crates', minX: 16.2, maxX: 17.2, minZ: -21.2, maxZ: -20.0, elevation: 0.72, label: 'Fish Crates' },
+  { id: 'surface-wharf-deck', minX: WHARF_DECK.minX, maxX: WHARF_DECK.maxX, minZ: WHARF_DECK.minZ, maxZ: WHARF_DECK.maxZ, elevation: 0, label: 'Wharf Deck' },
   ...INTERIOR_DATA.flatMap((d) => d.surfaces),
 ];
 
@@ -716,7 +721,11 @@ export const HARBOUR_STREET_NPCS: NpcDef[] = [
     scentRadius: 3.8,
     route: [
       { x: 21.0, z: 27.8, pauseSeconds: 3.0, lookAngle: Math.PI / 2 },
+      { x: 22.0, z: 28.68, pauseSeconds: 0.2 },
+      { x: 25.6, z: 28.68, pauseSeconds: 0.2 },
       { x: 26.5, z: 27.8, pauseSeconds: 3.0, lookAngle: -Math.PI / 2 },
+      { x: 25.6, z: 28.68, pauseSeconds: 0.2 },
+      { x: 22.0, z: 28.68, pauseSeconds: 0.2 },
     ],
   },
 ];

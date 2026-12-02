@@ -119,16 +119,15 @@ export function enhanceWetGround(
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-           float wgPatchR = wgNoise(vWetWorldPos.xz * 0.42) * 0.65 + wgNoise(vWetWorldPos.xz * 1.15) * 0.35;
-           float wgPoolR = mix(smoothstep(0.42, 0.72, wgPatchR) * uWetness, 1.0, uIsPuddle);
+           float wgPoolR = mix(smoothstep(0.42, 0.72, wgPatch) * uWetness, 1.0, uIsPuddle);
            roughnessFactor = mix(roughnessFactor, 0.06, wgPoolR * 0.85);`
         )
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
+           float wgRipGlint = 0.0;
+           float wgPoolN = mix(smoothstep(0.40, 0.70, wgPatch) * uWetness, 1.0, uIsPuddle);
            if (uRainIntensity > 0.04 && uQuality > 0.5) {
-             float wgPatchN = wgNoise(vWetWorldPos.xz * 0.42) * 0.65 + wgNoise(vWetWorldPos.xz * 1.15) * 0.35;
-             float wgPoolN = mix(smoothstep(0.40, 0.70, wgPatchN) * uWetness, 1.0, uIsPuddle);
              vec3 r1 = wgRippleLayer(vWetWorldPos.xz, uTime, 1.75, 0.0);
              vec3 r2 = wgRippleLayer(vWetWorldPos.xz + vec2(3.1, 1.7), uTime * 1.12, 2.65, 19.3);
              vec2 rip = (r1.xy + r2.xy * 0.75);
@@ -138,6 +137,7 @@ export function enhanceWetGround(
              }
              float amp = uRainIntensity * wgPoolN * uRippleScale * 0.24;
              normal = normalize(normal + vec3(rip.x * amp, 0.0, rip.y * amp));
+             wgRipGlint = (r1.z + r2.z * 0.7) * uRainIntensity * wgPoolN * uRippleScale;
            }`
         )
         .replace(
@@ -146,14 +146,10 @@ export function enhanceWetGround(
            // Subtle dusk-sky Fresnel sheen & bright raindrop ring glints on wet puddles
            float wgNdotV = clamp(dot(normalize(normal + vec3(1e-5)), normalize(vViewPosition + vec3(1e-5))), 0.0, 1.0);
            float wgFres = pow(max(0.0001, 1.0 - wgNdotV), 3.0);
-           float wgPatchE = wgNoise(vWetWorldPos.xz * 0.42) * 0.65 + wgNoise(vWetWorldPos.xz * 1.15) * 0.35;
-           float wgPoolE = mix(smoothstep(0.45, 0.74, wgPatchE) * uWetness, 1.0, uIsPuddle);
+           float wgPoolE = mix(smoothstep(0.45, 0.74, wgPatch) * uWetness, 1.0, uIsPuddle);
            totalEmissiveRadiance += vec3(0.08, 0.11, 0.19) * wgFres * wgPoolE * (0.45 + uWetness * 0.55);
-           if (uRainIntensity > 0.05 && uQuality > 0.5) {
-             vec3 rg1 = wgRippleLayer(vWetWorldPos.xz, uTime, 1.75, 0.0);
-             vec3 rg2 = wgRippleLayer(vWetWorldPos.xz + vec2(3.1, 1.7), uTime * 1.12, 2.65, 19.3);
-             float glint = (rg1.z + rg2.z * 0.7) * uRainIntensity * wgPoolE * uRippleScale;
-             totalEmissiveRadiance += vec3(0.32, 0.40, 0.56) * glint * 0.35;
+           if (wgRipGlint > 0.001) {
+             totalEmissiveRadiance += vec3(0.32, 0.40, 0.56) * wgRipGlint * 0.35;
            }`
         );
   };
@@ -279,7 +275,16 @@ export function createHarbourWaterMaterial(
         float inWharfZ = smoothstep(-24.0, -23.2, xz.y) * smoothstep(-17.4, -18.0, xz.y);
         float wharfEdge = inWharfX * inWharfZ * smoothstep(0.35, 0.72, foamNoise);
 
-        float foam = clamp(bulkheadFoam * 0.55 + wharfEdge * 0.28, 0.0, 0.72);
+        // Fisherman's Wharf shoreline & piling foam (x: 6.2..17.8, z: -24.0..-17.0)
+        float fishX = smoothstep(5.5, 6.2, xz.x) * smoothstep(18.5, 17.8, xz.x);
+        float fishZ = smoothstep(-24.7, -24.0, xz.y) * smoothstep(-17.0, -17.6, xz.y);
+        float fishBorder = max(
+          smoothstep(0.65, 0.05, abs(xz.x - 6.2)),
+          max(smoothstep(0.65, 0.05, abs(xz.x - 17.8)), smoothstep(0.65, 0.05, abs(xz.y - (-24.0))))
+        );
+        float fishFoam = fishX * fishZ * fishBorder * smoothstep(0.32, 0.7, foamNoise);
+
+        float foam = clamp(bulkheadFoam * 0.55 + wharfEdge * 0.28 + fishFoam * 0.42, 0.0, 0.72);
         col = mix(col, vec3(0.62, 0.72, 0.84), foam);
 
         // Linear distance fog matching scene.fog
@@ -346,8 +351,7 @@ export function enhanceRainSlickSurface(
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-           float rsUpR = smoothstep(0.15, 0.85, vSlickWorldNormal.y);
-           float rsWetR = uWetness * uSlickStrength * (0.25 + 0.75 * rsUpR);
+           float rsWetR = uWetness * uSlickStrength * (0.25 + 0.75 * rsUp);
            roughnessFactor = mix(roughnessFactor, 0.12, rsWetR * 0.75);`
         )
         .replace(

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { SimulationState, WorldDef } from '../world/types';
+import type { FoodSourceDef, SimulationState, WorldDef } from '../world/types';
 import type { ProceduralTextureSet } from './textures';
 import { getFoodScentRange } from '../game/stealth';
+import { isFoodAvailable } from '../game/survival';
+import { WHARF_DECK } from '../world/harbourStreet';
 import { isOccludedByBox, type OccluderBox } from './occlusion';
 import type { FadeRegistration, SignOptions, TownKit } from './townKit';
 import { buildStreetscape } from './district/streetscape';
@@ -113,12 +115,17 @@ export function createTownVisual(
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const localTextures: THREE.Texture[] = [];
+  const instancedMeshes: THREE.InstancedMesh[] = [];
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
     return g;
   };
   const trackMat = <T extends THREE.Material>(m: T): T => {
     materials.push(m);
+    return m;
+  };
+  const trackInstanced = <T extends THREE.InstancedMesh>(m: T): T => {
+    instancedMeshes.push(m);
     return m;
   };
 
@@ -1781,6 +1788,29 @@ export function createTownVisual(
     foodMeshes.set('food-yard-bowl', foodBGroup);
   }
 
+  // Day 2 Neighbour's fish bowl on the south sidewalk edge (10.4, 19.8)
+  {
+    const foodNGroup = new THREE.Group();
+    foodNGroup.position.set(10.4, 0.02, 19.8);
+    const bowl = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.24, 0.17, 0.12, 18)),
+      std({ color: 0xb85a3a, roughness: 0.28, metalness: 0.08 })
+    );
+    bowl.position.y = 0.06;
+    bowl.castShadow = true;
+    foodNGroup.add(bowl);
+    const fishBits = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 14)),
+      std({ color: 0xd9a066, emissive: 0x6b3a18, emissiveIntensity: 0.4, roughness: 0.75 })
+    );
+    fishBits.position.y = 0.11;
+    foodNGroup.add(fishBits);
+    foodNGroup.visible = false;
+    root.add(foodNGroup);
+    foodMeshes.set('food-neighbour-bowl', foodNGroup);
+  }
+  const foodDefById = new Map<string, FoodSourceDef>(world.foods.map((f) => [f.id, f]));
+
   // ========================================================
   // 10. SWITCHED WARM LAMPS (gameplay schedule) + fixtures, pools & reflections
   // ========================================================
@@ -2158,6 +2188,7 @@ export function createTownVisual(
     },
     trackGeo,
     trackMat,
+    trackInstanced,
     std,
     additive,
     worldUV,
@@ -2259,7 +2290,7 @@ export function createTownVisual(
     const pg = new THREE.ExtrudeGeometry(ps, { depth: 0.024, bevelEnabled: false });
     pg.translate(0, 0, -0.012);
     pg.rotateY(Math.PI / 2);
-    const pickets = new THREE.InstancedMesh(trackGeo(pg), picketMat, picketSpecs.length);
+    const pickets = trackInstanced(new THREE.InstancedMesh(trackGeo(pg), picketMat, picketSpecs.length));
     const base = new THREE.Color(0xdcd7cb);
     picketSpecs.forEach((p, i) => {
       _dummyObj.position.set(p.x, 0, p.z);
@@ -2275,7 +2306,7 @@ export function createTownVisual(
     root.add(pickets);
 
     const railGeo = trackGeo(new THREE.BoxGeometry(0.05, 0.07, 1));
-    const rails = new THREE.InstancedMesh(railGeo, picketMat, railSpecs.length);
+    const rails = trackInstanced(new THREE.InstancedMesh(railGeo, picketMat, railSpecs.length));
     railSpecs.forEach((r, i) => {
       _dummyObj.position.set(r.x, r.y, r.z);
       _dummyObj.rotation.set(0, r.rot, 0);
@@ -2288,9 +2319,9 @@ export function createTownVisual(
     root.add(rails);
 
     const postGeo = trackGeo(new THREE.BoxGeometry(0.1, 1, 0.1));
-    const posts = new THREE.InstancedMesh(postGeo, picketMat, postSpecs.length);
+    const posts = trackInstanced(new THREE.InstancedMesh(postGeo, picketMat, postSpecs.length));
     const capGeo = trackGeo(new THREE.ConeGeometry(0.1, 0.1, 4));
-    const caps = new THREE.InstancedMesh(capGeo, picketMat, postSpecs.length);
+    const caps = trackInstanced(new THREE.InstancedMesh(capGeo, picketMat, postSpecs.length));
     postSpecs.forEach((p, i) => {
       _dummyObj.position.set(p.x, p.h / 2, p.z);
       _dummyObj.rotation.set(0, 0, 0);
@@ -2311,7 +2342,7 @@ export function createTownVisual(
   }
 
   {
-    const berries = new THREE.InstancedMesh(trackGeo(new THREE.SphereGeometry(0.05, 6, 5)), berryMat, berrySpecs.length);
+    const berries = trackInstanced(new THREE.InstancedMesh(trackGeo(new THREE.SphereGeometry(0.05, 6, 5)), berryMat, berrySpecs.length));
     berrySpecs.forEach(([x, y, z], i) => {
       _dummyObj.position.set(x, y, z);
       _dummyObj.rotation.set(0, 0, 0);
@@ -2371,7 +2402,7 @@ export function createTownVisual(
       for (let i = 0; i < n; i++) leafSpots.push([x0 + rnd() * (x1 - x0), y, z0 + rnd() * (z1 - z0)]);
     }
   }
-  const leafMesh = new THREE.InstancedMesh(leafGeo, leafMat, leafSpots.length);
+  const leafMesh = trackInstanced(new THREE.InstancedMesh(leafGeo, leafMat, leafSpots.length));
   const leafColors = [new THREE.Color(0xd8501f), new THREE.Color(0xbb2f1e), new THREE.Color(0xe88a2a), new THREE.Color(0xa62a1c)];
   leafSpots.forEach(([x, y, z], i) => {
     _dummyObj.position.set(x, y, z);
@@ -2406,8 +2437,7 @@ export function createTownVisual(
   );
   const scentWispGeo = trackGeo(new THREE.PlaneGeometry(0.5, 0.5));
   const scentEntries: {
-    foodId: string;
-    isOutdoors: boolean;
+    foodDef: FoodSourceDef;
     x: number;
     z: number;
     phase: number;
@@ -2420,7 +2450,7 @@ export function createTownVisual(
       m.visible = false;
       m.renderOrder = 5;
       scentGroup.add(m);
-      scentEntries.push({ foodId: food.id, isOutdoors: food.isOutdoors, x: pt.x, z: pt.z, phase: idx * 0.85, mesh: m });
+      scentEntries.push({ foodDef: food, x: pt.x, z: pt.z, phase: idx * 0.85, mesh: m });
     });
   }
 
@@ -2453,7 +2483,7 @@ export function createTownVisual(
       fog: false,
     })
   );
-  const rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, RAIN_COUNT);
+  const rainMesh = trackInstanced(new THREE.InstancedMesh(rainGeo, rainMat, RAIN_COUNT));
   rainMesh.frustumCulled = false;
   rainMesh.visible = false;
   root.add(rainMesh);
@@ -2482,7 +2512,7 @@ export function createTownVisual(
       blending: THREE.AdditiveBlending,
     })
   );
-  const splashMesh = new THREE.InstancedMesh(splashGeo, splashMat, SPLASH_COUNT);
+  const splashMesh = trackInstanced(new THREE.InstancedMesh(splashGeo, splashMat, SPLASH_COUNT));
   splashMesh.frustumCulled = false;
   splashMesh.visible = false;
   splashMesh.renderOrder = 4;
@@ -2498,7 +2528,11 @@ export function createTownVisual(
   function isSplashBlocked(x: number, z: number): boolean {
     for (const s of tallSolids) if (x > s.minX && x < s.maxX && z > s.minZ && z < s.maxZ) return true;
     for (const c of roofCovers) if (x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) return true;
-    return z < -17.2; // harbour water
+    if (z < -17.2) {
+      const onWharf = x >= WHARF_DECK.minX && x <= WHARF_DECK.maxX && z >= WHARF_DECK.minZ && z <= WHARF_DECK.maxZ;
+      return !onWharf;
+    }
+    return false;
   }
 
   // Interior fade alpha state
@@ -2700,9 +2734,12 @@ export function createTownVisual(
 
     for (const hook of updateHooks) hook(state, time, dt);
 
-    // 5. Food visibility (disappear once eaten)
+    // 5. Food visibility (available by day/schedule and disappear once eaten)
     for (const [id, group] of foodMeshes.entries()) {
-      group.visible = !state.needs.foodConsumedIds.includes(id);
+      const def = foodDefById.get(id);
+      group.visible = def
+        ? isFoodAvailable(def, state.day, state.simTime, state.needs.foodConsumedIds)
+        : !state.needs.foodConsumedIds.includes(id);
     }
 
     // 6. Gentle harbour boat bobbing
@@ -2714,11 +2751,11 @@ export function createTownVisual(
     // 7. Food scent wisps while Sniff is held (camera-facing glows)
     const showSniff = state.cat.sniffing && !state.cat.resting;
     for (const w of scentEntries) {
-      if (!showSniff || state.needs.foodConsumedIds.includes(w.foodId)) {
+      if (!showSniff || !isFoodAvailable(w.foodDef, state.day, state.simTime, state.needs.foodConsumedIds)) {
         w.mesh.visible = false;
         continue;
       }
-      const range = getFoodScentRange(w.isOutdoors, state.weatherPhase);
+      const range = getFoodScentRange(w.foodDef.isOutdoors, state.weatherPhase);
       const dist = Math.hypot(state.cat.x - w.x, state.cat.z - w.z);
       if (dist <= range) {
         w.mesh.visible = true;
@@ -2834,11 +2871,9 @@ export function createTownVisual(
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       for (const t of localTextures) t.dispose();
+      for (const im of instancedMeshes) im.dispose();
       lampCones.dispose();
       harbourMist.dispose();
-      rainMesh.dispose();
-      splashMesh.dispose();
-      leafMesh.dispose();
     },
   };
 }

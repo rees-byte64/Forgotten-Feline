@@ -18,6 +18,7 @@ export class ControlsManager {
   private onPauseCallback: (() => void) | null = null;
   private onMuteCallback: (() => void) | null = null;
   private onStartKeyCallback: (() => void) | null = null;
+  private isGameplayActive: () => boolean;
 
   private boundKeyDown: (e: KeyboardEvent) => void;
   private boundKeyUp: (e: KeyboardEvent) => void;
@@ -28,10 +29,12 @@ export class ControlsManager {
     onPause?: () => void;
     onMute?: () => void;
     onStartKey?: () => void;
+    isGameplayActive?: () => boolean;
   }) {
     this.onPauseCallback = callbacks?.onPause ?? null;
     this.onMuteCallback = callbacks?.onMute ?? null;
     this.onStartKeyCallback = callbacks?.onStartKey ?? null;
+    this.isGameplayActive = callbacks?.isGameplayActive ?? (() => true);
 
     this.boundKeyDown = (e: KeyboardEvent) => this.handleKeyDown(e);
     this.boundKeyUp = (e: KeyboardEvent) => this.handleKeyUp(e);
@@ -99,20 +102,30 @@ export class ControlsManager {
 
   private handleKeyDown(e: KeyboardEvent): void {
     const code = e.code;
+    const active = this.isGameplayActive();
+    const target = e.target as HTMLElement | null;
+    const inFormControl =
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      target instanceof HTMLButtonElement;
 
-    // Prevent page scroll on arrows / space
+    // Prevent page scroll on arrows / space only during active gameplay (never hijack modal sliders/buttons)
     if (
-      code === 'ArrowUp' ||
-      code === 'ArrowDown' ||
-      code === 'ArrowLeft' ||
-      code === 'ArrowRight' ||
-      code === 'Space'
+      active &&
+      (code === 'ArrowUp' ||
+        code === 'ArrowDown' ||
+        code === 'ArrowLeft' ||
+        code === 'ArrowRight' ||
+        code === 'Space')
     ) {
       e.preventDefault();
     }
 
     const isRepeat = e.repeat || this.keys.has(code);
-    this.keys.add(code);
+    if (active) {
+      this.keys.add(code);
+    }
 
     if (isRepeat) return;
 
@@ -126,13 +139,14 @@ export class ControlsManager {
       return;
     }
 
-    if (code === 'Enter') {
+    if (!active && !inFormControl && (code === 'Enter' || code === 'Space')) {
       this.onStartKeyCallback?.();
       return;
     }
 
+    if (!active) return;
+
     if (code === 'Space') {
-      this.onStartKeyCallback?.();
       this.jumpQueued = true;
       return;
     }

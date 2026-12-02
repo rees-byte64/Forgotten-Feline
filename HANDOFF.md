@@ -18,18 +18,19 @@ Read this before changing anything. It covers the current state of the game, how
 | 2 First Rain end to end (needs, weather, food, beds, HUD, retry) | Done |
 | 3 Shopkeeper, lamps, suspicion, scent, closing door | Done |
 | 4 Save discoveries (landmark journal, settings) | Done |
-| **Harbour Street expansion** (not in the brief; added on request) | **Done**. See below |
-| 5 Make the town worth revisiting (fish shop, enterable house, neighbour, dog, day cycle, second storm) | **Not started**. See §9 |
-| 6 Polish (animation, audio, menus, mobile perf) | **Not started**. See §9 |
+| **Harbour Street & Wharf expansion** | **Done**. See below |
+| 5 Make the town worth revisiting (fish shop, enterable interiors, neighbour, dog, day cycle, Day 2+) | **Done**. See §9 |
+| 6 Polish (animation, audio, menus, mobile perf) | **In progress**. See §9 |
 
-**Enterable interiors (phase 0, in progress):** the **red house** (south row) now has a real kitchen. The cat slips in through a broken cellar window on its +X wall; humans cannot. It is dry, indoor cover only (no bed, no food). The shared pipeline is in place; the remaining buildings are still solid boxes. See §7 "Add an enterable interior (hollow shell)" and the roadmap below it.
+**Enterable interiors (hollow shell):** the **red house** (cellar window), **laundromat** (lint hatch), and **diner** (torn screen vent) all have full procedural interiors on the south row. The cat slips in through a camera-facing (+X) lintel gap; humans cannot. They provide dry indoor cover (no bed, no food). See §7 "Add an enterable interior (hollow shell)".
 
-**The Harbour Street expansion** (latest commit on `ccr-a33aa75b-629q16`) added:
-- **West end:** a police station with a parked cruiser the cat can crawl under, and a firehall whose open bays the cat can enter, with a fire engine to crawl under.
+**The Harbour Street & Milestone 5 expansion** added:
+- **West end:** a police station with a parked cruiser the cat can climb/crawl under, and a firehall whose open bays the cat can enter, with a fire engine to crawl under.
 - **East end:** a yellow saltbox house, and a three-storey hospital with an emergency canopy and an ambulance to crawl under.
-- **South side of the street:** a post office, diner, laundromat, corner mart, four houses (the red one has a porch crawlspace), a bus shelter, and back yards.
-- **Totals:** 5 new landmarks (12 in all), 9 cover zones, 3 jump perches, and 12 lamp zones, 8 of which are switched streetlamps.
-- **Unchanged:** no food, beds or NPCs were added, and First Rain's original positions are untouched. The expansion is optional exploration.
+- **South side of the street:** a post office, diner (enterable), sage saltbox, red house (enterable + Day 2 porch crawlspace bed + neighbour's Day 2 fish bowl nearby), laundromat (enterable), duplex (with Day 2 yard dog), corner mart, white house, bus shelter, and back yards.
+- **North wharf:** Fisherman's Wharf & Fish Shop with a covered walkway, crates perch, and harbour water barriers.
+- **Totals:** 16 landmarks, 20 cover zones, 21 walkable surfaces, 60 jump links, 17 lamp zones (13 switched), 3 food sources, 3 beds, and 3 NPCs (shopkeeper + Day 2 neighbour & yard dog).
+- **First Rain balance preserved:** Day 2 foods (`food-neighbour-bowl`), beds (`bed-red-house-porch`), and extra NPCs (`npc-neighbour`, `npc-yard-dog`) are gated to `day >= 2` so First Rain runs keep their original routes and tuning.
 
 ---
 
@@ -38,14 +39,14 @@ Read this before changing anything. It covers the current state of the game, how
 ```sh
 bun install                         # bun.lock is the lockfile (npm also works)
 npm run dev                         # next dev → http://localhost:3000
-bun test src/game/simulation.test.ts   # 18 tests, ~0.8 s  (there is no "test" npm script yet — see task T1)
-npx tsc --noEmit                    # see "known tsc noise" below
-npx eslint src
-npx next build                      # production build (output: standalone)
+bun test src/game/simulation.test.ts   # 30 tests (or `npm run test:node` via Node 22)
+npx tsc --noEmit                    # 0 errors
+npx eslint src app
+npx next build                      # production build (standalone locally, static export with GITHUB_PAGES=true)
 ```
 
-- **`tsc`:** currently clean (0 errors, checked with the incremental cache deleted). The 4 `TS2367` narrowing errors this file used to list no longer reproduce. Any error is yours.
-- **Production server:** `next.config.ts` uses `output: 'standalone'`, so `next start` prints a warning but still works. If you rebuild while a server is running, **kill the old `next-server` process first**. Otherwise it serves stale chunk names and the page never boots.
+- **`tsc`:** clean (0 errors). Any error is yours.
+- **Production server:** `next.config.ts` uses `output: 'standalone'` locally and `output: 'export'` when `GITHUB_PAGES=true` (used by `.github/workflows/deploy-pages.yml`). If you rebuild standalone while a server is running, **kill the old `next-server` process first**. Otherwise it serves stale chunk names and the page never boots.
 - **`?autostart=1`:** skips the title screen.
 
 ### Browser verification (Playwright; Chromium is pre-installed in the cloud container)
@@ -72,32 +73,34 @@ The simulation is **pure TypeScript with no DOM or three.js**. The renderer only
 
 | Path | Responsibility |
 |---|---|
-| `src/world/types.ts` | All shared types: `WorldDef`, `Box3D`, `CoverZone`, `LampZone`, `SimulationState`, … |
+| `src/world/types.ts` | Shared types + actor constants (`CAT_RADIUS`, `CAT_HEIGHT`, `HUMAN_RADIUS`, `HUMAN_HEIGHT`, `DOG_RADIUS`, `DOG_HEIGHT`, `BuildingFootprint`, `WorldDef`, `SimulationState`, …) |
 | `src/world/firstBlock.ts` | `FIRST_BLOCK: WorldDef`, the original block. Harbour Street arrays are spread into the end of each list |
 | `src/world/interiors.ts` | `InteriorSpec` (walls, cat gaps, props) → `interiorWorldData()` gives solids, perch surfaces and jump links, indoor cover, interior volumes and landmark. `wallSlabs`/`gapRects`/`innerRect` are also used by the renderer |
-| `src/world/harbourStreet.ts` | Expansion data. `HARBOUR_STREET_FOOTPRINTS` is the **single source of truth** for building boxes, used by both collision and rendering. Also vehicle spots, canopy/bay/shelter/porch extents, solids, surfaces, cover, interiors, lamps, jumps and landmarks |
-| `src/game/simulation.ts` | `createInitialSimulationState`, `stepSimulation` (fixed 60 Hz), goal banner text |
+| `src/world/harbourStreet.ts` | Expansion data. `HARBOUR_STREET_FOOTPRINTS` is the **single source of truth** for building boxes, used by both collision and rendering. Also vehicle spots, canopy/bay/shelter/porch/wharf extents, solids, surfaces, cover, interiors, lamps, jumps, Day 2 beds/foods/NPCs, and landmarks |
+| `src/game/simulation.ts` | `createInitialSimulationState`, `stepSimulation` (fixed 60 Hz), `advanceToNextDay`, goal banner text |
+| `src/game/titleShowcase.ts` | Title screen visual showcase state and sidewalk prowl animation |
 | `src/game/cat.ts` | Movement, jump-link selection, interaction targeting, shelter refresh |
 | `src/game/collision.ts` | `isPositionValid`, sliding movement, surfaces, `isJumpPathClear`, `getCoverZoneAt`, `getInsideBuildingIds`, line of sight |
 | `src/game/weather.ts` | Deterministic storm schedule |
-| `src/game/survival.ts` | Hunger, warmth, wetness, outcome |
-| `src/game/stealth.ts` | Exposure, hidden state, shopkeeper sight, scent range |
-| `src/game/npc.ts` | Shopkeeper state machine (`ROUTINE → ALERT → APPROACH → RETURN`) |
-| `src/save/progress.ts` | Versioned `localStorage` record `forgotten-feline:progress` |
+| `src/game/survival.ts` | Hunger, warmth, wetness, food availability (`isFoodAvailable`), outcome |
+| `src/game/stealth.ts` | Exposure, hidden state, shopkeeper sight, unified `deriveStealthState`, scent range |
+| `src/game/npc.ts` | Shopkeeper state machine (`ROUTINE → ALERT → APPROACH → RETURN`) + `stepExtraNpcs` (neighbour feeding, yard dog scent/chase) |
+| `src/save/progress.ts` | Versioned `localStorage` record `forgotten-feline:progress` (v2 with v1 migration) |
 | `src/input/controls.ts` | Keyboard and touch input combined into one `InputSnapshot` |
 | `src/render/createTown.ts` | Builds the whole town and runs the per-frame visual update. Owns lights, shared materials, geometry helpers, the fade registry, lamps, rain, leaves, scent wisps, and static batching. Builds the **`TownKit`** and calls the district builders |
 | `src/render/townKit.ts` | The `TownKit` interface: every helper and shared material a district module may use |
 | `src/render/district/archetypes.ts` | Shared district materials (`districtMats`), `buildGableHouse`, `buildFlatBlock`, `addSign`, `windowFor` |
-| `src/render/district/{streetscape,civicWest,civicEast,southRow}.ts` | The Harbour Street builders |
+| `src/render/district/{streetscape,civicWest,civicEast,southRow,wharf}.ts` | The Harbour Street & Fisherman's Wharf builders |
 | `src/render/district/interiors.ts` | `buildInterior(kit, spec, contents)`: layered passes (surfaces → windows → furniture → grounding → life). Procedural seeded textures (floorboards, wallpaper, beadboard, gingham, night view, rain glass, art atlas), `InteriorSpec.windows`, and one instanced FX draw call (steam, dust motes, drip ring) |
 | `src/render/occlusion.ts` | `isOccludedByBox`: an exact, three.js-free camera-occlusion test (see §4) |
 | `src/render/textures.ts` | All procedural `CanvasTexture`s. **There are no external image assets** |
-| `src/render/camera.ts` | Ortho iso rig. The follow clamp is x −43..44, z −13.5..26 |
+| `src/render/camera.ts` | Ortho iso rig. The follow clamp is x −43..44, z −19.5..26 |
 | `src/render/createCat.ts` | The player cat: **one skinned coat mesh** over a bone rig (see invariant 16). Loft, sculpt and hair generators, fur-rim and pupil shader hooks, pose animation and foot planting |
+| `src/render/createExtraNpcs.ts` | Lightweight procedural diorama visuals for Day 2+ NPCs (`neighbour` and `dog`) |
 | `src/render/characterTextures.ts` | Procedural cat fur / iris and shopkeeper fabric textures |
 | `createShopkeeper.ts`, `renderer.ts` | Shopkeeper mesh and the WebGL renderer setup |
 | `src/components/*.tsx` | React HUD, title and modals. `ForgottenFelineGame.tsx` owns the loop and the test handle |
-| `src/game/simulation.test.ts` | `node:test`-style tests, run with `bun test` |
+| `src/game/simulation.test.ts` | `node:test`-style tests, run with `bun test` or `npm run test:node` |
 
 ---
 
@@ -113,22 +116,21 @@ The simulation is **pure TypeScript with no DOM or three.js**. The renderer only
    - **Cat-only gap in a wall:** a lintel solid with `minY ≈ 0.56–0.58`, `blocksHuman: true` and `occludesSight: false`. See the garage siding gap.
    - **Glass:** a solid without `occludesSight`.
    - **Overhead visuals don't need solids.** Door headers above head height are visual-only. A solid with `occludesSight` blocks sight in 2D regardless of height, so a header solid would wrongly block the shopkeeper's view.
-6. **Every perch is a pair of `JumpLink`s** (up and down) **plus a `WalkableSurface`** whose elevation equals the solid's `maxY`. `perchLinks()` in `harbourStreet.ts` does this for you. The test checks that every link's arc is clear.
-7. **Cover ordering:** `getCoverZoneAt` keeps the *first* match of a given kind. List tight zones (under a vehicle) **before** the larger zones around them. `indoor` beats `awning`.
+6. **Every perch is a pair of `JumpLink`s** (up and down) **plus a `WalkableSurface`** whose elevation equals the solid's `maxY`. `perchLinks()` in `src/world/interiors.ts` does this for you. The test checks that every link's arc is clear and every elevated landing hits a matching surface.
+7. **Cover ordering:** `getCoverZoneAt` keeps `'indoor'` over `'awning'`, and breaks same-kind ties by lowest `shadeFactor`. Listing tight zones (under a vehicle) before larger zones is still good practice, though the tie-breaker enforces it automatically.
 8. **Lamps:** every `LampZone` affects stealth exposure. Set `castsLight: false` on new lamps. They still glow (pool, halo, bulb, reflection) but add **no `PointLight`**: each real light costs shader time on every lit material. Only the original four lamps cast real light.
-9. **The cat is the player's only body in the world.** The shopkeeper is the only NPC. `WorldDef.shopkeeper` is a single object today (see T6).
+9. **NPCs:** `WorldDef.shopkeeper` drives the Corner Store clerk, while `WorldDef.npcs` holds generalised Day 2+ NPCs (`npc-neighbour`, `npc-yard-dog`), rendered by `src/render/createExtraNpcs.ts`.
 
 **Rendering**
-10. **Track every resource.** Create geometry and materials through the kit (`trackGeo`, `trackMat`, `std`, `additive`, `makeSignTexture`, `trackTexture`) so `dispose()` frees them.
+10. **Track every resource.** Create geometry, materials, textures, and `InstancedMesh`es through the kit (`trackGeo`, `trackMat`, `trackInstanced`, `std`, `additive`, `makeSignTexture`, `trackTexture`) so `dispose()` frees them.
 11. **No per-frame allocation** in `update()` or `kit.onUpdate` hooks. Reuse the module-scope scratch objects. Closures created once at build time are fine.
 12. **Static batching:** after building, `mergeStatic` merges every non-instanced mesh by material, shadow flags and render order. Root batches are split into three street cells: west (x < −21.5), centre, and east (x > 21.5).
     - Anything that **moves or animates** must be a direct child of `root` registered with `kit.markDynamic(obj)`. Otherwise it gets baked into a batch and freezes.
     - Animate it with `kit.onUpdate(fn)`.
 13. **Fades:** `kit.fade(key, mat)` returns a fadeable clone. Register the group that uses those clones:
     - **Interiors:** `kit.registerFade({ key, group, minAlpha: 0.12, hideWhenFaded: true, isActive: st => st.cat.insideBuildings.includes(id) })`. This also needs an `InteriorVolume` with a matching `buildingId`.
-    - **Occluders:** `kit.registerOccluderFade(key, group, [box])`. The shell ghosts to 0.18 opacity while it would hide the cat.
-    - **Occlusion maths:** the view ray is exactly (1, 1, 1), so a point P is hidden by box B iff `[B.min−P, B.max−P]` intersected across all three axes and with `[0, ∞)` is non-empty. A padding of 0.5 m starts the fade a little early.
-    - **Inconsistency to know about:** the original blue house and second house do **not** occlusion-fade. They rely on the cat's silhouette cue instead. See T9.
+    - **Occluders:** `kit.registerOccluderFade(key, group, [box])`. All main buildings (including original block buildings and Harbour Street buildings) fade to `OCCLUDER_MIN_ALPHA` (`0.065`) when they would hide the cat.
+    - **Occlusion maths:** the view ray is exactly (1, 1, 1), so a point P is hidden by box B iff `[B.min−P, B.max−P]` intersected across all three axes and with `[0, ∞)` is non-empty. A padding of 0.5–0.8 m starts the fade a little early.
 14. **World-scale UVs:** a material made with `std(params, tile)` gets planar UVs of `tile` metres per repeat whenever it is used with `addBox` or `addPlane`. Never set `texture.repeat` for those textures.
 15. **Wet reflections** (`kit.addReflection`) land at about (x + h, z + h) from the light. Only add them where that point is wet asphalt or pavement.
 16. **The cat is one skinned mesh.** Every coat part (torso+neck loft, sculpted head, ear shells, lids, one continuous loft per leg, paws, tail) is merged by `SkinnedGeometryBuilder` into a single `SkinnedMesh`, bound to the rig that `update()` animates (`bodyGroup`, `chestGroup`, `legFL.pivot`, `tailJoints`, … are `THREE.Bone`s). Inner ears, eyes, nose and hairs are four more skinned meshes on the same skeleton, and the x-ray ghost is one skinned twin of the coat: about 7 draw calls in all.
@@ -145,7 +147,7 @@ Every value lives in plain config objects: `SURVIVAL_CONFIG`, `WEATHER_SCHEDULE`
 
 | System | Values |
 |---|---|
-| Cat | Walk 2.6 m/s, sneak 1.3 m/s, 25% slower at zero hunger. Radius 0.22 m, height 0.38 m. Jump 0.34 s |
+| Cat | Walk 2.6 m/s, sneak 1.3 m/s, 25% slower at zero hunger. Radius 0.22 m, height 0.38 m. Jump 0.36–0.48 s |
 | Human | Radius 0.32 m, height 1.75 m. Routine 1.45 m/s, approach 1.85 m/s, 5.5 s approach timeout |
 | Weather | Dry 0:00 → warning 2:00 (lamps on) → stockroom door shuts 2:30 → storm 3:00 → clearing 5:00 |
 | Hunger | Starts 45, drains 0.15/s, each portion restores 35 |
@@ -155,7 +157,7 @@ Every value lives in plain config objects: `SURVIVAL_CONFIG`, `WEATHER_SCHEDULE`
 | Scent | 10.5 m when dry, 5 m outdoors in the storm |
 | Win | Storm cleared **and** has eaten **and** resting in a bed |
 
-`shelterStatus` is one of `exposed | awning | indoor | bed`. Every non-exposed status stops wetting and dries the coat slowly. Warmth is only *restored* while resting in a bed. An `indoor` shelter stops the warmth drain; an `awning` still drains 0.25 × wetness /s during the storm. Outdoors after the storm, a wet cat (wetness > 0.15) keeps losing 0.12 × wetness /s. All 12 landmarks feed the journal in the pause panel (`StatusModals.tsx`, which scrolls).
+`shelterStatus` is one of `exposed | awning | indoor | bed`. Every non-exposed status stops wetting and dries the coat slowly. Warmth is only *restored* while resting in a bed. An `indoor` shelter stops the warmth drain; an `awning` still drains 0.25 × wetness /s during the storm. Outdoors after the storm, a wet cat (wetness > 0.15) keeps losing 0.12 × wetness /s. All 16 landmarks feed the area-grouped journal in the pause panel (`StatusModals.tsx`, which scrolls).
 
 ---
 
@@ -217,7 +219,7 @@ Every value lives in plain config objects: `SURVIVAL_CONFIG`, `WEATHER_SCHEDULE`
 4. Contents are never `markDynamic` (one draw call per mesh) and never left loose in `root` (merged into the never-culled centre cell); `registerInterior` batches them as their own container.
 5. Rain streaks are suppressed inside the room volume while the cat is indoors; the indoor `CoverZone` must be the inner rectangle only.
 6. Tests: copy the `red house` tests (gap passable by cat / blocked for human, sealed perimeter, flood fill for cat and human, walk-in). `floodReachable` takes an actor.
-**Roadmap (advisor-reviewed):** P1 laundromat (lint hatch) and diner (torn screen door) · P1.5 painted "peek" window textures for non-enterable buildings (static iso image, no extra geometry) · P2 police ground floor and saltbox · leave the hose tower, blue house, second house and store alone (invariant 3 / T9). Interiors are *dry, not warm*: they stop the warmth drain but never restore it, and add no beds or food.
+**Roadmap:** P1 laundromat & diner interiors (**done**) · P1.5 painted "peek" window textures for non-enterable buildings (static iso image, no extra geometry) · P2 police ground floor and saltbox · leave the hose tower, blue house, second house and store alone (invariant 3). Interiors are *dry, not warm*: they stop the warmth drain but never restore it, and add no beds or food.
 
 **Add a vehicle:** create a `VehicleSpot` and spread `vehicleSolids(v)` into the solids. For the visual, use `kit.buildHatchback` (cars) or copy `buildFireEngine` / `buildAmbulance`. Keep everything below `chassisMinY` empty except the wheels.
 
@@ -265,13 +267,17 @@ Before adding much more:
 
 Each task has an acceptance check. Do them in order unless the user says otherwise.
 
-### Housekeeping
-- **T1. Test and typecheck scripts.**
-  - Add `"test": "bun test"` and `"typecheck": "tsc --noEmit"` to `package.json`.
-  - Fix the 4 `TS2367` narrowing errors in `simulation.test.ts`, e.g. read the mode into a `const m: NpcMode = state.shopkeeper.mode`.
-  - Optionally rename the package from `ai-studio-applet`.
-  - Unused dependencies (`@google/genai`, `firebase-tools`, `@hookform/resolvers`, …) came from the template. Confirm they're unused before removing them.
-  - **Check:** `npm test` and `npm run typecheck` are both green.
+### Completed (archived)
+- **T1. Test and typecheck scripts** — **Done** (`package.json` has `test`, `test:node`, `typecheck`; `tsc` is clean; unused template packages removed).
+- **T4. Fish shop with covered walkway** — **Done** (`wharf.ts`, `HARBOUR_STREET_FOOTPRINTS.fishShop`, `surface-wharf-deck`, `cover-fish-shop-walkway`).
+- **T5. Enterable interiors** — **Done** (Red House, Laundromat, and Diner hollow shells + interiors).
+- **T6. Generalised NPCs (`npc-neighbour`, `npc-yard-dog`)** — **Done** (`WorldDef.npcs`, `stepExtraNpcs`, `createExtraNpcs.ts`).
+- **T7. Day 2 fallback bed** — **Done** (`bed-red-house-porch`, gated to `day >= 2`).
+- **T8. Day/night cycle & Day 2+** — **Done** (`advanceToNextDay`, v2 `ProgressRecord` migration).
+- **T9. Occlusion-fade consistency** — **Done** (original block buildings and Harbour Street buildings occlusion-fade consistently).
+- **T12. Landmark journal grouping** — **Done** (`LANDMARK_GROUPS` in `StatusModals.tsx`).
+
+### Remaining tasks
 - **T2. Real-device performance pass.**
   - Play the storm (`advanceTime(185)`) on a midrange Android phone and on desktop. Record device, browser, rain toggle, fps, and calls/triangles at the spawn, store, firehall and south sidewalk.
   - If mobile misses 30 fps, try these first:
@@ -279,38 +285,12 @@ Each task has an acceptance check. Do them in order unless the user says otherwi
     - split the back fence into segments
     - lower the shadow map size on phones
   - **Check:** numbers recorded in this file.
-- **T3. Manual First Rain regression.**
-  - Play full runs that end at the garage bed and at the porch bed, plus one detour to the firehall during the storm.
-  - **Check:** the run completes, retry resets cleanly, and the journal updates.
-
-### Milestone 5: make the town worth revisiting (from the brief)
-- **T4. Fish shop with a covered walkway**, on the harbour edge or a new block.
-  - Follow the §7 recipes, with an awning-kind cover zone along the walkway.
-  - **Check:** the new landmark is reachable (extend the flood-fill test) and stays dry under the walkway in the storm.
-- **T5. One enterable house with a basement-window route.** The grey house or red house across the street are good candidates; they already have fade groups.
-  - The window is a cat-only lintel gap (invariant 5).
-  - The interior uses the firehall pattern.
-  - **Check:** the cat can enter and humans cannot; the roof fades inside; there's a test for the window gap.
-- **T6. Generalise NPCs, then add a neighbour and a yard dog.**
-  - Turn `WorldDef.shopkeeper` into `npcs: NpcDef[]` with a `kind`. Keep the shopkeeper's behaviour bit-for-bit (its tests must still pass).
-  - **Neighbour:** leaves food out on a readable schedule.
-  - **Dog:** runs a yard waypoint loop with a short-range scent check. Fences and cat-only gaps keep the escape readable. It makes one route risky without removing both shelters.
-  - **Check:** the new behaviour has deterministic tests.
-- **T7. A fallback bed for every block.** The brief requires one per block.
-  - Candidates: the red-house porch crawlspace (already `indoor` cover) or a firehall back-room cot.
-  - This changes First Rain's balance (more win spots), so confirm with the user first, or gate it behind day 2 (T8).
-  - **Check:** both the original beds and the new one complete the run.
-- **T8. Day/night cycle and a second day.**
-  - After resting through the storm, advance the day count once and restock food on each source's schedule. Run a second storm.
-  - Keep discovered landmarks and persist completion flags (`progress.ts`, bump the version with a migration).
-  - **Check:** two consecutive days work without a reload, restock happens exactly once, and old saves still load.
-
-### Milestone 6: polish (from the brief)
-- **T9. Occlusion-fade consistency.** Decide with the user whether the original blue house, second house, store and garage should also use `registerOccluderFade`, or whether all buildings should rely on the silhouette cue. Right now only the new buildings fade.
+- **T3. Manual First Rain & Day 2 regression.**
+  - Play full runs that end at the garage bed and at the porch bed, plus a detour to the firehall during the storm and a Day 1 → Day 2 continuation.
+  - **Check:** the run completes, retry resets cleanly, Day 2 entities/bed/bowl appear, and the journal updates.
 - **T10. Environmental audio** (`src/audio/soundEngine.ts`): a firehall bay echo, hospital HVAC hum, laundromat dryer, diner neon buzz, and a flag flap that scales with `windIntensity`.
   - Audio must be distance-based from the cat and respect the existing volume settings.
 - **T11. Cat animation, menu and settings, and a mobile safe-area pass**, per brief milestone 6.
-- **T12. Landmark journal grouping.** At 12+ entries, group the journal by area (Harbour Block / West End / East End / Across the Street).
 
 ### Known gaps and small issues (pick up opportunistically)
 - **Visual-only props without collision** (the cat walks through them): shrubs, spruces, the hedge blobs above the hedge box, flagpoles at the post office, mailbox posts, the woodpile, the clothesline, and the shed roof overhang. That matches the original block's habit with spruces and shrubs. Add solids only if a prop should block or shelter the cat.
@@ -318,4 +298,4 @@ Each task has an acceptance check. Do them in order unless the user says otherwi
 - **No wet reflections for south streetlamps.** Their mirrored point lands on grass.
 - **The bus-shelter panels block movement but not sight** (glass). The shelter roof is decorative; cover comes from its cover zone.
 - **Back yards end at the world boundary** (z = 29) with a picket fence. There are no lot-dividing fences, on purpose, so yards don't become dead ends.
-- **The hose tower and hospital penthouse never fade.** They sit behind (north of) anywhere the cat normally walks.
+- **The hospital penthouse sits north of normal walk paths** (`hose-tower` fades via `civicWest.ts`).

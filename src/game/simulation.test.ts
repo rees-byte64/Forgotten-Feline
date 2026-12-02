@@ -8,7 +8,14 @@ import {
   FIXED_DT,
   stepSimulation,
 } from './simulation';
-import { getCoverZoneAt, getInsideBuildingIds, isJumpPathClear, isPositionValid } from './collision';
+import {
+  getCoverZoneAt,
+  getInsideBuildingIds,
+  getSupportSurface,
+  isJumpPathClear,
+  isPositionValid,
+} from './collision';
+import { isFoodAvailable } from './survival';
 import { isOccludedByBox } from '../render/occlusion';
 import {
   AMBULANCE,
@@ -809,5 +816,165 @@ test('Day 2 cycle: fallback bed is gated to Day 2, food restocks once, landmarks
   assert.equal(migrated.firstRainCompleted, true);
   assert.equal(migrated.highestDayCompleted, 1);
   assert.deepEqual(migrated.discoveredLandmarks, ['landmark-garage']);
+});
+
+test('every elevated jump link lands inside a matching WalkableSurface and wharf deck is supported', () => {
+  for (const link of FIRST_BLOCK.jumpLinks) {
+    if (link.to.y > 0.1) {
+      const surf = getSupportSurface(FIRST_BLOCK, link.to.x, link.to.y, link.to.z);
+      assert.ok(surf, `Jump link ${link.id} landing (${link.to.x}, ${link.to.y}, ${link.to.z}) should have a support surface`);
+      assert.ok(Math.abs(surf.elevation - link.to.y) < 0.02, `Surface elevation should match ${link.id}`);
+    }
+  }
+  const wharfSurf = getSupportSurface(FIRST_BLOCK, 11.8, 0, -22.0);
+  assert.equal(wharfSurf?.id, 'surface-wharf-deck');
+});
+
+test('all three enterable interiors have sealed wall perimeters except across their gaps', () => {
+  for (const spec of [RED_HOUSE_INTERIOR, LAUNDROMAT_INTERIOR, DINER_INTERIOR]) {
+    const f = spec.f;
+    const walls = FIRST_BLOCK.solids.filter((b) => b.id.startsWith(`${spec.buildingId}-wall-`));
+    const covered = (x: number, z: number) => walls.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+    const gaps = gapRects(spec);
+    const inGap = (x: number, z: number) => gaps.some((g) => x >= g.minX && x <= g.maxX && z >= g.minZ && z <= g.maxZ);
+    const t = spec.wallT / 2;
+    for (let x = f.minX + 0.01; x <= f.maxX; x += 0.05) {
+      for (const z of [f.minZ + t, f.maxZ - t]) {
+        assert.ok(covered(x, z) || inGap(x, z), `${spec.buildingId} wall hole at (${x.toFixed(2)}, ${z})`);
+      }
+    }
+    for (let z = f.minZ + 0.01; z <= f.maxZ; z += 0.05) {
+      for (const x of [f.minX + t, f.maxX - t]) {
+        assert.ok(covered(x, z) || inGap(x, z), `${spec.buildingId} wall hole at (${x}, ${z.toFixed(2)})`);
+      }
+    }
+  }
+});
+
+test('police cruiser supports full jump-climb chain (ground -> hood -> roof -> ground)', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  state.cat.x = -27.7;
+  state.cat.y = 0;
+  state.cat.z = 8.95;
+  state.cat.facing = 0;
+  state.cat.lastValidPos = { x: -27.7, y: 0, z: 8.95 };
+
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.linkId, 'jump-sidewalk-to-cruiser-hood');
+  stepSeconds(state, 0.55);
+  assert.ok(Math.abs(state.cat.y - 0.98) < 0.05);
+
+  state.cat.x = -27.55;
+  state.cat.facing = Math.PI / 2;
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.linkId, 'jump-cruiser-hood-to-roof');
+  stepSeconds(state, 0.55);
+  assert.ok(Math.abs(state.cat.y - 1.58) < 0.05);
+
+  state.cat.x = -24.6;
+  state.cat.z = 10.3;
+  state.cat.facing = Math.PI;
+  stepSimulation(state, { ...IDLE_INPUT, jumpPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.jump.linkId, 'jump-cruiser-roof-to-sidewalk');
+  stepSeconds(state, 0.55);
+  assert.ok(Math.abs(state.cat.y) < 0.05);
+});
+
+test('Day 2 full survival loop, Day 2 -> Day 3 reset, and Day 1 sniff hint gating', () => {
+  const neighbourBowl = FIRST_BLOCK.foods.find((f) => f.id === 'food-neighbour-bowl')!;
+  assert.equal(isFoodAvailable(neighbourBowl, 1, 50, []), false);
+  assert.equal(isFoodAvailable(neighbourBowl, 2, 20, []), false);
+  assert.equal(isFoodAvailable(neighbourBowl, 2, 30, []), true);
+
+  // Day 1 onboarding sniff hint must NOT fire near Day 2 food-neighbour-bowl
+  const day1 = createInitialSimulationState(FIRST_BLOCK);
+  day1.cat.x = 10.4;
+  day1.cat.z = 18.0;
+  day1.cat.lastValidPos = { x: 10.4, y: 0, z: 18.0 };
+  stepSimulation(day1, IDLE_INPUT, FIXED_DT, FIRST_BLOCK);
+  assert.equal(day1.onboarding.activeHint, null);
+
+  // Complete Day 2 via neighbour bowl + Red House porch bed
+  advanceToNextDay(day1, FIRST_BLOCK);
+  day1.simTime = 35;
+  day1.cat.x = neighbourBowl.x;
+  day1.cat.z = neighbourBowl.z;
+  day1.cat.lastValidPos = { x: neighbourBowl.x, y: 0, z: neighbourBowl.z };
+  stepSimulation(day1, { ...IDLE_INPUT, interactPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(day1.needs.ateCount, 1);
+
+  day1.simTime = WEATHER_SCHEDULE.clearingStart + 5;
+  day1.cat.x = 7.0;
+  day1.cat.z = 19.9;
+  day1.cat.lastValidPos = { x: 7.0, y: 0, z: 19.9 };
+  day1.shopkeeper.carryingBox = true;
+  day1.shopkeeper.headAngle = 0.4;
+  day1.shopkeeper.hasLineOfSight = true;
+  stepSimulation(day1, { ...IDLE_INPUT, interactPressed: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(day1.outcome, 'survived');
+  assert.equal(day1.completedBedId, 'bed-red-house-porch');
+
+  // Day 2 -> Day 3 resets transient shopkeeper and cat stealth flags cleanly
+  advanceToNextDay(day1, FIRST_BLOCK);
+  assert.equal(day1.day, 3);
+  assert.equal(day1.outcome, 'active');
+  assert.equal(day1.cat.hidden, false);
+  assert.equal(day1.shopkeeper.carryingBox, false);
+  assert.equal(day1.shopkeeper.headAngle, 0);
+  assert.equal(day1.shopkeeper.hasLineOfSight, false);
+});
+
+test('yard dog chases on APPROACH with collision, drives stealthState, and cat escapes onto elevated perch', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  advanceToNextDay(state, FIRST_BLOCK);
+  const dog = state.npcs.find((n) => n.id === 'npc-yard-dog')!;
+  const startX = dog.x;
+  // Place cat in open yard west of the dog (clear of duplex-shed at x 22.6..25.0)
+  state.cat.x = dog.x - 1.5;
+  state.cat.z = dog.z;
+  state.cat.lastValidPos = { x: state.cat.x, y: 0, z: state.cat.z };
+
+  stepSeconds(state, 1.5, IDLE_INPUT);
+  assert.equal(dog.mode, 'APPROACH');
+  assert.equal(state.cat.stealthState, 'spotted');
+  assert.ok(dog.x < startX, 'Yard dog should actively chase toward the cat');
+
+  // Escape onto high perch -> suspicion decays and dog returns to routine
+  state.cat.y = 1.0;
+  stepSeconds(state, 2.5, IDLE_INPUT);
+  const dogMode: string = dog.mode;
+  assert.ok(dogMode === 'RETURN' || dogMode === 'ROUTINE');
+  assert.notEqual(state.cat.stealthState, 'spotted');
+});
+
+test('crouching against a wall in plain sight of the shopkeeper does NOT grant invisibility', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  // Cat crouched beside store east wall (x = -2.75, z = 6.75, exposure ~0.38: above shadow max 0.28, below old 0.55 fallback)
+  // while shopkeeper at (-0.8, 6.75) faces -X directly at cat with clear LOS
+  state.cat.x = -2.75;
+  state.cat.z = 6.75;
+  state.cat.lastValidPos = { x: -2.75, y: 0, z: 6.75 };
+  state.shopkeeper.x = -0.8;
+  state.shopkeeper.z = 6.75;
+  state.shopkeeper.facing = -Math.PI / 2; // facing -X directly at cat
+  state.shopkeeper.headAngle = 0;
+
+  stepSimulation(state, { ...IDLE_INPUT, sneak: true }, FIXED_DT, FIRST_BLOCK);
+  assert.equal(state.cat.hidden, false);
+  assert.equal(state.shopkeeper.hasLineOfSight, true);
+});
+
+test('parseProgress deduplicates completedBeds and reconciles firstRainCompleted', () => {
+  const parsed = parseProgress(
+    JSON.stringify({
+      version: 2,
+      firstRainCompleted: false,
+      highestDayCompleted: 2,
+      completedBeds: ['bed-garage', 'bed-garage', 'bed-porch'],
+    })
+  );
+  assert.equal(parsed.firstRainCompleted, true);
+  assert.equal(parsed.highestDayCompleted, 2);
+  assert.deepEqual(parsed.completedBeds, ['bed-garage', 'bed-porch']);
 });
 

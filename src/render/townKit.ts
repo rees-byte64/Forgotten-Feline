@@ -107,6 +107,7 @@ export interface TownKit {
 
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T;
   trackMat: <T extends THREE.Material>(m: T) => T;
+  trackInstanced: <T extends THREE.InstancedMesh>(m: T) => T;
   /** Standard material; `tile` (m) enables world-scale planar UVs on addBox */
   std: (p: THREE.MeshStandardMaterialParameters, tile?: number, swap?: boolean) => THREE.MeshStandardMaterial;
   additive: (color: number, map: THREE.Texture, opacity: number) => THREE.MeshBasicMaterial;

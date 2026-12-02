@@ -32,6 +32,12 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Run tests, typecheck, and lint
+        run: |
+          bun test
+          bun run typecheck
+          bunx eslint src app
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
