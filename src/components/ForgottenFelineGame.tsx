@@ -572,9 +572,10 @@ export default function ForgottenFelineGame() {
           sound.playRestPurr();
         }
 
-        // Update ambient rain & wind audio (with greenhouse glass patter & pond shimmer)
-        const pondDist = Math.hypot(sim.cat.x + 15.0, sim.cat.z - 40.2);
-        const pondProximity = Math.max(0, 1 - Math.max(0, pondDist - 4.5) / 10.0);
+        // Update ambient rain, wind & distance-based environmental audio
+        const prox = (px: number, pz: number, innerR: number, falloff: number) =>
+          Math.max(0, 1 - Math.max(0, Math.hypot(sim.cat.x - px, sim.cat.z - pz) - innerR) / falloff);
+        const pondProximity = prox(-15.0, 40.2, 4.5, 10.0);
         sound.updateAmbience(
           sim.rainIntensity,
           sim.windIntensity,
@@ -582,6 +583,11 @@ export default function ForgottenFelineGame() {
           {
             inGreenhouse: sim.cat.insideBuildings.includes('greenhouse'),
             pondProximity,
+            envHums: {
+              hospital: prox(38.0, 2.0, 4.5, 10.0),
+              laundromat: prox(14.8, 23.5, 3.0, 8.0),
+              diner: prox(-8.5, 20.5, 3.0, 8.0),
+            },
           }
         );
 

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {
   ALLEY_DUMPSTERS,
   BACK_LANE,
+  GARDEN_LEAN_TO,
+  GARDEN_SHED,
   GREENHOUSE_INTERIOR,
   PARK_BENCHES,
   PARK_GAZEBO,
@@ -765,13 +767,13 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
     }
   }
 
-  // Autumn maples (warm gold & russet silhouettes balancing the cool dusk palette)
+  // Autumn maples (east trio repositioned to frame the Community Garden & Shed)
   for (const [mx, mz, h, russet] of [
     [-29.2, 42.5, 5.4, false],
     [-4.2, 46.8, 5.0, true],
-    [28.5, 36.2, 5.6, false],
-    [34.8, 41.4, 5.2, true],
-    [40.4, 37.8, 4.8, false],
+    [27.2, 44.5, 5.5, false],
+    [38.6, 45.2, 5.2, true],
+    [42.5, 36.2, 4.9, false],
   ] as [number, number, number, boolean][]) {
     addCyl(root, 0.16, 0.24, h * 0.52, mx, h * 0.26, mz, mats.darkTimber, 7);
     const leafMat = russet ? mapleRussetMat : mapleGoldMat;
@@ -832,7 +834,9 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
       lz = inPark ? 33.4 + rand() * 14.0 : 29.4 + rand() * 3.2;
       const inGh = lx >= gh.minX - 0.5 && lx <= gh.maxX + 0.5 && lz >= gh.minZ - 0.5 && lz <= gh.maxZ + 0.5;
       const inPond = lx >= POND_BASIN.minX - 0.4 && lx <= POND_BASIN.maxX + 0.4 && lz >= POND_BASIN.minZ - 0.4 && lz <= POND_BASIN.maxZ + 0.4;
-      if (!inGh && !inPond) break;
+      const inShed = lx >= GARDEN_SHED.minX - 0.4 && lx <= GARDEN_SHED.maxX + 0.4 && lz >= GARDEN_SHED.minZ - 0.4 && lz <= GARDEN_SHED.maxZ + 0.4;
+      const inBed = lx >= 27.3 && lx <= 31.7 && ((lz >= 35.7 && lz <= 37.9) || (lz >= 40.1 && lz <= 42.3));
+      if (!inGh && !inPond && !inShed && !inBed) break;
     }
     _dummy.position.set(lx, 0.024, lz);
     _dummy.rotation.set(0, rand() * Math.PI * 2, 0);
@@ -844,4 +848,280 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   }
   leaves.receiveShadow = true;
   root.add(leaves);
+
+  // ========================================================
+  // 6. EAST COMMONS: Community Garden & Weathered Potting Shed
+  // ========================================================
+  // Flagstone & gravel paths linking greenhouse +X vent east to shed and north to Back Lane
+  addPlane(root, 10.2, 2.0, 29.4, 0.014, 39.0, flagstoneMat, 2.0);
+  addPlane(root, 2.4, 13.0, 28.5, 0.013, 35.8, mats.gravel, 2.4);
+
+  // Two raised cedar garden bed perches (match SOUTH_COMMONS_PERCHES)
+  const pumpkinMat = std({ color: 0xc96523, roughness: 0.65 });
+  const kaleMat = std({ color: 0x3b6043, roughness: 0.88 });
+  for (const bed of SOUTH_COMMONS_PERCHES.filter((q) => q.id.startsWith('garden-bed-'))) {
+    const bw = bed.maxX - bed.minX;
+    const bd = bed.maxZ - bed.minZ;
+    const bcx = (bed.minX + bed.maxX) / 2;
+    const bcz = (bed.minZ + bed.maxZ) / 2;
+    addBox(root, bw, bed.maxY, bd, bcx, bed.maxY / 2, bcz, cedarMat);
+    addBox(root, bw - 0.24, 0.08, bd - 0.24, bcx, bed.maxY + 0.01, bcz, mats.soil, false);
+    // Corner cedar posts
+    for (const px of [bed.minX + 0.08, bed.maxX - 0.08]) {
+      for (const pz of [bed.minZ + 0.08, bed.maxZ - 0.08]) {
+        addBox(root, 0.16, bed.maxY + 0.08, 0.16, px, (bed.maxY + 0.08) / 2, pz, mats.darkTimber, false);
+      }
+    }
+    // Late-autumn kale puffs & small pumpkins
+    for (let i = 0; i < 4; i++) {
+      const kx = bed.minX + 0.65 + i * 0.82;
+      const kz = bcz + (i % 2 === 0 ? -0.22 : 0.22);
+      const kale = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(0.24, 0)), kaleMat);
+      kale.position.set(kx, bed.maxY + 0.12, kz);
+      kale.scale.set(1.15, 0.62, 1.0);
+      root.add(kale);
+    }
+    const pump = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 8, 6)), pumpkinMat);
+    pump.position.set(bcx + 0.85, bed.maxY + 0.12, bcz - 0.1);
+    pump.scale.set(1.15, 0.72, 1.15);
+    root.add(pump);
+    addAO(bcx, bcz, bw + 0.4, bd + 0.4, 0.022, 0.68);
+  }
+
+  // Garden Tool Shed (occluder-fade shell so the cat beneath the lean-to stays readable)
+  {
+    const sh = GARDEN_SHED;
+    const lt = GARDEN_LEAN_TO;
+    const sw = sh.maxX - sh.minX;
+    const sd = sh.maxZ - sh.minZ;
+    const scx = (sh.minX + sh.maxX) / 2;
+    const scz = (sh.minZ + sh.maxZ) / 2;
+    const shedGroup = new THREE.Group();
+    shedGroup.name = 'GardenToolShed';
+    root.add(shedGroup);
+    const shFade = <T extends THREE.Material>(m: T) => kit.fade('garden-shed', m);
+
+    // Main weathered timber body + pitched shingle roof
+    addBox(shedGroup, sw, sh.height, sd, scx, sh.height / 2, scz, shFade(d.weatheredWood));
+    addBox(shedGroup, sw + 0.2, 0.14, sd + 0.2, scx, sh.height + 0.04, scz, shFade(mats.darkTimber), false);
+    const shRoof = kit.createGableRoof(sd + 0.4, sw + 0.4, 1.1, shFade(d.weatheredWood), shFade(mats.shingle), shFade(mats.trimWhite), new THREE.Vector3(scx, sh.height, scz));
+    shRoof.position.set(scx, sh.height, scz);
+    shRoof.rotation.y = Math.PI / 2;
+    shedGroup.add(shRoof);
+    // Warm tiny shed window on +Z side & planked door on -X porch side
+    kit.addCasedWindow(shedGroup, scx + 0.5, 1.55, sh.maxZ, 0.95, 0.85, '+z', shFade(mats.warmWindow), shFade(mats.trimWhite));
+    addBox(shedGroup, 0.08, 2.0, 1.0, sh.minX - 0.02, 1.15, scz, shFade(mats.navyDoor), false);
+
+    // Lean-to canopy overhang & crawl-under porch deck on -X face
+    const ltw = lt.maxX - lt.minX;
+    const ltd = lt.maxZ - lt.minZ;
+    const ltcx = (lt.minX + lt.maxX) / 2;
+    const ltcz = (lt.minZ + lt.maxZ) / 2;
+    const canopy = addBox(shedGroup, ltw + 0.3, 0.1, ltd + 0.3, ltcx - 0.05, 2.52, ltcz, shFade(mats.shingle));
+    canopy.rotation.z = 0.18;
+    for (const pz of [lt.minZ + 0.08, lt.maxZ - 0.08]) {
+      addBox(root, 0.14, 2.42, 0.14, lt.minX + 0.07, 1.21, pz, mats.darkTimber);
+    }
+    addBox(root, ltw, lt.maxY - lt.minY, ltd, ltcx, (lt.minY + lt.maxY) / 2, ltcz, mats.deck);
+    addAO(ltcx, ltcz, ltw + 0.4, ltd + 0.4, 0.023, 0.78);
+    // Switched shed lantern (castsLight: false)
+    addBox(root, 0.18, 0.22, 0.18, 34.4, 2.35, 37.6, kit.lampBulbMat('lamp-garden-shed'), false, false);
+    addBox(root, 0.24, 0.04, 0.24, 34.4, 2.47, 37.6, ironMat, false);
+    // Rain barrel beside the shed SE corner
+    kit.addBarrel(sh.maxX + 0.48, sh.maxZ - 0.4, 0);
+
+    kit.registerOccluderFade('garden-shed', shedGroup, [
+      { minX: lt.minX, maxX: sh.maxX, minY: 0, maxY: sh.height + 1.15, minZ: sh.minZ, maxZ: sh.maxZ },
+    ]);
+  }
+
+  // ========================================================
+  // 7. ALLEYWAY MICRO-DETAILS, STEAM FX & POND LIVING DETAILS
+  // ========================================================
+  // Wall-mounted metal vent hoods at Diner & Laundromat exhausts
+  addBox(root, 0.36, 0.44, 0.56, -12.14, 1.35, 24.0, mats.hvac, false);
+  addBox(root, 0.32, 0.38, 0.48, 18.1, 0.9, 22.8, mats.hvac, false);
+  // Rain barrels tucked beside West Alley & East Alley
+  kit.addBarrel(-32.5, 21.8, 0);
+  kit.addBarrel(27.5, 26.2, 0);
+
+  // Weathered timber park noticeboard beside the north pond entrance (-14.2, 33.9)
+  addBox(root, 0.1, 1.65, 0.1, -14.75, 0.825, 33.9, mats.darkTimber);
+  addBox(root, 0.1, 1.65, 0.1, -13.65, 0.825, 33.9, mats.darkTimber);
+  addBox(root, 1.32, 0.82, 0.12, -14.2, 1.28, 33.9, cedarMat);
+  const paperMat = std({ color: 0xe6dcc2, roughness: 0.92 });
+  addBox(root, 0.38, 0.44, 0.02, -14.48, 1.3, 33.97, paperMat, false);
+  addBox(root, 0.32, 0.32, 0.02, -13.94, 1.26, 33.97, paperMat, false);
+  const nbRoof = addBox(root, 1.48, 0.1, 0.42, -14.2, 1.76, 33.9, mats.shingle);
+  nbRoof.rotation.x = 0.2;
+
+  // Alleyway steam / vent wisps (one soft-radial additive InstancedMesh)
+  const softDotTex = makeSoftDotTexture(kit);
+  const steamEmitters: [number, number, number][] = [
+    [-12.15, 1.35, 24.0], // Diner kitchen exhaust
+    [18.1, 0.9, 22.8],    // Laundromat dryer vent
+    [-4.5, 0.08, 32.1],   // Back Lane storm grate
+  ];
+  const steamCount = 24;
+  const steamGeo = trackGeo(new THREE.PlaneGeometry(0.65, 0.65));
+  const steamMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: softDotTex,
+      color: 0xd8e4f0,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    })
+  );
+  const steamMesh = trackInstanced(new THREE.InstancedMesh(steamGeo, steamMat, steamCount));
+  const steamSeeds: { ex: number; ey: number; ez: number; ph: number; sp: number; drift: number }[] = [];
+  for (let i = 0; i < steamCount; i++) {
+    const em = steamEmitters[i % steamEmitters.length];
+    steamSeeds.push({
+      ex: em[0],
+      ey: em[1],
+      ez: em[2],
+      ph: rand(),
+      sp: 0.22 + rand() * 0.18,
+      drift: (rand() - 0.5) * 0.45,
+    });
+  }
+  root.add(steamMesh);
+
+  // Floating pond lily pads (14 notched discs bobbing gently on y = 0.036)
+  const lilyCount = 14;
+  const lilyGeo = trackGeo(new THREE.CircleGeometry(0.26, 9, 0.28, Math.PI * 2 - 0.56));
+  lilyGeo.rotateX(-Math.PI / 2);
+  const lilyMat = std({ color: 0x3b6642, roughness: 0.62 });
+  const lilyPads = trackInstanced(new THREE.InstancedMesh(lilyGeo, lilyMat, lilyCount));
+  const lilySeeds: { x: number; z: number; rot: number; sc: number; ph: number }[] = [
+    { x: -20.8, z: 42.1, rot: 0.4, sc: 1.0, ph: 0.1 },
+    { x: -19.9, z: 42.4, rot: 2.1, sc: 0.85, ph: 1.3 },
+    { x: -19.2, z: 41.7, rot: 4.0, sc: 1.1, ph: 2.4 },
+    { x: -18.4, z: 42.5, rot: 1.2, sc: 0.78, ph: 0.8 },
+    { x: -17.2, z: 42.1, rot: 3.1, sc: 1.05, ph: 3.7 },
+    { x: -16.4, z: 38.0, rot: 5.0, sc: 0.92, ph: 2.1 },
+    { x: -15.6, z: 37.8, rot: 0.9, sc: 1.12, ph: 4.2 },
+    { x: -14.8, z: 38.4, rot: 2.7, sc: 0.8, ph: 1.9 },
+    { x: -14.2, z: 42.2, rot: 4.5, sc: 0.95, ph: 5.0 },
+    { x: -9.6, z: 38.2, rot: 1.6, sc: 1.0, ph: 0.5 },
+    { x: -8.9, z: 38.8, rot: 3.8, sc: 0.82, ph: 2.9 },
+    { x: -9.4, z: 41.9, rot: 0.2, sc: 1.08, ph: 3.3 },
+    { x: -8.7, z: 42.4, rot: 2.4, sc: 0.9, ph: 4.7 },
+    { x: -9.8, z: 42.7, rot: 5.2, sc: 0.76, ph: 1.1 },
+  ];
+  root.add(lilyPads);
+
+  // Moored miniature wooden rowboat in open NW pond water (-18.6, 0.06, 38.4)
+  const rowboat = new THREE.Group();
+  rowboat.position.set(-18.6, 0.06, 38.4);
+  rowboat.rotation.y = 0.42;
+  addBox(rowboat, 1.05, 0.16, 2.1, 0, 0.08, 0, mats.timber);
+  addBox(rowboat, 0.12, 0.26, 2.0, -0.5, 0.2, 0, cedarMat, false);
+  addBox(rowboat, 0.12, 0.26, 2.0, 0.5, 0.2, 0, cedarMat, false);
+  addBox(rowboat, 1.06, 0.26, 0.14, 0, 0.2, -0.98, cedarMat, false);
+  addBox(rowboat, 1.06, 0.26, 0.14, 0, 0.2, 0.98, cedarMat, false);
+  // Bench thwarts & resting oar
+  addBox(rowboat, 0.96, 0.06, 0.28, 0, 0.24, -0.35, benchWoodMat, false);
+  addBox(rowboat, 0.96, 0.06, 0.28, 0, 0.24, 0.4, benchWoodMat, false);
+  const oar = addBox(rowboat, 0.06, 0.05, 1.65, 0.24, 0.28, 0.05, mats.crate, false);
+  oar.rotation.y = 0.12;
+  root.add(rowboat);
+  kit.markDynamic(rowboat);
+
+  // Dusk lantern moths / fireflies orbiting the 3 park lamps (fade out in heavy rain)
+  const mothCount = 12;
+  const mothGeo = trackGeo(new THREE.PlaneGeometry(0.11, 0.11));
+  const mothMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: softDotTex,
+      color: 0xffe4a0,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    })
+  );
+  const moths = trackInstanced(new THREE.InstancedMesh(mothGeo, mothMat, mothCount));
+  const mothAnchors: [number, number, number][] = [
+    [-24.0, 3.08, 34.4],
+    [-11.8, 3.08, 35.6],
+    [-3.0, 2.55, 39.0],
+  ];
+  const mothSeeds: { ax: number; ay: number; az: number; r: number; sp: number; ph: number }[] = [];
+  for (let i = 0; i < mothCount; i++) {
+    const a = mothAnchors[i % mothAnchors.length];
+    mothSeeds.push({
+      ax: a[0],
+      ay: a[1],
+      az: a[2],
+      r: 0.35 + rand() * 0.45,
+      sp: 1.1 + rand() * 1.2,
+      ph: rand() * Math.PI * 2,
+    });
+  }
+  root.add(moths);
+
+  // Single allocation-free per-frame update for steam, lily pads, rowboat & moths
+  kit.onUpdate((state, time) => {
+    const wind = 0.2 + state.windIntensity * 1.3;
+    const rainDamp = Math.max(0.25, 1.0 - state.rainIntensity * 0.6);
+
+    // Steam wisps
+    for (let i = 0; i < steamCount; i++) {
+      const m = steamSeeds[i];
+      const age = (time * m.sp + m.ph) % 1.0;
+      const sx = m.ex + age * (0.45 * wind + m.drift);
+      const sy = m.ey + age * (1.55 * rainDamp);
+      const sz = m.ez + Math.sin(time * 0.9 + m.ph * 6.28) * 0.16;
+      const sc = (0.55 + age * 1.65) * rainDamp;
+      _dummy.position.set(sx, sy, sz);
+      _dummy.rotation.set(0, Math.PI / 4, 0);
+      _dummy.scale.setScalar(sc);
+      _dummy.updateMatrix();
+      steamMesh.setMatrixAt(i, _dummy.matrix);
+    }
+    steamMesh.instanceMatrix.needsUpdate = true;
+    steamMat.opacity = 0.24 * rainDamp;
+
+    // Lily pads gentle bob
+    for (let i = 0; i < lilyCount; i++) {
+      const l = lilySeeds[i];
+      _dummy.position.set(l.x, 0.036 + Math.sin(time * 1.1 + l.ph) * 0.008, l.z);
+      _dummy.rotation.set(0, l.rot + Math.sin(time * 0.4 + l.ph) * 0.05, 0);
+      _dummy.scale.setScalar(l.sc);
+      _dummy.updateMatrix();
+      lilyPads.setMatrixAt(i, _dummy.matrix);
+    }
+    lilyPads.instanceMatrix.needsUpdate = true;
+
+    // Rowboat gentle sway scaled by wind
+    rowboat.position.y = 0.06 + Math.sin(time * 1.2) * 0.015 * wind;
+    rowboat.rotation.z = Math.sin(time * 0.9) * 0.04 * wind;
+    rowboat.rotation.x = Math.cos(time * 0.7) * 0.025 * wind;
+
+    // Dusk lantern moths (hide in heavier rain)
+    const showMoths = state.rainIntensity < 0.45;
+    moths.visible = showMoths;
+    if (showMoths) {
+      mothMat.opacity = 0.72 * Math.max(0, 1 - state.rainIntensity / 0.45);
+      for (let i = 0; i < mothCount; i++) {
+        const ms = mothSeeds[i];
+        const ang = time * ms.sp + ms.ph;
+        _dummy.position.set(
+          ms.ax + Math.cos(ang) * ms.r,
+          ms.ay + Math.sin(ang * 1.7 + ms.ph) * 0.22,
+          ms.az + Math.sin(ang) * ms.r
+        );
+        _dummy.rotation.set(0, Math.PI / 4, 0);
+        _dummy.scale.setScalar(0.8 + 0.3 * Math.sin(time * 4.0 + ms.ph));
+        _dummy.updateMatrix();
+        moths.setMatrixAt(i, _dummy.matrix);
+      }
+      moths.instanceMatrix.needsUpdate = true;
+    }
+  });
 }

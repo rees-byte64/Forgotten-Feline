@@ -29,6 +29,8 @@ export const BACK_LANE = { minX: -43.0, maxX: 43.0, minZ: 29.2, maxZ: 32.8 };
 export const POND_BASIN = { minX: -22.2, maxX: -7.8, minZ: 36.8, maxZ: 43.7, waterY: -0.18 };
 export const POND_BRIDGE = { minX: -13.0, maxX: -10.6, minZ: 36.4, maxZ: 44.1 };
 export const PARK_GAZEBO = { minX: -5.5, maxX: -0.5, minZ: 36.5, maxZ: 41.5, roofY: 2.85 };
+export const GARDEN_SHED = { minX: 35.0, maxX: 39.5, minZ: 35.8, maxZ: 39.4, height: 2.8 };
+export const GARDEN_LEAN_TO = { minX: 33.4, maxX: 35.0, minZ: 36.2, maxZ: 39.0, minY: 0.48, maxY: 0.85 };
 
 export const SOUTH_COMMONS_FOOTPRINTS = {
   greenhouse: {
@@ -127,6 +129,28 @@ export const SOUTH_COMMONS_PERCHES: PerchBox[] = [
     maxY: 0.65,
     floor: { x: -24.0, z: 39.8 },
     top: { x: -22.95, z: 39.8 },
+  },
+  {
+    id: 'garden-bed-north',
+    label: 'Raised Garden Bed',
+    minX: 27.6,
+    maxX: 31.4,
+    minZ: 36.0,
+    maxZ: 37.6,
+    maxY: 0.62,
+    floor: { x: 29.5, z: 38.2 },
+    top: { x: 29.5, z: 36.8 },
+  },
+  {
+    id: 'garden-bed-south',
+    label: 'Raised Garden Bed',
+    minX: 27.6,
+    maxX: 31.4,
+    minZ: 40.4,
+    maxZ: 42.0,
+    maxY: 0.62,
+    floor: { x: 29.5, z: 39.8 },
+    top: { x: 29.5, z: 41.2 },
   },
 ];
 
@@ -242,6 +266,16 @@ export const SOUTH_COMMONS_SOLIDS: Box3D[] = [
   ),
   // Crawl-under park benches
   ...PARK_BENCHES.flatMap(benchSolids),
+  // Community Garden tool shed & crawl-under lean-to porch deck
+  box('garden-shed', GARDEN_SHED.minX, GARDEN_SHED.maxX, 0, GARDEN_SHED.height, GARDEN_SHED.minZ, GARDEN_SHED.maxZ, {
+    occludesSight: true,
+  }),
+  box('garden-lean-to-deck', GARDEN_LEAN_TO.minX, GARDEN_LEAN_TO.maxX, GARDEN_LEAN_TO.minY, GARDEN_LEAN_TO.maxY, GARDEN_LEAN_TO.minZ, GARDEN_LEAN_TO.maxZ, {
+    blocksHuman: true,
+    occludesSight: false,
+  }),
+  box('garden-lean-to-post-n', 33.4, 33.54, 0, 0.52, 36.2, 36.34),
+  box('garden-lean-to-post-s', 33.4, 33.54, 0, 0.52, 38.86, 39.0),
   // Hollow-shell Botanical Greenhouse walls, cat-gap lintel & furniture
   ...GREENHOUSE_DATA.solids,
 ];
@@ -289,6 +323,16 @@ export const SOUTH_COMMONS_COVER: CoverZone[] = [
     shadeFactor: 0.18,
   })),
   {
+    id: 'cover-garden-lean-to',
+    label: 'Under Shed Porch',
+    minX: GARDEN_LEAN_TO.minX,
+    maxX: GARDEN_LEAN_TO.maxX,
+    minZ: GARDEN_LEAN_TO.minZ,
+    maxZ: GARDEN_LEAN_TO.maxZ,
+    kind: 'awning',
+    shadeFactor: 0.2,
+  },
+  {
     id: 'cover-park-gazebo',
     label: 'Park Gazebo',
     minX: PARK_GAZEBO.minX,
@@ -313,6 +357,7 @@ export const SOUTH_COMMONS_LAMPS: LampZone[] = [
   { id: 'lamp-park-west', x: -24.0, y: 3.1, z: 34.4, radius: 4.5, intensity: 0.75, turnsOnAt: 120, color: 0xffc078, castsLight: false },
   { id: 'lamp-park-pond', x: -11.8, y: 3.1, z: 35.6, radius: 4.5, intensity: 0.78, turnsOnAt: 120, color: 0xffc078, castsLight: false },
   { id: 'lamp-park-gazebo', x: -3.0, y: 2.55, z: 39.0, radius: 4.5, intensity: 0.74, turnsOnAt: 120, color: 0xffb357, castsLight: false },
+  { id: 'lamp-garden-shed', x: 34.4, y: 2.35, z: 37.6, radius: 4.0, intensity: 0.72, turnsOnAt: 120, color: 0xffb357, castsLight: false },
 ];
 
 export const SOUTH_COMMONS_LANDMARKS: LandmarkDef[] = [
@@ -339,6 +384,14 @@ export const SOUTH_COMMONS_LANDMARKS: LandmarkDef[] = [
     x: -3.0,
     z: 39.0,
     discoverRadius: 3.8,
+  },
+  {
+    id: 'landmark-community-garden',
+    name: 'Community Garden & Shed',
+    description: 'Raised cedar beds of late-autumn greens beside a weathered tool shed with a dry crawlspace beneath its porch.',
+    x: 31.5,
+    z: 39.0,
+    discoverRadius: 4.5,
   },
   ...GREENHOUSE_DATA.landmarks,
 ];

@@ -31,6 +31,8 @@ import {
 import { gapRects, innerRect, wallSlabs } from '../world/interiors';
 import {
   ALLEY_DUMPSTERS,
+  GARDEN_LEAN_TO,
+  GARDEN_SHED,
   GREENHOUSE_INTERIOR,
   PARK_BENCHES,
   POND_BASIN,
@@ -513,7 +515,7 @@ test('every landmark, bed and food stays reachable on foot from the garage, with
       assert.ok(reachable(food.x, food.z, food.interactRadius), `food ${food.id} reachable`);
     }
   }
-  assert.equal(FIRST_BLOCK.landmarks.length, 20);
+  assert.equal(FIRST_BLOCK.landmarks.length, 21);
   assert.equal(HARBOUR_STREET_LANDMARKS.length, 9);
 });
 
@@ -1245,6 +1247,17 @@ test('South Commons crawl spots let cats under dumpsters and benches while block
     assert.equal(isPositionValid(FIRST_BLOCK, b.cx, 0, b.cz, 0.32, 1.75, DOORS_OPEN, true), false, `human blocked by ${b.id}`);
     assert.equal(getCoverZoneAt(FIRST_BLOCK, b.cx, b.cz)?.kind, 'awning', `${b.id} gives awning cover`);
   }
+  // Community Garden tool shed solid & crawl-under lean-to porch
+  const shCx = (GARDEN_SHED.minX + GARDEN_SHED.maxX) / 2;
+  const shCz = (GARDEN_SHED.minZ + GARDEN_SHED.maxZ) / 2;
+  assert.equal(isPositionValid(FIRST_BLOCK, shCx, 0, shCz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), false, 'garden shed blocks cat');
+  assert.equal(isPositionValid(FIRST_BLOCK, shCx, 0, shCz, 0.32, 1.75, DOORS_OPEN, true), false, 'garden shed blocks human');
+  const ltCx = (GARDEN_LEAN_TO.minX + GARDEN_LEAN_TO.maxX) / 2;
+  const ltCz = (GARDEN_LEAN_TO.minZ + GARDEN_LEAN_TO.maxZ) / 2;
+  assert.ok(isPositionValid(FIRST_BLOCK, ltCx, 0, ltCz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), 'cat fits under garden lean-to');
+  assert.equal(isPositionValid(FIRST_BLOCK, ltCx, 0, ltCz, 0.32, 1.75, DOORS_OPEN, true), false, 'human blocked by garden lean-to');
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, ltCx, ltCz)?.kind, 'awning', 'garden lean-to gives awning cover');
+
   for (const p of SOUTH_COMMONS_PERCHES) {
     const up = FIRST_BLOCK.jumpLinks.find((j) => j.id === `jump-floor-to-${p.id}`)!;
     const down = FIRST_BLOCK.jumpLinks.find((j) => j.id === `jump-${p.id}-to-floor`)!;

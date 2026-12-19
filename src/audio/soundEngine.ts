@@ -15,6 +15,9 @@ export class SoundEngine {
   private windSrc: AudioBufferSourceNode | null = null;
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
+  private hospitalGain: GainNode | null = null;
+  private laundromatGain: GainNode | null = null;
+  private dinerGain: GainNode | null = null;
   private initialized = false;
   private suspended = false;
   private settings: PlayerSettings = { ...DEFAULT_SETTINGS };
@@ -102,6 +105,26 @@ export class SoundEngine {
     this.windFilter.connect(this.windGain);
     this.windGain.connect(this.masterGain);
     windSrc.start();
+
+    // Distance-based ambient building hums (routed through masterGain so mute/volume apply)
+    const makeHum = (freq: number, type: OscillatorType, cutoff: number): GainNode => {
+      const osc = this.ctx!.createOscillator();
+      const filter = this.ctx!.createBiquadFilter();
+      const gain = this.ctx!.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      filter.type = 'lowpass';
+      filter.frequency.value = cutoff;
+      gain.gain.value = 0;
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start();
+      return gain;
+    };
+    this.hospitalGain = makeHum(85, 'sine', 160);
+    this.laundromatGain = makeHum(110, 'triangle', 210);
+    this.dinerGain = makeHum(180, 'sawtooth', 420);
   }
 
   public applySettings(settings: PlayerSettings): void {
@@ -126,7 +149,11 @@ export class SoundEngine {
     rainIntensity: number,
     windIntensity: number,
     isSheltered: boolean,
-    context?: { inGreenhouse?: boolean; pondProximity?: number }
+    context?: {
+      inGreenhouse?: boolean;
+      pondProximity?: number;
+      envHums?: { hospital: number; laundromat: number; diner: number };
+    }
   ): void {
     if (!this.ctx || !this.rainGain || !this.rainFilter || !this.windGain || !this.windFilter) {
       return;
@@ -149,6 +176,20 @@ export class SoundEngine {
     const targetWind = (0.04 + windIntensity * 0.18) * (isSheltered ? 0.5 : 1.0);
     this.windGain.gain.setTargetAtTime(targetWind, now, 0.25);
     this.windFilter.frequency.setTargetAtTime(220 + windIntensity * 260, now, 0.25);
+
+    const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+    const h = clamp01(context?.envHums?.hospital ?? 0);
+    const l = clamp01(context?.envHums?.laundromat ?? 0);
+    const d = clamp01(context?.envHums?.diner ?? 0);
+    if (this.hospitalGain) {
+      this.hospitalGain.gain.setTargetAtTime(h * 0.028, now, 0.22);
+    }
+    if (this.laundromatGain) {
+      this.laundromatGain.gain.setTargetAtTime(l * 0.025, now, 0.22);
+    }
+    if (this.dinerGain) {
+      this.dinerGain.gain.setTargetAtTime(d * 0.015, now, 0.22);
+    }
   }
 
   private playTone(
