@@ -27,10 +27,13 @@ import {
   LAUNDROMAT_INTERIOR,
   POLICE_CRUISER,
   RED_HOUSE_INTERIOR,
+  SALTBOX_INTERIOR,
 } from '../world/harbourStreet';
 import { gapRects, innerRect, wallSlabs } from '../world/interiors';
 import {
   ALLEY_DUMPSTERS,
+  COURTYARD_FOUNTAIN,
+  COURTYARD_PARAPET,
   GARDEN_LEAN_TO,
   GARDEN_SHED,
   GREENHOUSE_INTERIOR,
@@ -38,6 +41,7 @@ import {
   POND_BASIN,
   POND_BRIDGE,
   SOUTH_COMMONS_PERCHES,
+  WEST_COURTYARD_ALCOVE,
 } from '../world/southCommons';
 import { evaluateWeather, WEATHER_SCHEDULE } from './weather';
 import { getFoodScentRange } from './stealth';
@@ -515,8 +519,8 @@ test('every landmark, bed and food stays reachable on foot from the garage, with
       assert.ok(reachable(food.x, food.z, food.interactRadius), `food ${food.id} reachable`);
     }
   }
-  assert.equal(FIRST_BLOCK.landmarks.length, 21);
-  assert.equal(HARBOUR_STREET_LANDMARKS.length, 9);
+  assert.equal(FIRST_BLOCK.landmarks.length, 23);
+  assert.equal(HARBOUR_STREET_LANDMARKS.length, 10);
 });
 
 test('Harbour Street crawl spots let the cat under parked vehicles and porch decks but stop humans', () => {
@@ -1302,5 +1306,59 @@ test('South Commons Day 2+ rewards are gated off on Day 1 and active on Day 2, p
   for (const wp of dog.route) {
     assert.ok(isPositionValid(FIRST_BLOCK, wp.x, 0, wp.z, 0.28, 0.55, DOORS_OPEN, false), `dog waypoint (${wp.x}, ${wp.z}) valid`);
   }
+});
+
+test('yellow saltbox interior: cat-only +X gap, sealed perimeter, reachability, and walk-in indoor cover', () => {
+  const spec = SALTBOX_INTERIOR;
+  const gap = gapRects(spec)[0];
+  const gx = (gap.minX + gap.maxX) / 2;
+  const gz = (gap.minZ + gap.maxZ) / 2;
+  assert.ok(isPositionValid(FIRST_BLOCK, gx, 0, gz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), 'cat passes saltbox gap');
+  assert.equal(isPositionValid(FIRST_BLOCK, gx, 0, gz, 0.32, 1.75, DOORS_OPEN, true), false, 'human blocked at saltbox gap');
+
+  const f = spec.f;
+  const walls = FIRST_BLOCK.solids.filter((b) => b.id.startsWith('yellow-saltbox-wall-'));
+  const covered = (x: number, z: number) => walls.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+  const gaps = gapRects(spec);
+  const inGap = (x: number, z: number) => gaps.some((g) => x >= g.minX && x <= g.maxX && z >= g.minZ && z <= g.maxZ);
+  const t = spec.wallT / 2;
+  for (let x = f.minX + 0.01; x <= f.maxX; x += 0.05) {
+    for (const z of [f.minZ + t, f.maxZ - t]) assert.ok(covered(x, z) || inGap(x, z), `saltbox hole at (${x.toFixed(2)}, ${z})`);
+  }
+  for (let z = f.minZ + 0.01; z <= f.maxZ; z += 0.05) {
+    for (const x of [f.minX + t, f.maxX - t]) assert.ok(covered(x, z) || inGap(x, z), `saltbox hole at (${x}, ${z.toFixed(2)})`);
+  }
+
+  const catReach = floodReachable(DOORS_OPEN, CAT_ACTOR);
+  const humanReach = floodReachable(DOORS_OPEN, HUMAN_ACTOR);
+  assert.ok(catReach(25.7, 2.8, 0.5), 'cat reaches saltbox parlor');
+  assert.ok(!humanReach(25.7, 2.8, 0.3), 'human cannot enter saltbox');
+
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  state.cat.x = 29.0;
+  state.cat.z = 3.6;
+  state.cat.y = 0;
+  state.cat.lastValidPos = { x: 29.0, y: 0, z: 3.6 };
+  state.simTime = WEATHER_SCHEDULE.stormStart + 10;
+  stepSeconds(state, 1.5, { ...IDLE_INPUT, moveX: -0.7071, moveY: 0.7071 });
+  assert.ok(state.cat.insideBuildings.includes('yellow-saltbox'), `cat inside saltbox, x=${state.cat.x.toFixed(2)}`);
+  assert.equal(state.cat.shelterStatus, 'indoor');
+});
+
+test('Old Stone Courtyard: fountain blocks movement, alcove gives dry cover, and 2-tier parapet climb is valid', () => {
+  assert.equal(isPositionValid(FIRST_BLOCK, COURTYARD_FOUNTAIN.cx, 0, COURTYARD_FOUNTAIN.cz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), false, 'fountain blocks cat');
+  const alcCx = (WEST_COURTYARD_ALCOVE.minX + WEST_COURTYARD_ALCOVE.maxX) / 2;
+  const alcCz = (WEST_COURTYARD_ALCOVE.minZ + WEST_COURTYARD_ALCOVE.maxZ) / 2;
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, alcCx, alcCz)?.kind, 'awning', 'alcove gives awning cover');
+
+  const up1 = FIRST_BLOCK.jumpLinks.find((j) => j.id === 'jump-floor-to-courtyard-crate')!;
+  const up2 = FIRST_BLOCK.jumpLinks.find((j) => j.id === 'jump-courtyard-crate-to-wall')!;
+  const down = FIRST_BLOCK.jumpLinks.find((j) => j.id === 'jump-courtyard-wall-to-floor')!;
+  assert.ok(up1 && up2 && down, '2-tier parapet climb links exist');
+  assert.ok(isJumpPathClear(FIRST_BLOCK, up1.from, up1.to, up1.peakY, DOORS_OPEN), 'floor -> crate clear');
+  assert.ok(isJumpPathClear(FIRST_BLOCK, up2.from, up2.to, up2.peakY, DOORS_OPEN), 'crate -> parapet clear');
+  assert.ok(isJumpPathClear(FIRST_BLOCK, down.from, down.to, down.peakY, DOORS_OPEN), 'parapet -> floor clear');
+  const surf = getSupportSurface(FIRST_BLOCK, up2.to.x, COURTYARD_PARAPET.maxY, up2.to.z);
+  assert.ok(surf && Math.abs(surf.elevation - COURTYARD_PARAPET.maxY) < 0.01, 'parapet landing surface matches');
 });
 

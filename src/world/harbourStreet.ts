@@ -360,7 +360,54 @@ export const DINER_INTERIOR: InteriorSpec = {
   },
 };
 
-const INTERIOR_SPECS: InteriorSpec[] = [RED_HOUSE_INTERIOR, LAUNDROMAT_INTERIOR, DINER_INTERIOR];
+export const SALTBOX_INTERIOR: InteriorSpec = {
+  buildingId: 'yellow-saltbox',
+  label: 'Yellow Saltbox Parlor',
+  f: F.saltbox,
+  wallT: 0.25,
+  gaps: [{ face: '+x', at: 3.6, width: 0.9, lintelY: 0.56 }],
+  shadeFactor: 0.2,
+  props: [
+    { id: 'saltbox-stove', kind: 'stove', minX: 23.8, maxX: 24.45, minZ: -0.65, maxZ: 0.15, h: 0.85, against: '-x' },
+    { id: 'saltbox-woodbox', kind: 'woodbox', minX: 23.8, maxX: 24.3, minZ: 0.35, maxZ: 1.25, h: 0.32, against: '-x', solid: false },
+    { id: 'saltbox-bookshelf', kind: 'bookshelf', minX: 23.8, maxX: 24.25, minZ: 2.2, maxZ: 3.6, h: 1.6, against: '-x' },
+    {
+      id: 'saltbox-counter',
+      kind: 'counter',
+      minX: 25.2,
+      maxX: 27.5,
+      minZ: -0.7,
+      maxZ: 0.0,
+      h: 0.86,
+      against: '-z',
+      perch: { label: 'Sideboard', floor: { x: 26.3, z: 0.65 }, top: { x: 26.3, z: -0.35 } },
+    },
+    {
+      id: 'saltbox-armchair',
+      kind: 'armchair',
+      minX: 25.0,
+      maxX: 26.0,
+      minZ: 0.8,
+      maxZ: 1.8,
+      h: 0.72,
+      against: '-z',
+      perch: { label: 'Parlor Armchair', floor: { x: 25.5, z: 2.4 }, top: { x: 25.5, z: 1.3 } },
+    },
+    { id: 'saltbox-table', kind: 'table', minX: 25.0, maxX: 26.2, minZ: 3.5, maxZ: 4.4, h: 0.75, solid: false },
+    { id: 'saltbox-rug', kind: 'rug', minX: 24.8, maxX: 27.1, minZ: 2.0, maxZ: 4.8, h: 0.02, solid: false },
+    { id: 'saltbox-lamp', kind: 'lamp', minX: 23.9, maxX: 24.2, minZ: 5.5, maxZ: 5.8, h: 1.5, against: '-x', solid: false },
+  ],
+  landmark: {
+    id: 'landmark-saltbox-interior',
+    name: 'Yellow Saltbox Parlor',
+    description: 'A tucked cellar louver along the east siding opens into a warm timber parlor with a stove and braided rug.',
+    x: 25.7,
+    z: 2.8,
+    discoverRadius: 3.2,
+  },
+};
+
+const INTERIOR_SPECS: InteriorSpec[] = [RED_HOUSE_INTERIOR, LAUNDROMAT_INTERIOR, DINER_INTERIOR, SALTBOX_INTERIOR];
 const INTERIOR_DATA = INTERIOR_SPECS.map(interiorWorldData);
 /** Footprint keys replaced by a hollow interior (their solid is built from wall slabs). */
 const HOLLOW_FOOTPRINT_IDS = new Set(INTERIOR_SPECS.map((s) => s.f.id));
@@ -409,9 +456,8 @@ export const HARBOUR_STREET_SOLIDS: Box3D[] = [
   box('firehall-hydrant', -37.7, -37.35, 0, 0.78, 9.0, 9.35),
 
   // ========================
-  // YELLOW SALTBOX + HEDGE
+  // YELLOW SALTBOX + HEDGE (hollow shell — walls come from SALTBOX_INTERIOR)
   // ========================
-  footprintSolid(F.saltbox),
   // Front hedge with a walkway gap at x = 25.3..26.3 (dense cover to crouch behind)
   box('saltbox-hedge-west', 23.2, 25.3, 0, 0.9, 7.55, 8.15, { occludesSight: true }),
   box('saltbox-hedge-east', 26.3, 28.4, 0, 0.9, 7.55, 8.15, { occludesSight: true }),

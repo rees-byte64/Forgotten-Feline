@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { AMBULANCE, HARBOUR_STREET_FOOTPRINTS as F, HOSPITAL_CANOPY } from '../../world/harbourStreet';
+import { AMBULANCE, HARBOUR_STREET_FOOTPRINTS as F, HOSPITAL_CANOPY, SALTBOX_INTERIOR } from '../../world/harbourStreet';
+import { innerRect } from '../../world/interiors';
 import type { TownKit } from '../townKit';
 import { addSign, buildGableHouse, districtMats, windowFor, type MatMap } from './archetypes';
+import { buildInterior } from './interiors';
 
 /** East end of Harbour Street: the yellow saltbox and the harbour hospital. */
 export function buildCivicEast(kit: TownKit): void {
@@ -14,14 +16,23 @@ function buildSaltbox(kit: TownKit): void {
   const { root, mats, addBox } = kit;
   const d = districtMats(kit);
   const f = F.saltbox;
-  const g = new THREE.Group();
-  g.name = 'SaltboxShell';
-  root.add(g);
-  const m: MatMap = (mat) => kit.fade('saltbox', mat);
+  const mk = (suffix: 'near' | 'far'): { g: THREE.Group; m: MatMap } => {
+    const g = new THREE.Group();
+    g.name = `Interior:saltbox:${suffix}`;
+    root.add(g);
+    const fadeKey = suffix === 'far' ? 'saltbox-far' : 'saltbox';
+    return { g, m: (mat) => kit.fade(fadeKey, mat) };
+  };
+  const near = mk('near');
+  const far = mk('far');
+  const contents = new THREE.Group();
+  contents.name = 'Interior:saltbox:contents';
+  root.add(contents);
+
   buildGableHouse(kit, {
     f,
-    parent: g,
-    m,
+    parent: near.g,
+    m: near.m,
     siding: d.yellowSiding,
     street: '+z',
     ridgeH: 2.3,
@@ -41,11 +52,24 @@ function buildSaltbox(kit: TownKit): void {
     ],
     chimney: { x: 24.4, z: 0.2 },
     doorMat: kit.std({ color: 0x7a2a22, roughness: 0.45 }),
+    hollow: { spec: SALTBOX_INTERIOR, far: far.g, mFar: far.m },
   });
   kit.addWallAO(f.minX, f.maxZ + 0.04, f.maxX, 0.7);
-  kit.registerOccluderFade('saltbox', g, [
-    { minX: f.minX, maxX: f.maxX, minY: 0, maxY: f.height + 2.4, minZ: f.minZ, maxZ: f.maxZ },
-  ]);
+  kit.addAO(f.maxX + 0.3, SALTBOX_INTERIOR.gaps[0].at, 0.9, 1.3, 0.026, 0.8);
+  buildInterior(kit, SALTBOX_INTERIOR, contents);
+  kit.registerInterior({
+    buildingId: SALTBOX_INTERIOR.buildingId,
+    near: near.g,
+    nearKey: 'saltbox',
+    far: far.g,
+    farKey: 'saltbox-far',
+    contents,
+    occluders: [
+      { minX: f.minX, maxX: f.maxX, minY: 0, maxY: f.height + 2.4, minZ: f.minZ, maxZ: f.maxZ },
+    ],
+    inner: innerRect(SALTBOX_INTERIOR),
+    roofY: f.height + 2.4,
+  });
 
   // Front hedge (collision: saltbox-hedge-*) with a walkway gap
   for (const [x0, x1] of [

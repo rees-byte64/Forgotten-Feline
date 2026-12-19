@@ -31,6 +31,9 @@ export const POND_BRIDGE = { minX: -13.0, maxX: -10.6, minZ: 36.4, maxZ: 44.1 };
 export const PARK_GAZEBO = { minX: -5.5, maxX: -0.5, minZ: 36.5, maxZ: 41.5, roofY: 2.85 };
 export const GARDEN_SHED = { minX: 35.0, maxX: 39.5, minZ: 35.8, maxZ: 39.4, height: 2.8 };
 export const GARDEN_LEAN_TO = { minX: 33.4, maxX: 35.0, minZ: 36.2, maxZ: 39.0, minY: 0.48, maxY: 0.85 };
+export const WEST_COURTYARD_ALCOVE = { minX: -38.5, maxX: -34.5, minZ: 41.8, maxZ: 44.8, roofY: 2.75 };
+export const COURTYARD_FOUNTAIN = { cx: -36.5, cz: 38.2, r: 0.7 };
+export const COURTYARD_PARAPET = { minX: -41.6, maxX: -40.5, minZ: 39.4, maxZ: 42.4, maxY: 1.32 };
 
 export const SOUTH_COMMONS_FOOTPRINTS = {
   greenhouse: {
@@ -152,6 +155,17 @@ export const SOUTH_COMMONS_PERCHES: PerchBox[] = [
     floor: { x: 29.5, z: 39.8 },
     top: { x: 29.5, z: 41.2 },
   },
+  {
+    id: 'courtyard-crate',
+    label: 'Courtyard Crate',
+    minX: -40.7,
+    maxX: -39.5,
+    minZ: 37.8,
+    maxZ: 39.0,
+    maxY: 0.72,
+    floor: { x: -39.0, z: 38.4 },
+    top: { x: -40.1, z: 38.4 },
+  },
 ];
 
 export const GREENHOUSE_INTERIOR: InteriorSpec = {
@@ -266,6 +280,18 @@ export const SOUTH_COMMONS_SOLIDS: Box3D[] = [
   ),
   // Crawl-under park benches
   ...PARK_BENCHES.flatMap(benchSolids),
+  // Southwest Old Stone Courtyard: fountain, parapet perch & watchman alcove
+  box('courtyard-fountain', COURTYARD_FOUNTAIN.cx - COURTYARD_FOUNTAIN.r, COURTYARD_FOUNTAIN.cx + COURTYARD_FOUNTAIN.r, 0, 1.05, COURTYARD_FOUNTAIN.cz - COURTYARD_FOUNTAIN.r, COURTYARD_FOUNTAIN.cz + COURTYARD_FOUNTAIN.r, {
+    occludesSight: false,
+  }),
+  box('courtyard-wall-perch', COURTYARD_PARAPET.minX, COURTYARD_PARAPET.maxX, 0, COURTYARD_PARAPET.maxY, COURTYARD_PARAPET.minZ, COURTYARD_PARAPET.maxZ, {
+    occludesSight: false,
+  }),
+  box('courtyard-alcove-back', WEST_COURTYARD_ALCOVE.minX, WEST_COURTYARD_ALCOVE.maxX, 0, WEST_COURTYARD_ALCOVE.roofY, WEST_COURTYARD_ALCOVE.maxZ - 0.35, WEST_COURTYARD_ALCOVE.maxZ, {
+    occludesSight: true,
+  }),
+  box('courtyard-alcove-pillar-w', -38.5, -38.2, 0, WEST_COURTYARD_ALCOVE.roofY, 41.85, 42.15, { occludesSight: false }),
+  box('courtyard-alcove-pillar-e', -34.8, -34.5, 0, WEST_COURTYARD_ALCOVE.roofY, 41.85, 42.15, { occludesSight: false }),
   // Community Garden tool shed & crawl-under lean-to porch deck
   box('garden-shed', GARDEN_SHED.minX, GARDEN_SHED.maxX, 0, GARDEN_SHED.height, GARDEN_SHED.minZ, GARDEN_SHED.maxZ, {
     occludesSight: true,
@@ -290,6 +316,15 @@ export const SOUTH_COMMONS_SURFACES: WalkableSurface[] = [
     elevation: p.maxY,
     label: p.label,
   })),
+  {
+    id: 'surface-courtyard-wall-perch',
+    minX: COURTYARD_PARAPET.minX,
+    maxX: COURTYARD_PARAPET.maxX,
+    minZ: COURTYARD_PARAPET.minZ,
+    maxZ: COURTYARD_PARAPET.maxZ,
+    elevation: COURTYARD_PARAPET.maxY,
+    label: 'Stone Parapet',
+  },
   ...GREENHOUSE_DATA.surfaces,
 ];
 
@@ -297,6 +332,22 @@ export const SOUTH_COMMONS_JUMPS: JumpLink[] = [
   ...SOUTH_COMMONS_PERCHES.flatMap((p) =>
     perchLinks(p.id, p.label, p.floor, { x: p.top.x, y: p.maxY, z: p.top.z })
   ),
+  {
+    id: 'jump-courtyard-crate-to-wall',
+    from: { x: -40.1, y: 0.72, z: 38.4 },
+    to: { x: -41.05, y: 1.32, z: 40.0 },
+    peakY: 1.85,
+    triggerRadius: 1.0,
+    label: 'Climb onto Stone Parapet',
+  },
+  {
+    id: 'jump-courtyard-wall-to-floor',
+    from: { x: -41.05, y: 1.32, z: 40.9 },
+    to: { x: -39.7, y: 0, z: 40.9 },
+    peakY: 1.75,
+    triggerRadius: 1.0,
+    label: 'Jump Down',
+  },
   ...GREENHOUSE_DATA.jumps,
 ];
 
@@ -322,6 +373,16 @@ export const SOUTH_COMMONS_COVER: CoverZone[] = [
     kind: 'awning' as const,
     shadeFactor: 0.18,
   })),
+  {
+    id: 'cover-west-courtyard-alcove',
+    label: 'Watchman' + String.fromCharCode(39) + 's Alcove',
+    minX: WEST_COURTYARD_ALCOVE.minX,
+    maxX: WEST_COURTYARD_ALCOVE.maxX,
+    minZ: WEST_COURTYARD_ALCOVE.minZ,
+    maxZ: WEST_COURTYARD_ALCOVE.maxZ,
+    kind: 'awning',
+    shadeFactor: 0.22,
+  },
   {
     id: 'cover-garden-lean-to',
     label: 'Under Shed Porch',
@@ -358,6 +419,7 @@ export const SOUTH_COMMONS_LAMPS: LampZone[] = [
   { id: 'lamp-park-pond', x: -11.8, y: 3.1, z: 35.6, radius: 4.5, intensity: 0.78, turnsOnAt: 120, color: 0xffc078, castsLight: false },
   { id: 'lamp-park-gazebo', x: -3.0, y: 2.55, z: 39.0, radius: 4.5, intensity: 0.74, turnsOnAt: 120, color: 0xffb357, castsLight: false },
   { id: 'lamp-garden-shed', x: 34.4, y: 2.35, z: 37.6, radius: 4.0, intensity: 0.72, turnsOnAt: 120, color: 0xffb357, castsLight: false },
+  { id: 'lamp-west-courtyard', x: -36.5, y: 2.35, z: 43.1, radius: 4.5, intensity: 0.75, turnsOnAt: 120, color: 0xffb866, castsLight: false },
 ];
 
 export const SOUTH_COMMONS_LANDMARKS: LandmarkDef[] = [
@@ -384,6 +446,14 @@ export const SOUTH_COMMONS_LANDMARKS: LandmarkDef[] = [
     x: -3.0,
     z: 39.0,
     discoverRadius: 3.8,
+  },
+  {
+    id: 'landmark-west-courtyard',
+    name: 'Old Stone Courtyard',
+    description: 'A quiet flagstone square with a tiered fountain, mossy parapet climb, and a dry watchman alcove.',
+    x: -36.5,
+    z: 39.8,
+    discoverRadius: 4.5,
   },
   {
     id: 'landmark-community-garden',

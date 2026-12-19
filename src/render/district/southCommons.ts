@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {
   ALLEY_DUMPSTERS,
   BACK_LANE,
+  COURTYARD_FOUNTAIN,
+  COURTYARD_PARAPET,
   GARDEN_LEAN_TO,
   GARDEN_SHED,
   GREENHOUSE_INTERIOR,
@@ -11,6 +13,7 @@ import {
   POND_BRIDGE,
   SOUTH_COMMONS_FOOTPRINTS,
   SOUTH_COMMONS_PERCHES,
+  WEST_COURTYARD_ALCOVE,
 } from '../../world/southCommons';
 import { innerRect, wallSlabs } from '../../world/interiors';
 import type { TownKit } from '../townKit';
@@ -272,6 +275,9 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
       for (let i = 0; i < 4; i++) {
         addBox(root, w, 0.14, dep, cx, 0.07 + i * 0.18, cz, mats.timber);
       }
+    } else if (p.id === 'courtyard-crate') {
+      addBox(root, w, 0.38, dep, cx, 0.19, cz, mats.crate);
+      addBox(root, w * 0.88, 0.34, dep * 0.88, cx, 0.55, cz, mats.timber);
     } else if (p.id === 'pond-boulder') {
       const rock = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.68, 1)), mossStoneMat);
       rock.position.set(cx, 0.22, cz);
@@ -836,7 +842,9 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
       const inPond = lx >= POND_BASIN.minX - 0.4 && lx <= POND_BASIN.maxX + 0.4 && lz >= POND_BASIN.minZ - 0.4 && lz <= POND_BASIN.maxZ + 0.4;
       const inShed = lx >= GARDEN_SHED.minX - 0.4 && lx <= GARDEN_SHED.maxX + 0.4 && lz >= GARDEN_SHED.minZ - 0.4 && lz <= GARDEN_SHED.maxZ + 0.4;
       const inBed = lx >= 27.3 && lx <= 31.7 && ((lz >= 35.7 && lz <= 37.9) || (lz >= 40.1 && lz <= 42.3));
-      if (!inGh && !inPond && !inShed && !inBed) break;
+      const inAlcove = lx >= WEST_COURTYARD_ALCOVE.minX - 0.3 && lx <= WEST_COURTYARD_ALCOVE.maxX + 0.3 && lz >= WEST_COURTYARD_ALCOVE.minZ - 0.3 && lz <= WEST_COURTYARD_ALCOVE.maxZ + 0.3;
+      const inFountain = Math.hypot(lx - COURTYARD_FOUNTAIN.cx, lz - COURTYARD_FOUNTAIN.cz) < COURTYARD_FOUNTAIN.r + 0.35;
+      if (!inGh && !inPond && !inShed && !inBed && !inAlcove && !inFountain) break;
     }
     _dummy.position.set(lx, 0.024, lz);
     _dummy.rotation.set(0, rand() * Math.PI * 2, 0);
@@ -1064,6 +1072,77 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
     });
   }
   root.add(moths);
+
+  // ========================================================
+  // 8. SOUTHWEST COMMONS: Old Stone Courtyard, Fountain, Parapet & Alcove
+  // ========================================================
+  {
+    // Flagstone courtyard square + gravel connectors north to Back Lane & east to Park
+    addPlane(root, 10.5, 10.5, -36.25, 0.015, 40.25, flagstoneMat, 2.2);
+    addPlane(root, 2.6, 2.8, -36.5, 0.014, 33.8, mats.gravel, 2.4);
+    addPlane(root, 7.6, 2.2, -27.8, 0.014, 39.5, mats.gravel, 2.4);
+
+    // Mossy stone parapet climb (matches COURTYARD_PARAPET) with weathered coping & ivy puffs
+    const pw = COURTYARD_PARAPET.maxX - COURTYARD_PARAPET.minX;
+    const pd = COURTYARD_PARAPET.maxZ - COURTYARD_PARAPET.minZ;
+    const pcx = (COURTYARD_PARAPET.minX + COURTYARD_PARAPET.maxX) / 2;
+    const pcz = (COURTYARD_PARAPET.minZ + COURTYARD_PARAPET.maxZ) / 2;
+    addBox(root, pw, COURTYARD_PARAPET.maxY - 0.1, pd, pcx, (COURTYARD_PARAPET.maxY - 0.1) / 2, pcz, mossStoneMat);
+    addBox(root, pw + 0.12, 0.1, pd + 0.12, pcx, COURTYARD_PARAPET.maxY - 0.05, pcz, mats.coping);
+    for (const [iz, s] of [[39.8, 0.24], [41.0, 0.28], [41.9, 0.22]] as [number, number][]) {
+      const ivy = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(s, 0)), willowDarkMat);
+      ivy.position.set(COURTYARD_PARAPET.maxX + 0.04, 0.68, iz);
+      ivy.scale.set(0.6, 1.35, 1.0);
+      root.add(ivy);
+    }
+    addAO(pcx, pcz, pw + 0.35, pd + 0.35, 0.022, 0.72);
+
+    // Tiered stone fountain reusing the animated harbour water shader
+    const fc = COURTYARD_FOUNTAIN;
+    addCyl(root, fc.r + 0.06, fc.r + 0.12, 0.42, fc.cx, 0.21, fc.cz, mossStoneMat, 14);
+    const fWater = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(fc.r - 0.08, 14)), pondWaterMat);
+    fWater.rotation.x = -Math.PI / 2;
+    fWater.position.set(fc.cx, 0.43, fc.cz);
+    root.add(fWater);
+    addCyl(root, 0.14, 0.2, 0.68, fc.cx, 0.46, fc.cz, mats.coping, 10);
+    addCyl(root, 0.36, 0.16, 0.16, fc.cx, 0.78, fc.cz, mats.coping, 12);
+    addCyl(root, 0.05, 0.11, 0.28, fc.cx, 0.96, fc.cz, mats.coping, 8);
+    addAO(fc.cx, fc.cz, fc.r * 2.5, fc.r * 2.5, 0.022, 0.65);
+
+    // Watchman's Stone Alcove (permanent stone walls/pillars + occluder-fade slate roof)
+    const al = WEST_COURTYARD_ALCOVE;
+    const aw = al.maxX - al.minX;
+    const ad = al.maxZ - al.minZ;
+    const acx = (al.minX + al.maxX) / 2;
+    const acz = (al.minZ + al.maxZ) / 2;
+    addBox(root, aw, al.roofY, 0.35, acx, al.roofY / 2, al.maxZ - 0.175, mossStoneMat);
+    addBox(root, 0.3, al.roofY, 0.3, -38.35, al.roofY / 2, 42.0, mossStoneMat);
+    addBox(root, 0.3, al.roofY, 0.3, -34.65, al.roofY / 2, 42.0, mossStoneMat);
+    // Low dry timber bench tucked flush against the stone back wall
+    addBox(root, 2.2, 0.08, 0.48, acx, 0.44, al.maxZ - 0.62, benchWoodMat);
+    addBox(root, 0.12, 0.42, 0.42, acx - 0.95, 0.21, al.maxZ - 0.62, ironMat);
+    addBox(root, 0.12, 0.42, 0.42, acx + 0.95, 0.21, al.maxZ - 0.62, ironMat);
+    addAO(acx, acz, aw + 0.5, ad + 0.5, 0.022, 0.68);
+
+    const alcoveRoofGroup = new THREE.Group();
+    alcoveRoofGroup.name = 'CourtyardAlcoveRoof';
+    root.add(alcoveRoofGroup);
+    const alFade = <T extends THREE.Material>(m: T) => kit.fade('courtyard-alcove-roof', m);
+    addBox(alcoveRoofGroup, aw + 0.35, 0.18, ad + 0.35, acx, al.roofY, acz, alFade(mats.darkTimber));
+    const alRoof = kit.createGableRoof(ad + 0.55, aw + 0.5, 0.95, alFade(mossStoneMat), alFade(mats.shingle), alFade(mats.trimWhite), new THREE.Vector3(acx, al.roofY + 0.08, acz));
+    alRoof.position.set(acx, al.roofY + 0.08, acz);
+    alRoof.rotation.y = Math.PI / 2;
+    alcoveRoofGroup.add(alRoof);
+
+    // Switched hanging lantern under the stone alcove (castsLight: false)
+    addCyl(root, 0.02, 0.02, 0.38, acx, al.roofY - 0.19, acz - 0.1, ironMat, 6, false);
+    addBox(root, 0.22, 0.28, 0.22, acx, al.roofY - 0.42, acz - 0.1, kit.lampBulbMat('lamp-west-courtyard'), false, false);
+    addBox(root, 0.28, 0.04, 0.28, acx, al.roofY - 0.27, acz - 0.1, ironMat, false);
+
+    kit.registerOccluderFade('courtyard-alcove-roof', alcoveRoofGroup, [
+      { minX: al.minX, maxX: al.maxX, minY: 0, maxY: al.roofY + 1.1, minZ: al.minZ, maxZ: al.maxZ },
+    ]);
+  }
 
   // Single allocation-free per-frame update for steam, lily pads, rowboat & moths
   kit.onUpdate((state, time) => {
