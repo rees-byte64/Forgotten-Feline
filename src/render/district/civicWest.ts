@@ -4,7 +4,10 @@ import {
   FIREHALL_BAYS,
   HARBOUR_STREET_FOOTPRINTS as F,
   POLICE_CRUISER,
+  POLICE_INTERIOR,
 } from '../../world/harbourStreet';
+import { gapRects, innerRect, wallSlabs } from '../../world/interiors';
+import { buildInterior } from './interiors';
 import { isOccludedByBox } from '../occlusion';
 import type { TownKit } from '../townKit';
 import { addSign, districtMats, windowFor, type MatMap } from './archetypes';
@@ -20,9 +23,16 @@ function buildPoliceStation(kit: TownKit): void {
   const d = districtMats(kit);
   const f = F.police;
   const g = new THREE.Group();
-  g.name = 'PoliceStationShell';
+  g.name = 'Interior:police:near';
   root.add(g);
+  const far = new THREE.Group();
+  far.name = 'Interior:police:far';
+  root.add(far);
+  const contents = new THREE.Group();
+  contents.name = 'Interior:police:contents';
+  root.add(contents);
   const m: MatMap = (mat) => kit.fade('police', mat);
+  const mFar: MatMap = (mat) => kit.fade('police-far', mat);
   const cx = (f.minX + f.maxX) / 2;
   const cz = (f.minZ + f.maxZ) / 2;
   const w = f.maxX - f.minX;
@@ -30,10 +40,26 @@ function buildPoliceStation(kit: TownKit): void {
   const H = f.height;
   const stoneH = 3.4;
 
-  // Rusticated stone ground floor, brick upper storey
-  addBox(g, w, stoneH, dep, cx, stoneH / 2, cz, m(d.policeStone));
+  // Hollow rusticated stone ground floor from POLICE_INTERIOR wall slabs
+  for (const sl of wallSlabs(POLICE_INTERIOR)) {
+    const isNear = sl.face === '+z' || sl.face === '+x';
+    const target = isNear ? g : far;
+    const mapMat = isNear ? m : mFar;
+    const sw = sl.maxX - sl.minX;
+    const sd = sl.maxZ - sl.minZ;
+    const sx = (sl.minX + sl.maxX) / 2;
+    const sz = (sl.minZ + sl.maxZ) / 2;
+    addBox(target, sw, stoneH, sd, sx, stoneH / 2, sz, mapMat(d.policeStone));
+    addBox(target, sw + 0.08, 0.45, sd + 0.08, sx, 0.22, sz, mapMat(mats.foundation), false);
+  }
+  // Lintel above the +X cat-only louver gap (y = 0.56..stoneH)
+  for (const gr of gapRects(POLICE_INTERIOR)) {
+    const lintelY = gr.gap.lintelY ?? 0.56;
+    const lh = stoneH - lintelY;
+    addBox(g, gr.maxX - gr.minX, lh, gr.maxZ - gr.minZ, (gr.minX + gr.maxX) / 2, lintelY + lh / 2, (gr.minZ + gr.maxZ) / 2, m(d.policeStone));
+  }
+  // Solid brick upper storey sits in the near group (fades when inside)
   addBox(g, w, H - stoneH, dep, cx, stoneH + (H - stoneH) / 2, cz, m(d.policeBrick));
-  addBox(g, w + 0.14, 0.45, dep + 0.14, cx, 0.22, cz, m(mats.foundation), false);
   // String course & cornice on the camera-facing faces
   const cop = m(mats.coping);
   for (const y of [stoneH + 0.02, H - 0.05]) {
@@ -88,15 +114,15 @@ function buildPoliceStation(kit: TownKit): void {
   addBox(root, 2.0, 0.22, 0.3, cx, 0.11, 8.5, mats.stone);
   kit.addAO(cx, 8.2, 2.8, 1.6, 0.032, 0.6);
 
-  // Blue door globes on iron brackets — synced to lamp-police-globes
+  // Blue door globes on iron brackets — attached to near group `g` so they hide with the front wall indoors
   const globeMat = kit.lampBulbMat('lamp-police-globes');
   const globeGeo = kit.trackGeo(new THREE.SphereGeometry(0.17, 14, 10));
   for (const gx of [-27.4, -24.6]) {
-    addBox(root, 0.05, 0.05, 0.35, gx, 2.62, f.maxZ + 0.17, mats.darkMetal, false);
-    addCyl(root, 0.03, 0.03, 0.22, gx, 2.5, f.maxZ + 0.34, mats.darkMetal, 6, false);
+    addBox(g, 0.05, 0.05, 0.35, gx, 2.62, f.maxZ + 0.17, m(mats.darkMetal), false);
+    addCyl(g, 0.03, 0.03, 0.22, gx, 2.5, f.maxZ + 0.34, m(mats.darkMetal), 6, false);
     const globe = new THREE.Mesh(globeGeo, globeMat);
     globe.position.set(gx, 2.3, f.maxZ + 0.34);
-    root.add(globe);
+    g.add(globe);
     kit.addReflection(gx, 2.3, f.maxZ + 0.34, 0x7aa6ff, 0.35, 0.6, 'lamp-police-globes', 1.4);
   }
 
@@ -159,9 +185,21 @@ function buildPoliceStation(kit: TownKit): void {
   kit.buildHatchback(root, POLICE_CRUISER.x, POLICE_CRUISER.z, { paint: 0x1a2130, police: true });
   kit.addAO(POLICE_CRUISER.x, POLICE_CRUISER.z, 5.6, 2.9, 0.033, 0.85);
 
-  kit.registerOccluderFade('police', g, [
-    { minX: f.minX, maxX: f.maxX, minY: 0, maxY: H + 0.6, minZ: f.minZ, maxZ: f.maxZ },
-  ]);
+  kit.addAO(f.maxX + 0.3, POLICE_INTERIOR.gaps[0].at, 0.9, 1.3, 0.026, 0.8);
+  buildInterior(kit, POLICE_INTERIOR, contents);
+  kit.registerInterior({
+    buildingId: POLICE_INTERIOR.buildingId,
+    near: g,
+    nearKey: 'police',
+    far,
+    farKey: 'police-far',
+    contents,
+    occluders: [
+      { minX: f.minX, maxX: f.maxX, minY: 0, maxY: H + 0.6, minZ: f.minZ, maxZ: f.maxZ },
+    ],
+    inner: innerRect(POLICE_INTERIOR),
+    roofY: H + 0.6,
+  });
 }
 
 function buildFirehall(kit: TownKit): void {

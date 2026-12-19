@@ -26,8 +26,11 @@ import {
   HARBOUR_STREET_LANDMARKS,
   LAUNDROMAT_INTERIOR,
   POLICE_CRUISER,
+  POLICE_INTERIOR,
   RED_HOUSE_INTERIOR,
   SALTBOX_INTERIOR,
+  WEST_PIER,
+  WEST_PIER_CANOPY,
 } from '../world/harbourStreet';
 import { gapRects, innerRect, wallSlabs } from '../world/interiors';
 import {
@@ -519,8 +522,8 @@ test('every landmark, bed and food stays reachable on foot from the garage, with
       assert.ok(reachable(food.x, food.z, food.interactRadius), `food ${food.id} reachable`);
     }
   }
-  assert.equal(FIRST_BLOCK.landmarks.length, 23);
-  assert.equal(HARBOUR_STREET_LANDMARKS.length, 10);
+  assert.equal(FIRST_BLOCK.landmarks.length, 25);
+  assert.equal(HARBOUR_STREET_LANDMARKS.length, 12);
 });
 
 test('Harbour Street crawl spots let the cat under parked vehicles and porch decks but stop humans', () => {
@@ -1360,5 +1363,59 @@ test('Old Stone Courtyard: fountain blocks movement, alcove gives dry cover, and
   assert.ok(isJumpPathClear(FIRST_BLOCK, down.from, down.to, down.peakY, DOORS_OPEN), 'parapet -> floor clear');
   const surf = getSupportSurface(FIRST_BLOCK, up2.to.x, COURTYARD_PARAPET.maxY, up2.to.z);
   assert.ok(surf && Math.abs(surf.elevation - COURTYARD_PARAPET.maxY) < 0.01, 'parapet landing surface matches');
+});
+
+test('police station interior: cat-only +X gap, sealed perimeter, reachability, and walk-in indoor cover', () => {
+  const spec = POLICE_INTERIOR;
+  const gap = gapRects(spec)[0];
+  const gx = (gap.minX + gap.maxX) / 2;
+  const gz = (gap.minZ + gap.maxZ) / 2;
+  assert.ok(isPositionValid(FIRST_BLOCK, gx, 0, gz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), 'cat passes police gap');
+  assert.equal(isPositionValid(FIRST_BLOCK, gx, 0, gz, 0.32, 1.75, DOORS_OPEN, true), false, 'human blocked at police gap');
+
+  const f = spec.f;
+  const walls = FIRST_BLOCK.solids.filter((b) => b.id.startsWith('police-station-wall-'));
+  const covered = (x: number, z: number) => walls.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+  const gaps = gapRects(spec);
+  const inGap = (x: number, z: number) => gaps.some((g) => x >= g.minX && x <= g.maxX && z >= g.minZ && z <= g.maxZ);
+  const t = spec.wallT / 2;
+  for (let x = f.minX + 0.01; x <= f.maxX; x += 0.05) {
+    for (const z of [f.minZ + t, f.maxZ - t]) assert.ok(covered(x, z) || inGap(x, z), `police hole at (${x.toFixed(2)}, ${z})`);
+  }
+  for (let z = f.minZ + 0.01; z <= f.maxZ; z += 0.05) {
+    for (const x of [f.minX + t, f.maxX - t]) assert.ok(covered(x, z) || inGap(x, z), `police hole at (${x}, ${z.toFixed(2)})`);
+  }
+
+  const catReach = floodReachable(DOORS_OPEN, CAT_ACTOR);
+  const humanReach = floodReachable(DOORS_OPEN, HUMAN_ACTOR);
+  assert.ok(catReach(-26.0, 2.8, 0.5), 'cat reaches police lobby');
+  assert.ok(!humanReach(-26.0, 2.8, 0.3), 'human cannot enter police lobby');
+
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  state.cat.x = -20.0;
+  state.cat.z = 2.2;
+  state.cat.y = 0;
+  state.cat.lastValidPos = { x: -20.0, y: 0, z: 2.2 };
+  state.simTime = WEATHER_SCHEDULE.stormStart + 10;
+  stepSeconds(state, 1.5, { ...IDLE_INPUT, moveX: -0.7071, moveY: 0.7071 });
+  assert.ok(state.cat.insideBuildings.includes('police-station'), `cat inside police station, x=${state.cat.x.toFixed(2)}`);
+  assert.equal(state.cat.shelterStatus, 'indoor');
+});
+
+test('Harbour Beacon West Pier: deck walkable, canopy dry, surrounding water blocked, lobster traps valid', () => {
+  assert.ok(isPositionValid(FIRST_BLOCK, -27.1, 0, -20.6, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), 'west pier deck walkable');
+  assert.equal(isPositionValid(FIRST_BLOCK, WEST_PIER.minX - 1.5, 0, -20.6, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), false, 'far west harbour water blocked');
+  assert.equal(isPositionValid(FIRST_BLOCK, -20.0, 0, -20.0, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), false, 'mid harbour water blocked');
+  const canCx = (WEST_PIER_CANOPY.minX + WEST_PIER_CANOPY.maxX) / 2;
+  const canCz = (WEST_PIER_CANOPY.minZ + WEST_PIER_CANOPY.maxZ) / 2;
+  assert.equal(getCoverZoneAt(FIRST_BLOCK, canCx, canCz)?.kind, 'awning', 'west pier canopy gives awning cover');
+
+  const up = FIRST_BLOCK.jumpLinks.find((j) => j.id === 'jump-floor-to-pier-lobster-traps')!;
+  const down = FIRST_BLOCK.jumpLinks.find((j) => j.id === 'jump-pier-lobster-traps-to-floor')!;
+  assert.ok(up && down, 'lobster trap perch links exist');
+  assert.ok(isJumpPathClear(FIRST_BLOCK, up.from, up.to, up.peakY, DOORS_OPEN), 'floor -> traps clear');
+  assert.ok(isJumpPathClear(FIRST_BLOCK, down.from, down.to, down.peakY, DOORS_OPEN), 'traps -> floor clear');
+  const surf = getSupportSurface(FIRST_BLOCK, up.to.x, 0.78, up.to.z);
+  assert.ok(surf && Math.abs(surf.elevation - 0.78) < 0.01, 'traps surface matches');
 });
 

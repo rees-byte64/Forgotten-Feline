@@ -139,6 +139,9 @@ export const RED_HOUSE_PORCH = { minX: 5.2, maxX: 8.8, minZ: 19.2, maxZ: 20.5, d
 /** Fisherman's Wharf timber deck & Fish Shop covered walkway extending over the northern harbour. */
 export const WHARF_DECK = { minX: 6.2, maxX: 17.8, minZ: -24.0, maxZ: -17.0 };
 export const FISH_SHOP_WALKWAY = { minX: 7.6, maxX: 16.0, minZ: -19.2, maxZ: -17.3, roofY: 3.1 };
+/** West harbour beacon pier behind the Police Station / Firehall gravel lot (leaves x=-20,-20 open water). */
+export const WEST_PIER = { minX: -32.0, maxX: -22.5, minZ: -23.4, maxZ: -17.0 };
+export const WEST_PIER_CANOPY = { minX: -28.9, maxX: -26.3, minZ: -22.6, maxZ: -20.4, roofY: 2.6 };
 
 function footprintSolid(f: BuildingFootprint): Box3D {
   return box(`${f.id}-main`, f.minX, f.maxX, 0, f.height, f.minZ, f.maxZ, { occludesSight: true });
@@ -407,7 +410,52 @@ export const SALTBOX_INTERIOR: InteriorSpec = {
   },
 };
 
-const INTERIOR_SPECS: InteriorSpec[] = [RED_HOUSE_INTERIOR, LAUNDROMAT_INTERIOR, DINER_INTERIOR, SALTBOX_INTERIOR];
+export const POLICE_INTERIOR: InteriorSpec = {
+  buildingId: 'police-station',
+  label: 'Police Station Lobby',
+  f: F.police,
+  wallT: 0.25,
+  gaps: [{ face: '+x', at: 2.2, width: 0.9, lintelY: 0.56 }],
+  shadeFactor: 0.22,
+  props: [
+    {
+      id: 'police-dispatch-counter',
+      kind: 'counter',
+      minX: -28.6,
+      maxX: -24.2,
+      minZ: -1.55,
+      maxZ: -0.7,
+      h: 0.88,
+      against: '-z',
+      perch: { label: 'Dispatch Counter', floor: { x: -26.4, z: -0.05 }, top: { x: -26.4, z: -1.12 } },
+    },
+    { id: 'police-bookshelf', kind: 'bookshelf', minX: -30.65, maxX: -30.1, minZ: 0.2, maxZ: 2.4, h: 1.6, against: '-x' },
+    { id: 'police-desk', kind: 'table', minX: -28.0, maxX: -26.4, minZ: 2.6, maxZ: 3.6, h: 0.76, solid: false },
+    {
+      id: 'police-armchair',
+      kind: 'armchair',
+      minX: -30.55,
+      maxX: -29.55,
+      minZ: 4.2,
+      maxZ: 5.2,
+      h: 0.72,
+      against: '-x',
+      perch: { label: 'Station Chair', floor: { x: -28.9, z: 4.7 }, top: { x: -30.05, z: 4.7 } },
+    },
+    { id: 'police-rug', kind: 'rug', minX: -28.5, maxX: -24.0, minZ: 1.4, maxZ: 5.2, h: 0.02, solid: false },
+    { id: 'police-lamp', kind: 'lamp', minX: -30.5, maxX: -30.2, minZ: 6.5, maxZ: 6.8, h: 1.5, against: '-x', solid: false },
+  ],
+  landmark: {
+    id: 'landmark-police-interior',
+    name: 'Police Station Lobby',
+    description: 'A cellar louver beside the cruiser lot slips into the quiet stone-walled dispatch lobby.',
+    x: -26.0,
+    z: 2.8,
+    discoverRadius: 3.5,
+  },
+};
+
+const INTERIOR_SPECS: InteriorSpec[] = [RED_HOUSE_INTERIOR, LAUNDROMAT_INTERIOR, DINER_INTERIOR, SALTBOX_INTERIOR, POLICE_INTERIOR];
 const INTERIOR_DATA = INTERIOR_SPECS.map(interiorWorldData);
 /** Footprint keys replaced by a hollow interior (their solid is built from wall slabs). */
 const HOLLOW_FOOTPRINT_IDS = new Set(INTERIOR_SPECS.map((s) => s.f.id));
@@ -427,9 +475,8 @@ export const STREETLAMP_HEAD_Y = 3.9;
 
 export const HARBOUR_STREET_SOLIDS: Box3D[] = [
   // ========================
-  // POLICE STATION + CRUISER
+  // POLICE STATION + CRUISER (hollow ground floor — walls come from POLICE_INTERIOR)
   // ========================
-  footprintSolid(F.police),
   // Granite entry steps (perch, top y = 0.45)
   box('police-steps', -27.0, -25.0, 0, 0.45, 7.6, 8.35, { occludesSight: true }),
   box('police-steps-tread', -27.0, -25.0, 0, 0.22, 8.35, 8.65),
@@ -499,7 +546,15 @@ export const HARBOUR_STREET_SOLIDS: Box3D[] = [
   // FISHERMAN'S WHARF & FISH SHOP (north harbour edge)
   // ========================
   // Harbour water barriers keeping cat & humans on land outside the wharf deck
-  box('harbour-water-west', -46.5, WHARF_DECK.minX, 0, 2.0, -25.0, -17.0),
+  // Split west harbour water around WEST_PIER (x = -32.0..-22.5)
+  box('harbour-water-far-west', -46.5, WEST_PIER.minX, 0, 2.0, -25.0, -17.0),
+  box('harbour-water-mid', WEST_PIER.maxX, WHARF_DECK.minX, 0, 2.0, -25.0, -17.0),
+  box('harbour-water-west-pier-north', WEST_PIER.minX, WEST_PIER.maxX, 0, 2.0, -25.0, WEST_PIER.minZ),
+  // West Pier Beacon House, canopy posts & stacked lobster traps
+  box('beacon-house', -31.5, -28.9, 0, 4.4, -22.8, -20.2, { occludesSight: true }),
+  box('west-pier-post-n', -26.48, -26.3, 0, 2.6, -22.58, -22.4),
+  box('west-pier-post-s', -26.48, -26.3, 0, 2.6, -20.58, -20.4),
+  box('pier-lobster-traps', -24.1, -22.9, 0, 0.78, -22.2, -21.0, { occludesSight: false }),
   box('harbour-water-east', WHARF_DECK.maxX, 47.5, 0, 2.0, -25.0, -17.0),
   box('harbour-water-north', WHARF_DECK.minX, WHARF_DECK.maxX, 0, 2.0, -25.0, WHARF_DECK.minZ),
   footprintSolid(F.fishShop),
@@ -521,6 +576,8 @@ export const HARBOUR_STREET_SURFACES: WalkableSurface[] = [
   { id: 'surface-diner-bins', minX: -9.6, maxX: -8.2, minZ: 27.0, maxZ: 27.65, elevation: 1.07, label: 'Wheelie Bins' },
   { id: 'surface-fish-crates', minX: 16.2, maxX: 17.2, minZ: -21.2, maxZ: -20.0, elevation: 0.72, label: 'Fish Crates' },
   { id: 'surface-wharf-deck', minX: WHARF_DECK.minX, maxX: WHARF_DECK.maxX, minZ: WHARF_DECK.minZ, maxZ: WHARF_DECK.maxZ, elevation: 0, label: 'Wharf Deck' },
+  { id: 'surface-west-pier-deck', minX: WEST_PIER.minX, maxX: WEST_PIER.maxX, minZ: WEST_PIER.minZ, maxZ: WEST_PIER.maxZ, elevation: 0, label: 'Beacon Pier' },
+  { id: 'surface-pier-lobster-traps', minX: -24.1, maxX: -22.9, minZ: -22.2, maxZ: -21.0, elevation: 0.78, label: 'Lobster Traps' },
   ...INTERIOR_DATA.flatMap((d) => d.surfaces),
 ];
 
@@ -539,6 +596,7 @@ export const HARBOUR_STREET_COVER: CoverZone[] = [
   { id: 'cover-red-porch', label: 'Red House Porch', minX: RED_HOUSE_PORCH.minX, maxX: RED_HOUSE_PORCH.maxX, minZ: RED_HOUSE_PORCH.minZ, maxZ: RED_HOUSE_PORCH.maxZ, kind: 'indoor', shadeFactor: 0.15 },
   { id: 'cover-corner-shop-awning', label: 'Corner Shop Awning', minX: 30.0, maxX: 36.0, minZ: 19.4, maxZ: 20.5, kind: 'awning', shadeFactor: 0.55 },
   { id: 'cover-fish-shop-walkway', label: 'Fish Shop Walkway', minX: FISH_SHOP_WALKWAY.minX, maxX: FISH_SHOP_WALKWAY.maxX, minZ: FISH_SHOP_WALKWAY.minZ, maxZ: FISH_SHOP_WALKWAY.maxZ, kind: 'awning', shadeFactor: 0.4 },
+  { id: 'cover-west-pier-canopy', label: 'Beacon Pier Canopy', minX: WEST_PIER_CANOPY.minX, maxX: WEST_PIER_CANOPY.maxX, minZ: WEST_PIER_CANOPY.minZ, maxZ: WEST_PIER_CANOPY.maxZ, kind: 'awning', shadeFactor: 0.24 },
   ...INTERIOR_DATA.flatMap((d) => d.cover),
 ];
 
@@ -564,6 +622,7 @@ export const HARBOUR_STREET_LAMPS: LampZone[] = [
   { id: 'lamp-hospital-canopy', x: 36.6, y: 3.4, z: 8.6, radius: 6.0, intensity: 0.9, turnsOnAt: 0, color: 0xe6eeff, castsLight: false },
   { id: 'lamp-diner-neon', x: -8.5, y: 3.3, z: 20.3, radius: 4.0, intensity: 0.5, turnsOnAt: 0, color: 0xff5a8a, castsLight: false },
   { id: 'lamp-fish-shop', x: 11.8, y: 2.8, z: -17.5, radius: 4.5, intensity: 0.65, turnsOnAt: 120, color: 0xffb357, castsLight: false },
+  { id: 'lamp-west-pier', x: -27.6, y: 2.35, z: -21.5, radius: 4.5, intensity: 0.75, turnsOnAt: 120, color: 0xffb866, castsLight: false },
   ...STREETLAMP_POSTS.map(
     (p): LampZone => ({
       id: p.id,
@@ -586,6 +645,7 @@ export const HARBOUR_STREET_JUMPS: JumpLink[] = [
   ...perchLinks('hospital-bench', 'Bench', { x: 42.4, z: 8.4 }, { x: 42.4, y: 0.46, z: 7.45 }),
   ...perchLinks('diner-bins', 'Bins', { x: -8.9, z: 28.25 }, { x: -8.9, y: 1.07, z: 27.32 }),
   ...perchLinks('fish-crates', 'Fish Crates', { x: 16.7, z: -19.2 }, { x: 16.7, y: 0.72, z: -20.6 }),
+  ...perchLinks('pier-lobster-traps', 'Lobster Traps', { x: -24.6, z: -21.6 }, { x: -23.5, y: 0.78, z: -21.6 }),
   // Police cruiser hood & roof traversal
   {
     id: 'jump-sidewalk-to-cruiser-hood',
@@ -702,6 +762,14 @@ export const HARBOUR_STREET_LANDMARKS: LandmarkDef[] = [
     x: 11.8,
     z: -18.2,
     discoverRadius: 2.8,
+  },
+  {
+    id: 'landmark-west-pier',
+    name: 'Harbour Beacon Pier',
+    description: 'A weathered timber pier jutting past the garage lot, topped by a sweeping red-and-white harbour beacon and stacked lobster traps.',
+    x: -27.1,
+    z: -20.6,
+    discoverRadius: 4.0,
   },
   ...INTERIOR_DATA.flatMap((d) => d.landmarks),
 ];
