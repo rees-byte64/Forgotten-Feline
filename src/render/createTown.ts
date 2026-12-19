@@ -12,6 +12,7 @@ import { buildCivicWest } from './district/civicWest';
 import { buildCivicEast } from './district/civicEast';
 import { buildSouthRow } from './district/southRow';
 import { buildWharf } from './district/wharf';
+import { buildSouthCommons } from './district/southCommons';
 import type { ResolvedQuality } from './renderer';
 import {
   createHarbourMist,
@@ -499,10 +500,10 @@ export function createTownVisual(
   const baseTerrain = addPlane(
     root,
     130,
-    62,
+    76,
     0,
     -0.04,
-    13.6,
+    20.6,
     std({ color: 0x1f2430, roughness: 0.9 })
   );
   baseTerrain.receiveShadow = true;
@@ -1809,6 +1810,35 @@ export function createTownVisual(
     root.add(foodNGroup);
     foodMeshes.set('food-neighbour-bowl', foodNGroup);
   }
+
+  // Day 2 Gazebo Picnic Tin beneath the dry Park Gazebo (-3.0, 39.0)
+  {
+    const foodPGroup = new THREE.Group();
+    foodPGroup.position.set(-3.0, 0.12, 39.0);
+    const tin = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.42, 0.16, 0.3)),
+      std({ color: 0xb94a3e, roughness: 0.35, metalness: 0.4 })
+    );
+    tin.position.y = 0.08;
+    tin.castShadow = true;
+    foodPGroup.add(tin);
+    const lid = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.44, 0.04, 0.32)),
+      std({ color: 0xe6dcc2, roughness: 0.45, metalness: 0.25 })
+    );
+    lid.position.set(0.05, 0.16, 0);
+    lid.rotation.y = 0.18;
+    foodPGroup.add(lid);
+    const treat = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 12)),
+      std({ color: 0xd9a066, emissive: 0x6b3a18, emissiveIntensity: 0.4, roughness: 0.75 })
+    );
+    treat.position.y = 0.165;
+    foodPGroup.add(treat);
+    foodPGroup.visible = false;
+    root.add(foodPGroup);
+    foodMeshes.set('food-park-picnic', foodPGroup);
+  }
   const foodDefById = new Map<string, FoodSourceDef>(world.foods.map((f) => [f.id, f]));
 
   // ========================================================
@@ -2277,6 +2307,7 @@ export function createTownVisual(
   buildCivicEast(kit);
   buildSouthRow(kit);
   buildWharf(kit);
+  buildSouthCommons(kit, worldUniforms);
 
   // Instanced picket fences & shrub berries (built after Harbour Street adds its runs)
   {
@@ -2574,11 +2605,14 @@ export function createTownVisual(
         if (dynamicRoots.has(child) || nested.has(child)) continue;
         if (child instanceof THREE.Mesh && !(child instanceof THREE.InstancedMesh) && !Array.isArray(child.material) && child.visible) {
           const m = child.material as THREE.Material;
-          // Root batches are split into three street cells (west civic end | original
-          // block | east end) so frustum culling can skip whole ends of Harbour Street.
-          // Cell edges sit outside the original block, so its batching is unchanged.
+          // Root batches are split into 2D cells: north/south at z = 28.0 and
+          // west/centre/east at x = -21.5 / 21.5 so frustum culling can skip
+          // whole ends of Harbour Street as well as the entire South Commons.
           const wx = child.matrixWorld.elements[12];
-          const cell = container === root ? (wx < -21.5 ? 'w' : wx > 21.5 ? 'e' : 'c') : '';
+          const wz = child.matrixWorld.elements[14];
+          const row = wz >= 28.0 ? 's' : 'n';
+          const col = wx < -21.5 ? 'w' : wx > 21.5 ? 'e' : 'c';
+          const cell = container === root ? `${row}${col}` : '';
           const key = `${m.uuid}|${child.castShadow}|${child.receiveShadow}|${child.renderOrder}|${cell}`;
           let b = buckets.get(key);
           if (!b) {

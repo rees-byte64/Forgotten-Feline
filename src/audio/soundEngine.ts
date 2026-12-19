@@ -125,17 +125,26 @@ export class SoundEngine {
   public updateAmbience(
     rainIntensity: number,
     windIntensity: number,
-    isSheltered: boolean
+    isSheltered: boolean,
+    context?: { inGreenhouse?: boolean; pondProximity?: number }
   ): void {
     if (!this.ctx || !this.rainGain || !this.rainFilter || !this.windGain || !this.windFilter) {
       return;
     }
     const now = this.ctx.currentTime;
-    const muffle = isSheltered ? 0.55 : 1.0;
+    const inGreenhouse = Boolean(context?.inGreenhouse);
+    const pondProximity = Math.max(0, Math.min(1, context?.pondProximity ?? 0));
+    const muffle = inGreenhouse ? 0.68 : isSheltered ? 0.55 : 1.0;
     const targetRain = rainIntensity * this.settings.rainVolume * 0.42 * muffle;
-    const targetFreq = isSheltered ? 780 : 1850;
+    const targetFreq = inGreenhouse
+      ? 1320
+      : isSheltered
+        ? 780
+        : 1850 + pondProximity * 240;
+    const targetQ = inGreenhouse ? 1.2 : 0.65;
     this.rainGain.gain.setTargetAtTime(targetRain, now, 0.18);
     this.rainFilter.frequency.setTargetAtTime(targetFreq, now, 0.2);
+    this.rainFilter.Q.setTargetAtTime(targetQ, now, 0.2);
 
     const targetWind = (0.04 + windIntensity * 0.18) * (isSheltered ? 0.5 : 1.0);
     this.windGain.gain.setTargetAtTime(targetWind, now, 0.25);

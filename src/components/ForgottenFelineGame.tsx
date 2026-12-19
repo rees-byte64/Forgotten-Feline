@@ -572,11 +572,17 @@ export default function ForgottenFelineGame() {
           sound.playRestPurr();
         }
 
-        // Update ambient rain & wind audio
+        // Update ambient rain & wind audio (with greenhouse glass patter & pond shimmer)
+        const pondDist = Math.hypot(sim.cat.x + 15.0, sim.cat.z - 40.2);
+        const pondProximity = Math.max(0, 1 - Math.max(0, pondDist - 4.5) / 10.0);
         sound.updateAmbience(
           sim.rainIntensity,
           sim.windIntensity,
-          sim.cat.shelterStatus !== 'exposed'
+          sim.cat.shelterStatus !== 'exposed',
+          {
+            inGreenhouse: sim.cat.insideBuildings.includes('greenhouse'),
+            pondProximity,
+          }
         );
 
         // Handle outcome transition (Victory / Defeat)

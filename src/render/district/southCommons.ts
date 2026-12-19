@@ -1,0 +1,847 @@
+import * as THREE from 'three';
+import {
+  ALLEY_DUMPSTERS,
+  BACK_LANE,
+  GREENHOUSE_INTERIOR,
+  PARK_BENCHES,
+  PARK_GAZEBO,
+  POND_BASIN,
+  POND_BRIDGE,
+  SOUTH_COMMONS_FOOTPRINTS,
+  SOUTH_COMMONS_PERCHES,
+} from '../../world/southCommons';
+import { innerRect, wallSlabs } from '../../world/interiors';
+import type { TownKit } from '../townKit';
+import {
+  createHarbourWaterMaterial,
+  enhanceWetGround,
+  type WorldShaderUniforms,
+} from '../worldShaders';
+import { districtMats } from './archetypes';
+
+/** Deterministic PRNG for seeded procedural clutter & foliage. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function makeCobbleTexture(kit: TownKit): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#252934';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const rand = mulberry32(4109);
+  const rows = 8;
+  const rowH = 256 / rows;
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 0 ? 0 : 18;
+    let x = -offset;
+    while (x < 256) {
+      const w = 26 + Math.floor(rand() * 16);
+      const shade = 52 + Math.floor(rand() * 28);
+      const warm = Math.floor((rand() - 0.35) * 10);
+      ctx.fillStyle = `rgb(${shade + warm}, ${shade + 2}, ${shade + 12})`;
+      const px = x + 2;
+      const py = r * rowH + 2;
+      const pw = w - 4;
+      const ph = rowH - 4;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 5);
+      ctx.fill();
+      // Subtle wet bevel highlight along the top-left edge
+      ctx.strokeStyle = `rgba(155, 168, 195, ${0.14 + rand() * 0.14})`;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      x += w;
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  kit.trackTexture(tex);
+  return tex;
+}
+
+function makeFlagstoneTexture(kit: TownKit): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#2d312c';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const rand = mulberry32(8821);
+  for (let r = 0; r < 4; r++) {
+    for (let col = 0; col < 4; col++) {
+      const ox = r % 2 === 0 ? 0 : 20;
+      const x = ((col * 64 + ox) % 256);
+      const shade = 78 + Math.floor(rand() * 34);
+      ctx.fillStyle = `rgb(${shade + 8}, ${shade + 4}, ${shade - 4})`;
+      ctx.beginPath();
+      ctx.roundRect(x + 3, r * 64 + 3, 56, 56, 6);
+      ctx.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  kit.trackTexture(tex);
+  return tex;
+}
+
+function makeSoftDotTexture(kit: TownKit): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(235,248,240,0.45)');
+  grad.addColorStop(1, 'rgba(220,240,230,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  kit.trackTexture(tex);
+  return tex;
+}
+
+const _dummy = new THREE.Object3D();
+const _tmpColor = new THREE.Color();
+
+/**
+ * South Commons expansion renderer:
+ * - Cobblestone Back Lane & dressed cut-through alleyways
+ * - Harbour Commons Park: rain-rippled pond, arched timber footbridge, dry gazebo & benches
+ * - Enterable Victorian Botanical Greenhouse (hollow shell via registerInterior)
+ * - Autumn maples, weeping willow, framing spruces & instanced fallen leaves
+ */
+export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUniforms): void {
+  const { root, mats, addBox, addCyl, addPlane, addAO, addWallAO, std, trackGeo, trackMat, trackInstanced } = kit;
+  const d = districtMats(kit);
+
+  const cobbleTex = makeCobbleTexture(kit);
+  const cobbleMat = std({
+    map: cobbleTex,
+    roughness: 0.48,
+    metalness: 0.08,
+    color: 0xd0d4e0,
+  }, 2.4);
+  enhanceWetGround(cobbleMat, worldUniforms, { isPuddle: false, rippleScale: 0.65 });
+
+  const flagstoneTex = makeFlagstoneTexture(kit);
+  const flagstoneMat = std({
+    map: flagstoneTex,
+    roughness: 0.72,
+    color: 0xc9c2b2,
+  }, 2.0);
+
+  const parkGrassMat = std({
+    map: mats.grass.map,
+    roughness: 0.9,
+    color: 0x7a906c,
+  }, 4.5);
+
+  const dumpsterGreenMat = std({ color: 0x264438, roughness: 0.55, metalness: 0.35 });
+  const dumpsterLidMat = std({ color: 0x1a1e24, roughness: 0.65, metalness: 0.15 });
+  const cedarMat = std({ color: 0x7b4c2f, roughness: 0.78 });
+  const ironMat = std({ color: 0x1d2329, roughness: 0.48, metalness: 0.65 });
+  const benchWoodMat = std({ color: 0x6b4730, roughness: 0.72 });
+  const willowMat = std({ color: 0x4b6a4e, roughness: 0.88 });
+  const willowDarkMat = std({ color: 0x354d38, roughness: 0.9 });
+  const mapleGoldMat = std({ color: 0xb9742c, roughness: 0.85 });
+  const mapleRussetMat = std({ color: 0x8f3a26, roughness: 0.85 });
+  const reedMat = std({ color: 0x566b43, roughness: 0.88 });
+  const cattailMat = std({ color: 0x4e3222, roughness: 0.92 });
+  const mossStoneMat = std({ color: 0x565c58, roughness: 0.82 });
+  const growBulbMat = std({
+    color: 0xffe4aa,
+    emissive: 0xffb357,
+    emissiveIntensity: 2.2,
+    roughness: 0.2,
+  });
+
+  // ========================================================
+  // 1. GROUND: Cobblestone Back Lane, Alley Strips & Park Lawn
+  // ========================================================
+  // South Commons lawn (z = 32.8..54.0, x = -47..48)
+  addPlane(root, 96, 21.6, 0.5, 0.008, 43.6, parkGrassMat, 4.5);
+
+  // Rain-slick cobblestone Back Lane (z = 29.2..32.8)
+  const laneW = BACK_LANE.maxX - BACK_LANE.minX;
+  const laneD = BACK_LANE.maxZ - BACK_LANE.minZ;
+  const laneCx = (BACK_LANE.minX + BACK_LANE.maxX) / 2;
+  const laneCz = (BACK_LANE.minZ + BACK_LANE.maxZ) / 2;
+  addPlane(root, laneW + 2.0, laneD + 0.8, laneCx, 0.007, laneCz, mats.gravel, 3.0);
+  addPlane(root, laneW, laneD, laneCx, 0.014, laneCz, cobbleMat, 2.4);
+  // Low stone lane edging along the south edge (breaks for park entrances)
+  addBox(root, 18.0, 0.09, 0.2, -33.0, 0.04, BACK_LANE.maxZ + 0.05, mats.curb, false, true);
+  addBox(root, 14.0, 0.09, 0.2, 34.0, 0.04, BACK_LANE.maxZ + 0.05, mats.curb, false, true);
+
+  // Wall AO along each segmented back-yard picket fence
+  for (const [x1, x2] of [
+    [-45.0, -33.2],
+    [-26.8, -21.2],
+    [-11.8, -5.2],
+    [-2.8, 2.3],
+    [4.7, 9.3],
+    [11.7, 17.8],
+    [20.2, 26.8],
+    [30.2, 35.8],
+    [38.2, 46.0],
+  ] as [number, number][]) {
+    addWallAO(x1, 28.92, x2, 0.55);
+  }
+
+  // Cut-through alley strips linking South Row gaps to the Cobble Back Lane
+  const alleys: [number, number][] = [
+    [-30.0, 3.6],
+    [-16.5, 4.4],
+    [-4.0, 1.9],
+    [3.5, 1.9],
+    [10.5, 1.9],
+    [19.0, 1.9],
+    [28.5, 2.6],
+  ];
+  for (const [ax, aw] of alleys) {
+    addPlane(root, aw, 10.6, ax, 0.012, 24.4, mats.gravel, 2.5);
+  }
+
+  // Puddles & drainage grates along the Back Lane & wide alleys
+  kit.addPuddle(-29.2, 31.1, 1.6, 0.9, 0.2, 0.02);
+  kit.addPuddle(-15.0, 31.0, 1.8, 1.0, -0.15, 0.02);
+  kit.addPuddle(2.2, 31.2, 1.5, 0.85, 0.35, 0.02);
+  kit.addPuddle(17.4, 30.8, 1.7, 0.95, -0.25, 0.02);
+  kit.addPuddle(-16.0, 24.8, 1.3, 0.9, 0.1, 0.02);
+  for (const gx of [-22.0, -4.5, 11.5, 26.5]) {
+    kit.addGrate(gx, 32.1);
+  }
+
+  // ========================================================
+  // 2. ALLEYWAY PROPS: Dumpsters, Perches, Clotheslines & Sconces
+  // ========================================================
+  // Crawl-under alley dumpsters
+  for (const ds of ALLEY_DUMPSTERS) {
+    const w = ds.maxX - ds.minX;
+    const dep = ds.maxZ - ds.minZ;
+    const h = ds.maxY - ds.minY;
+    const cx = (ds.minX + ds.maxX) / 2;
+    const cz = (ds.minZ + ds.maxZ) / 2;
+    addBox(root, w, h, dep, cx, ds.minY + h / 2, cz, dumpsterGreenMat);
+    // Hinged dark lid & reinforcement ribs
+    addBox(root, w + 0.06, 0.09, dep + 0.06, cx, ds.maxY + 0.03, cz, dumpsterLidMat);
+    addBox(root, w + 0.04, 0.06, dep + 0.04, cx, ds.minY + 0.18, cz, mats.darkMetal, false);
+    // Corner casters / legs matching collision solids
+    for (const lx of [ds.minX + 0.09, ds.maxX - 0.09]) {
+      for (const lz of [ds.minZ + 0.09, ds.maxZ - 0.09]) {
+        addBox(root, 0.12, ds.minY + 0.02, 0.12, lx, (ds.minY + 0.02) / 2, lz, ironMat, false);
+      }
+    }
+    addAO(cx, cz, w + 0.4, dep + 0.4, 0.024, 0.8);
+  }
+
+  // Alley crate, milk-crate, pallet stack & pond boulder perches
+  for (const p of SOUTH_COMMONS_PERCHES) {
+    const w = p.maxX - p.minX;
+    const dep = p.maxZ - p.minZ;
+    const cx = (p.minX + p.maxX) / 2;
+    const cz = (p.minZ + p.maxZ) / 2;
+    if (p.id === 'west-alley-crates') {
+      addBox(root, w, 0.45, dep, cx, 0.225, cz, mats.crate);
+      addBox(root, w * 0.86, 0.4, dep * 0.86, cx + 0.03, 0.65, cz - 0.02, mats.timber);
+    } else if (p.id === 'diner-alley-milk-crates') {
+      const blueCrate = std({ color: 0x355c85, roughness: 0.55 });
+      const redCrate = std({ color: 0x8d3a34, roughness: 0.58 });
+      addBox(root, w, 0.41, dep, cx, 0.205, cz, blueCrate);
+      addBox(root, w * 0.92, 0.41, dep * 0.92, cx, 0.615, cz, redCrate);
+    } else if (p.id === 'east-alley-pallets') {
+      for (let i = 0; i < 4; i++) {
+        addBox(root, w, 0.14, dep, cx, 0.07 + i * 0.18, cz, mats.timber);
+      }
+    } else if (p.id === 'pond-boulder') {
+      const rock = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.68, 1)), mossStoneMat);
+      rock.position.set(cx, 0.22, cz);
+      rock.scale.set(0.95, 0.62, 0.98);
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      root.add(rock);
+    }
+    addAO(cx, cz, w + 0.35, dep + 0.35, 0.023, 0.68);
+  }
+
+  // Overhead swaying clotheslines strung across two narrow alleys (animated with windIntensity)
+  const clothColors = [0xd6ccb8, 0x6f8ca3, 0xb85f4b, 0x8da18a, 0xd8c38c];
+  const laundryLines: { group: THREE.Group; phase: number }[] = [];
+  for (const [x1, x2, z, y, seedOffset] of [
+    [-32.9, -27.1, 24.4, 3.1, 0.3],
+    [2.6, 4.4, 24.8, 3.0, 1.4],
+    [9.6, 11.4, 24.2, 3.15, 2.2],
+  ] as [number, number, number, number, number][]) {
+    const lineGroup = new THREE.Group();
+    const span = x2 - x1;
+    const midX = (x1 + x2) / 2;
+    lineGroup.position.set(midX, y, z);
+    // Cord
+    addBox(lineGroup, span, 0.025, 0.025, 0, 0, 0, mats.darkMetal, false, false);
+    const pieces = Math.max(2, Math.floor(span / 1.1));
+    for (let i = 0; i < pieces; i++) {
+      const px = -span * 0.38 + (i / Math.max(1, pieces - 1)) * span * 0.76;
+      const cw = 0.42 + (i % 2) * 0.14;
+      const ch = 0.48 + ((i + 1) % 2) * 0.18;
+      const cMat = std({ color: clothColors[(i + Math.round(seedOffset * 3)) % clothColors.length], roughness: 0.9, side: THREE.DoubleSide });
+      const sheet = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(cw, ch)), cMat);
+      sheet.position.set(px, -ch / 2 - 0.02, 0);
+      sheet.castShadow = true;
+      lineGroup.add(sheet);
+    }
+    root.add(lineGroup);
+    kit.markDynamic(lineGroup);
+    laundryLines.push({ group: lineGroup, phase: seedOffset });
+  }
+
+  kit.onUpdate((state, time) => {
+    const wind = 0.25 + state.windIntensity * 1.4;
+    for (const l of laundryLines) {
+      l.group.rotation.x = Math.sin(time * (1.8 + wind * 0.8) + l.phase) * 0.12 * wind;
+    }
+  });
+
+  // Back-lane switched sconces on timber posts (castsLight: false)
+  for (const [id, lx] of [
+    ['lamp-lane-1', -28.0],
+    ['lamp-lane-2', -15.5],
+    ['lamp-lane-3', 3.5],
+    ['lamp-lane-4', 22.0],
+  ] as [string, number][]) {
+    addCyl(root, 0.06, 0.08, 3.0, lx, 1.5, 29.05, mats.darkTimber, 6);
+    addBox(root, 0.06, 0.06, 0.42, lx, 2.98, 29.26, ironMat, false);
+    addBox(root, 0.22, 0.05, 0.22, lx, 2.98, 29.42, ironMat, false);
+    addBox(root, 0.16, 0.22, 0.16, lx, 2.84, 29.42, kit.lampBulbMat(id), false, false);
+    kit.addReflection(lx, 2.8, 29.42, 0xffb866, 0.65, 0.72, id, 1.8);
+  }
+
+  // ========================================================
+  // 3. HARBOUR COMMONS PARK: Paths, Pond, Footbridge, Gazebo & Benches
+  // ========================================================
+  // Winding gravel park promenades connecting Back Lane, pond, bridge, gazebo & greenhouse
+  addPlane(root, 36.0, 2.2, -10.5, 0.015, 34.4, mats.gravel, 2.4); // north promenade
+  addPlane(root, 2.6, 13.0, -24.2, 0.015, 40.2, mats.gravel, 2.4); // west path
+  addPlane(root, 22.0, 2.0, -13.8, 0.015, 45.8, mats.gravel, 2.4); // south path
+  addPlane(root, 3.2, 11.2, 6.2, 0.015, 39.2, mats.gravel, 2.4); // east promenade past gazebo
+  addPlane(root, 12.0, 2.0, 14.0, 0.015, 33.8, mats.gravel, 2.4); // greenhouse north approach
+  addPlane(root, 2.4, 9.8, 24.4, 0.015, 38.6, flagstoneMat, 2.0); // greenhouse +X cat-vent path
+  addPlane(root, 4.6, 2.0, 7.6, 0.015, 39.0, flagstoneMat, 2.0); // link gazebo <-> greenhouse path
+
+  // Rain-rippled pond inside a stone retaining rim
+  const pondW = POND_BASIN.maxX - POND_BASIN.minX;
+  const pondD = POND_BASIN.maxZ - POND_BASIN.minZ;
+  const pondCx = (POND_BASIN.minX + POND_BASIN.maxX) / 2;
+  const pondCz = (POND_BASIN.minZ + POND_BASIN.maxZ) / 2;
+
+  const pondWaterMat = trackMat(createHarbourWaterMaterial(worldUniforms));
+  const pondWater = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(pondW, pondD)), pondWaterMat);
+  pondWater.rotation.x = -Math.PI / 2;
+  pondWater.position.set(pondCx, 0.025, pondCz);
+  pondWater.receiveShadow = true;
+  root.add(pondWater);
+
+  // Dark pond-edge stone coping rim (slightly higher than water plane to frame the basin)
+  const rimH = 0.24;
+  const rimT = 0.42;
+  addBox(root, pondW + rimT * 2, rimH, rimT, pondCx, rimH / 2 - 0.02, POND_BASIN.minZ - rimT / 2 + 0.08, mossStoneMat);
+  addBox(root, pondW + rimT * 2, rimH, rimT, pondCx, rimH / 2 - 0.02, POND_BASIN.maxZ + rimT / 2 - 0.08, mossStoneMat);
+  addBox(root, rimT, rimH, pondD, POND_BASIN.minX - rimT / 2 + 0.08, rimH / 2 - 0.02, pondCz, mossStoneMat);
+  addBox(root, rimT, rimH, pondD, POND_BASIN.maxX + rimT / 2 - 0.08, rimH / 2 - 0.02, pondCz, mossStoneMat);
+
+  // Reeds & cattails clustered along the pond corners
+  const rand = mulberry32(2026);
+  for (const [rx, rz] of [
+    [-21.2, 37.6],
+    [-20.6, 38.2],
+    [-21.4, 42.8],
+    [-20.5, 43.1],
+    [-14.2, 43.0],
+    [-8.6, 37.5],
+    [-8.4, 42.7],
+    [-9.1, 43.1],
+  ] as [number, number][]) {
+    for (let i = 0; i < 4; i++) {
+      const ox = (rand() - 0.5) * 0.65;
+      const oz = (rand() - 0.5) * 0.65;
+      const h = 0.55 + rand() * 0.55;
+      const stalk = addCyl(root, 0.015, 0.025, h, rx + ox, h / 2, rz + oz, reedMat, 5, false);
+      stalk.rotation.z = (rand() - 0.5) * 0.16;
+      if (i % 2 === 0) {
+        addCyl(root, 0.036, 0.036, 0.16, rx + ox, h - 0.12, rz + oz, cattailMat, 6, false);
+      }
+    }
+  }
+
+  // Arched flush timber footbridge across the pond neck (x = -13.0..-10.6)
+  const brW = POND_BRIDGE.maxX - POND_BRIDGE.minX;
+  const brD = POND_BRIDGE.maxZ - POND_BRIDGE.minZ;
+  const brCx = (POND_BRIDGE.minX + POND_BRIDGE.maxX) / 2;
+  const brCz = (POND_BRIDGE.minZ + POND_BRIDGE.maxZ) / 2;
+  const plankCount = 16;
+  for (let i = 0; i < plankCount; i++) {
+    const t = i / (plankCount - 1);
+    const pz = POND_BRIDGE.minZ + t * brD;
+    const arch = Math.sin(t * Math.PI) * 0.16;
+    addBox(root, brW, 0.08, brD / plankCount - 0.04, brCx, 0.09 + arch, pz, mats.deck, true, true);
+  }
+  // Low bridge side rails & posts
+  for (const sx of [POND_BRIDGE.minX + 0.08, POND_BRIDGE.maxX - 0.08]) {
+    for (let i = 0; i <= 4; i++) {
+      const t = i / 4;
+      const pz = POND_BRIDGE.minZ + 0.12 + t * (brD - 0.24);
+      const arch = Math.sin(t * Math.PI) * 0.14;
+      addBox(root, 0.11, 0.86, 0.11, sx, 0.48 + arch, pz, mats.darkTimber);
+    }
+    addBox(root, 0.09, 0.08, brD - 0.1, sx, 0.94, brCz, cedarMat);
+    addBox(root, 0.07, 0.05, brD - 0.1, sx, 0.56, brCz, cedarMat, false);
+  }
+
+  // Park Gazebo (occluder-fade roof so the cat inside always reads clearly)
+  const gzW = PARK_GAZEBO.maxX - PARK_GAZEBO.minX;
+  const gzD = PARK_GAZEBO.maxZ - PARK_GAZEBO.minZ;
+  const gzCx = (PARK_GAZEBO.minX + PARK_GAZEBO.maxX) / 2;
+  const gzCz = (PARK_GAZEBO.minZ + PARK_GAZEBO.maxZ) / 2;
+  // Permanent floor deck & corner posts
+  addBox(root, gzW + 0.2, 0.12, gzD + 0.2, gzCx, 0.05, gzCz, mats.deck, false, true);
+  for (const [px, pz] of [
+    [PARK_GAZEBO.minX + 0.11, PARK_GAZEBO.minZ + 0.11],
+    [PARK_GAZEBO.maxX - 0.11, PARK_GAZEBO.minZ + 0.11],
+    [PARK_GAZEBO.minX + 0.11, PARK_GAZEBO.maxZ - 0.11],
+    [PARK_GAZEBO.maxX - 0.11, PARK_GAZEBO.maxZ - 0.11],
+  ] as [number, number][]) {
+    addBox(root, 0.2, PARK_GAZEBO.roofY, 0.2, px, PARK_GAZEBO.roofY / 2, pz, mats.darkTimber);
+  }
+  addAO(gzCx, gzCz, gzW + 0.6, gzD + 0.6, 0.02, 0.55);
+
+  const gazeboRoofGroup = new THREE.Group();
+  gazeboRoofGroup.name = 'ParkGazeboRoof';
+  root.add(gazeboRoofGroup);
+  const gzFade = <T extends THREE.Material>(m: T) => kit.fade('park-gazebo-roof', m);
+  // Eaves beam frame
+  addBox(gazeboRoofGroup, gzW + 0.4, 0.22, 0.2, gzCx, PARK_GAZEBO.roofY, PARK_GAZEBO.minZ + 0.1, gzFade(cedarMat));
+  addBox(gazeboRoofGroup, gzW + 0.4, 0.22, 0.2, gzCx, PARK_GAZEBO.roofY, PARK_GAZEBO.maxZ - 0.1, gzFade(cedarMat));
+  addBox(gazeboRoofGroup, 0.2, 0.22, gzD + 0.4, PARK_GAZEBO.minX + 0.1, PARK_GAZEBO.roofY, gzCz, gzFade(cedarMat));
+  addBox(gazeboRoofGroup, 0.2, 0.22, gzD + 0.4, PARK_GAZEBO.maxX - 0.1, PARK_GAZEBO.roofY, gzCz, gzFade(cedarMat));
+  // Pitched pyramidal shingle roof
+  const gzRoof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(4.2, 1.85, 4)), gzFade(mats.shingle));
+  gzRoof.position.set(gzCx, PARK_GAZEBO.roofY + 1.0, gzCz);
+  gzRoof.rotation.y = Math.PI / 4;
+  gzRoof.castShadow = true;
+  gzRoof.receiveShadow = true;
+  gazeboRoofGroup.add(gzRoof);
+  // Finial cap
+  addCyl(gazeboRoofGroup, 0.06, 0.12, 0.45, gzCx, PARK_GAZEBO.roofY + 2.05, gzCz, gzFade(ironMat), 8, false);
+  // Hanging warm lantern inside gazebo (castsLight: false)
+  addCyl(root, 0.02, 0.02, 0.45, gzCx, PARK_GAZEBO.roofY - 0.22, gzCz, ironMat, 6, false);
+  addBox(root, 0.24, 0.3, 0.24, gzCx, PARK_GAZEBO.roofY - 0.45, gzCz, kit.lampBulbMat('lamp-park-gazebo'), false, false);
+  addBox(root, 0.3, 0.05, 0.3, gzCx, PARK_GAZEBO.roofY - 0.29, gzCz, ironMat, false);
+  kit.registerOccluderFade('park-gazebo-roof', gazeboRoofGroup, [
+    { minX: PARK_GAZEBO.minX, maxX: PARK_GAZEBO.maxX, minY: 0, maxY: PARK_GAZEBO.roofY + 1.9, minZ: PARK_GAZEBO.minZ, maxZ: PARK_GAZEBO.maxZ },
+  ]);
+
+  // Crawl-under park benches
+  for (const b of PARK_BENCHES) {
+    // End iron frames (matching collision legs)
+    for (const lx of [b.cx - b.width / 2 + 0.06, b.cx + b.width / 2 - 0.06]) {
+      addBox(root, 0.1, b.minY + 0.04, b.depth, lx, (b.minY + 0.04) / 2, b.cz, ironMat);
+      addBox(root, 0.08, 0.42, 0.08, lx, b.maxY - 0.14, b.cz - b.depth * 0.42, ironMat, false);
+    }
+    // Wood seat slats & backrest above crawl clearance
+    addBox(root, b.width, 0.08, b.depth * 0.88, b.cx, b.minY + 0.04, b.cz + 0.02, benchWoodMat);
+    addBox(root, b.width, 0.28, 0.07, b.cx, b.maxY - 0.11, b.cz - b.depth * 0.4, benchWoodMat);
+    addAO(b.cx, b.cz, b.width + 0.35, b.depth + 0.35, 0.022, 0.72);
+  }
+
+  // Park iron lantern posts (west & pond north edge, castsLight: false)
+  for (const [id, px, pz] of [
+    ['lamp-park-west', -24.0, 34.4],
+    ['lamp-park-pond', -11.8, 35.6],
+  ] as [string, number, number][]) {
+    addCyl(root, 0.15, 0.2, 0.38, px, 0.19, pz, ironMat, 8);
+    addCyl(root, 0.055, 0.075, 3.05, px, 1.55, pz, ironMat, 8);
+    const cap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.24, 0.2, 4)), ironMat);
+    cap.position.set(px, 3.3, pz);
+    cap.rotation.y = Math.PI / 4;
+    root.add(cap);
+    addBox(root, 0.22, 0.3, 0.22, px, 3.08, pz, kit.lampBulbMat(id), false, false);
+    addBox(root, 0.26, 0.04, 0.26, px, 2.91, pz, ironMat, false);
+    kit.addReflection(px, 3.0, pz, 0xffc078, 0.65, 0.75, id, 1.9);
+  }
+
+  // ========================================================
+  // 4. ENTERABLE VICTORIAN BOTANICAL GREENHOUSE (hollow shell)
+  // ========================================================
+  const gh = SOUTH_COMMONS_FOOTPRINTS.greenhouse;
+  const ghW = gh.maxX - gh.minX;
+  const ghD = gh.maxZ - gh.minZ;
+  const ghCx = (gh.minX + gh.maxX) / 2;
+  const ghCz = (gh.minZ + gh.maxZ) / 2;
+  const kneewallH = 0.92;
+  const ridgeH = 1.65;
+  const roofPeakY = gh.height + ridgeH;
+
+  const ghNear = new THREE.Group();
+  ghNear.name = 'Interior:greenhouse:near';
+  root.add(ghNear);
+  const ghFar = new THREE.Group();
+  ghFar.name = 'Interior:greenhouse:far';
+  root.add(ghFar);
+  const ghContents = new THREE.Group();
+  ghContents.name = 'Interior:greenhouse:contents';
+  root.add(ghContents);
+
+  const mNear = <T extends THREE.Material>(m: T) => kit.fade('greenhouse', m);
+  const mFar = <T extends THREE.Material>(m: T) => kit.fade('greenhouse-far', m);
+
+  // Misty translucent conservatory glass glowing warm amber from inside
+  const ghGlassBase = std({
+    color: 0xb9d8cf,
+    emissive: 0xffb866,
+    emissiveIntensity: 0.34,
+    roughness: 0.14,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.32,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const ghBrick = d.fireBrick;
+  const slabs = wallSlabs(GREENHOUSE_INTERIOR);
+  for (const s of slabs) {
+    const isNear = s.face === '+z' || s.face === '+x';
+    const parent = isNear ? ghNear : ghFar;
+    const mapMat = isNear ? mNear : mFar;
+    const sw = s.maxX - s.minX;
+    const sd = s.maxZ - s.minZ;
+    const sx = (s.minX + s.maxX) / 2;
+    const sz = (s.minZ + s.maxZ) / 2;
+    // Brick kneewall
+    addBox(parent, sw, kneewallH, sd, sx, kneewallH / 2, sz, mapMat(ghBrick));
+    // Stone sill cap
+    addBox(parent, sw + 0.04, 0.08, sd + 0.04, sx, kneewallH + 0.04, sz, mapMat(mats.coping), false);
+    // Translucent glass upper wall
+    const glassH = gh.height - kneewallH - 0.1;
+    addBox(parent, Math.max(0.06, sw - 0.12), glassH, Math.max(0.06, sd - 0.12), sx, kneewallH + 0.08 + glassH / 2, sz, mapMat(ghGlassBase), false, false);
+    // Top eave iron beam
+    addBox(parent, sw + 0.06, 0.1, sd + 0.06, sx, gh.height - 0.05, sz, mapMat(ironMat), false);
+  }
+
+  // Iron vertical mullions around all four greenhouse walls
+  for (const mx of [gh.minX + 0.12, 12.6, 15.2, 17.8, 20.4, gh.maxX - 0.12]) {
+    addBox(ghFar, 0.08, gh.height, 0.08, mx, gh.height / 2, gh.minZ + 0.12, mFar(ironMat), false);
+    addBox(ghNear, 0.08, gh.height, 0.08, mx, gh.height / 2, gh.maxZ - 0.12, mNear(ironMat), false);
+  }
+  for (const mz of [gh.minZ + 0.12, 36.7, 38.45, 39.55, 41.3, gh.maxZ - 0.12]) {
+    addBox(ghFar, 0.08, gh.height, 0.08, gh.minX + 0.12, gh.height / 2, mz, mFar(ironMat), false);
+    // Leave lower opening at z = 39.0 cat-gap clear on +X
+    const startY = mz > 38.4 && mz < 39.6 ? 0.56 : 0;
+    addBox(ghNear, 0.08, gh.height - startY, 0.08, gh.maxX - 0.12, startY + (gh.height - startY) / 2, mz, mNear(ironMat), false);
+  }
+
+  // Propped-open glass cat-vent flap above the +X gap (z = 39.0, width = 1.0, lintelY = 0.56)
+  addBox(ghNear, 0.18, 0.1, 1.08, gh.maxX - 0.12, 0.61, 39.0, mNear(ironMat), false);
+  const ventFlap = addBox(ghNear, 0.05, 0.52, 0.96, gh.maxX + 0.16, 0.72, 39.0, mNear(ghGlassBase), false, false);
+  ventFlap.rotation.z = -0.68;
+  kit.addAO(gh.maxX + 0.35, 39.0, 0.9, 1.4, 0.025, 0.78);
+
+  // Peaked glass conservatory roof in ghNear (ridge running along X)
+  const slopeRun = ghD / 2 + 0.2;
+  const slopeLen = Math.hypot(slopeRun, ridgeH);
+  const slopeAng = Math.atan2(ridgeH, slopeRun);
+  for (const side of [-1, 1]) {
+    const pane = addBox(
+      ghNear,
+      ghW + 0.3,
+      0.06,
+      slopeLen,
+      ghCx,
+      gh.height + ridgeH / 2,
+      ghCz + side * (slopeRun / 2),
+      mNear(ghGlassBase),
+      false,
+      false
+    );
+    pane.rotation.x = side * slopeAng;
+    // Iron rafters along the glass roof
+    for (const rx of [gh.minX + 0.2, 13.0, 16.5, 20.0, gh.maxX - 0.2]) {
+      const rafter = addBox(ghNear, 0.09, 0.11, slopeLen + 0.06, rx, gh.height + ridgeH / 2, ghCz + side * (slopeRun / 2), mNear(ironMat), false);
+      rafter.rotation.x = side * slopeAng;
+    }
+  }
+  // Ornate iron ridge beam & finials
+  addBox(ghNear, ghW + 0.4, 0.16, 0.16, ghCx, roofPeakY + 0.04, ghCz, mNear(ironMat), false);
+  for (const fx of [gh.minX, ghCx, gh.maxX]) {
+    addCyl(ghNear, 0.04, 0.09, 0.38, fx, roofPeakY + 0.28, ghCz, mNear(ironMat), 6, false);
+  }
+  // Triangular glass gable ends (±X)
+  for (const gx of [gh.minX + 0.12, gh.maxX - 0.12]) {
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-ghD / 2, 0);
+    gableShape.lineTo(ghD / 2, 0);
+    gableShape.lineTo(0, ridgeH);
+    gableShape.closePath();
+    const gGeo = trackGeo(new THREE.ShapeGeometry(gableShape));
+    gGeo.rotateY(Math.PI / 2);
+    const gMesh = new THREE.Mesh(gGeo, mNear(ghGlassBase));
+    gMesh.position.set(gx, gh.height, ghCz);
+    ghNear.add(gMesh);
+  }
+
+  // Greenhouse Interior Contents (visible only when cat is inside)
+  const inner = innerRect(GREENHOUSE_INTERIOR);
+  const inW = inner.maxX - inner.minX;
+  const inD = inner.maxZ - inner.minZ;
+  const inCx = (inner.minX + inner.maxX) / 2;
+  const inCz = (inner.minZ + inner.maxZ) / 2;
+
+  // Flagstone interior floor
+  addPlane(ghContents, inW, inD, inCx, 0.02, inCz, flagstoneMat, 1.6);
+
+  // Warm grow-light pool glow on the floor
+  for (const gx of [13.5, 19.2]) {
+    addCyl(ghContents, 0.02, 0.02, 1.2, gx, gh.height - 0.35, 39.0, ironMat, 6, false);
+    addCyl(ghContents, 0.32, 0.16, 0.18, gx, gh.height - 0.9, 39.0, ironMat, 10, false);
+    addCyl(ghContents, 0.14, 0.14, 0.1, gx, gh.height - 0.98, 39.0, growBulbMat, 8, false);
+  }
+
+  // Potting bench (-Z wall, perch height 0.85)
+  addBox(ghContents, 5.8, 0.09, 1.1, 14.1, 0.805, 35.55, cedarMat);
+  for (const lx of [11.35, 14.1, 16.85]) {
+    addBox(ghContents, 0.1, 0.78, 0.96, lx, 0.39, 35.55, mats.darkTimber);
+  }
+  for (let i = 0; i < 6; i++) {
+    const px = 11.7 + i * 0.82;
+    addCyl(ghContents, 0.14, 0.1, 0.22, px, 0.96, 35.42 + (i % 2) * 0.18, mats.terracotta, 8, false);
+    addCyl(ghContents, 0.18, 0.08, 0.24, px, 1.16, 35.42 + (i % 2) * 0.18, mats.bush, 7, false);
+  }
+
+  // Seedling table (-X wall, perch height 0.78)
+  addBox(ghContents, 1.1, 0.09, 4.8, 11.05, 0.735, 39.4, cedarMat);
+  for (const lz of [37.2, 39.4, 41.6]) {
+    addBox(ghContents, 0.96, 0.71, 0.1, 11.05, 0.355, lz, mats.darkTimber);
+  }
+  for (let i = 0; i < 4; i++) {
+    const tz = 37.6 + i * 1.18;
+    addBox(ghContents, 0.65, 0.09, 0.82, 11.02, 0.82, tz, mats.terracotta, false);
+    addBox(ghContents, 0.56, 0.12, 0.72, 11.02, 0.9, tz, willowMat, false);
+  }
+
+  // Central stone-edged fern planter (perch height 0.58)
+  addBox(ghContents, 3.7, 0.54, 2.0, 16.35, 0.27, 39.4, mossStoneMat);
+  addBox(ghContents, 3.38, 0.08, 1.68, 16.35, 0.54, 39.4, mats.soil, false);
+  for (const [fx, fz, fs] of [
+    [15.2, 39.1, 0.45],
+    [16.3, 39.5, 0.55],
+    [17.4, 39.2, 0.48],
+    [15.7, 39.9, 0.38],
+    [17.0, 38.9, 0.4],
+  ] as [number, number, number][]) {
+    const fern = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(fs, 0)), fx > 16.2 ? willowMat : mats.bush);
+    fern.position.set(fx, 0.72, fz);
+    fern.scale.set(1.15, 0.58, 1.0);
+    ghContents.add(fern);
+  }
+
+  // Day 2+ warm Cedar Cot / woven cat bed at (19.6, 36.2)
+  addBox(ghContents, 1.15, 0.16, 0.88, 19.6, 0.08, 36.2, cedarMat);
+  const quiltMat = std({ color: 0xa64e3b, roughness: 0.9 });
+  addBox(ghContents, 0.98, 0.1, 0.72, 19.6, 0.19, 36.2, quiltMat, false);
+
+  // Subtle instanced condensation/mist motes floating inside the greenhouse
+  const moteCount = 18;
+  const moteGeo = trackGeo(new THREE.PlaneGeometry(0.26, 0.26));
+  const moteTex = makeSoftDotTexture(kit);
+  const moteMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: moteTex,
+      color: 0xfff0d4,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    })
+  );
+  const motes = trackInstanced(new THREE.InstancedMesh(moteGeo, moteMat, moteCount));
+  const moteSeeds: { x: number; y: number; z: number; sp: number; ph: number }[] = [];
+  for (let i = 0; i < moteCount; i++) {
+    moteSeeds.push({
+      x: inner.minX + 0.8 + rand() * (inW - 1.6),
+      y: 0.8 + rand() * 2.1,
+      z: inner.minZ + 0.8 + rand() * (inD - 1.6),
+      sp: 0.25 + rand() * 0.35,
+      ph: rand() * Math.PI * 2,
+    });
+  }
+  ghContents.add(motes);
+  kit.onUpdate((_state, time) => {
+    if (!ghContents.visible) return;
+    for (let i = 0; i < moteCount; i++) {
+      const m = moteSeeds[i];
+      _dummy.position.set(
+        m.x + Math.sin(time * m.sp + m.ph) * 0.35,
+        m.y + Math.sin(time * m.sp * 0.7 + m.ph * 1.3) * 0.25,
+        m.z + Math.cos(time * m.sp * 0.8 + m.ph) * 0.35
+      );
+      _dummy.rotation.set(0, Math.PI / 4, 0);
+      _dummy.scale.setScalar(0.8 + 0.35 * Math.sin(time + m.ph));
+      _dummy.updateMatrix();
+      motes.setMatrixAt(i, _dummy.matrix);
+    }
+    motes.instanceMatrix.needsUpdate = true;
+  });
+
+  kit.registerInterior({
+    buildingId: 'greenhouse',
+    near: ghNear,
+    nearKey: 'greenhouse',
+    far: ghFar,
+    farKey: 'greenhouse-far',
+    contents: ghContents,
+    occluders: [
+      { minX: gh.minX, maxX: gh.maxX, minY: 0, maxY: roofPeakY, minZ: gh.minZ, maxZ: gh.maxZ },
+    ],
+    inner,
+    roofY: roofPeakY,
+  });
+
+  // Exterior ambient warm core glow visible softly when outside the greenhouse
+  const warmGlow = kit.std({
+    color: 0xffd188,
+    emissive: 0xffa84d,
+    emissiveIntensity: 0.9,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    roughness: 1.0,
+  });
+  addPlane(ghNear, inW - 1.2, inD - 1.2, ghCx, 1.35, ghCz, warmGlow);
+
+  // ========================================================
+  // 5. FOLIAGE: Weeping Willow, Autumn Maples, Framing Spruces & Fallen Leaves
+  // ========================================================
+  // Weeping willow framing the NW corner of the pond
+  {
+    const wx = -23.6;
+    const wz = 36.2;
+    addCyl(root, 0.28, 0.42, 3.6, wx, 1.8, wz, mats.darkTimber, 8);
+    const canopyPositions: [number, number, number, number][] = [
+      [0, 3.9, 0, 1.75],
+      [-1.0, 3.4, 0.6, 1.25],
+      [1.0, 3.5, 0.5, 1.3],
+      [0.2, 3.2, -0.9, 1.2],
+    ];
+    for (const [ox, oy, oz, r] of canopyPositions) {
+      const puff = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(r, 1)), oy > 3.6 ? willowMat : willowDarkMat);
+      puff.position.set(wx + ox, oy, wz + oz);
+      puff.scale.set(1.1, 0.72, 1.1);
+      puff.castShadow = true;
+      root.add(puff);
+    }
+    // Drooping willow frond curtains
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const fx = wx + Math.cos(ang) * 1.45;
+      const fz = wz + Math.sin(ang) * 1.45;
+      addBox(root, 0.22, 1.9, 0.22, fx, 2.25, fz, willowDarkMat, false);
+    }
+  }
+
+  // Autumn maples (warm gold & russet silhouettes balancing the cool dusk palette)
+  for (const [mx, mz, h, russet] of [
+    [-29.2, 42.5, 5.4, false],
+    [-4.2, 46.8, 5.0, true],
+    [28.5, 36.2, 5.6, false],
+    [34.8, 41.4, 5.2, true],
+    [40.4, 37.8, 4.8, false],
+  ] as [number, number, number, boolean][]) {
+    addCyl(root, 0.16, 0.24, h * 0.52, mx, h * 0.26, mz, mats.darkTimber, 7);
+    const leafMat = russet ? mapleRussetMat : mapleGoldMat;
+    for (const [ox, oy, oz, r] of [
+      [0, h * 0.62, 0, 1.35],
+      [-0.65, h * 0.55, 0.45, 0.95],
+      [0.65, h * 0.58, -0.35, 0.92],
+    ] as [number, number, number, number][]) {
+      const crown = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(r, 1)), leafMat);
+      crown.position.set(mx + ox, oy, mz + oz);
+      crown.scale.set(1.05, 0.85, 1.05);
+      crown.castShadow = true;
+      root.add(crown);
+    }
+  }
+
+  // Framing spruces along the south park edge (replaces the 6 spruces removed from z = 30.4..31.2)
+  for (const [sx, sz, h] of [
+    [-38.5, 48.6, 6.4],
+    [-28.0, 49.4, 7.2],
+    [-16.0, 49.2, 6.8],
+    [-2.0, 49.5, 7.4],
+    [13.5, 49.0, 6.6],
+    [27.5, 48.8, 7.0],
+    [40.0, 49.2, 6.4],
+    [-42.5, 39.2, 6.0],
+    [44.2, 42.5, 6.2],
+  ] as [number, number, number][]) {
+    kit.addSpruce(sx, sz, h);
+  }
+
+  // Low ornamental shrubs around the park & greenhouse edges
+  for (const [bx, bz, s] of [
+    [-25.5, 37.8, 0.85],
+    [-24.8, 43.2, 0.9],
+    [-7.2, 44.8, 0.8],
+    [8.2, 35.6, 0.78],
+    [8.4, 42.8, 0.85],
+    [24.4, 44.2, 0.9],
+    [26.2, 34.4, 0.78],
+  ] as [number, number, number][]) {
+    kit.addShrub(bx, bz, s);
+  }
+
+  // Instanced fallen maple leaves scattered along the Back Lane & park paths
+  const leafCount = 96;
+  const leafGeo = trackGeo(new THREE.PlaneGeometry(0.22, 0.16));
+  leafGeo.rotateX(-Math.PI / 2);
+  const leafMat = std({ color: 0xffffff, roughness: 0.75 });
+  const leaves = trackInstanced(new THREE.InstancedMesh(leafGeo, leafMat, leafCount));
+  const leafPalette = [0xc95f24, 0xd98a2b, 0x9b3320, 0xb87638];
+  for (let i = 0; i < leafCount; i++) {
+    const inPark = i >= 36;
+    let lx = 0;
+    let lz = 0;
+    for (let tries = 0; tries < 12; tries++) {
+      lx = inPark ? -26 + rand() * 52 : -36 + rand() * 72;
+      lz = inPark ? 33.4 + rand() * 14.0 : 29.4 + rand() * 3.2;
+      const inGh = lx >= gh.minX - 0.5 && lx <= gh.maxX + 0.5 && lz >= gh.minZ - 0.5 && lz <= gh.maxZ + 0.5;
+      const inPond = lx >= POND_BASIN.minX - 0.4 && lx <= POND_BASIN.maxX + 0.4 && lz >= POND_BASIN.minZ - 0.4 && lz <= POND_BASIN.maxZ + 0.4;
+      if (!inGh && !inPond) break;
+    }
+    _dummy.position.set(lx, 0.024, lz);
+    _dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    _dummy.scale.setScalar(0.75 + rand() * 0.75);
+    _dummy.updateMatrix();
+    leaves.setMatrixAt(i, _dummy.matrix);
+    _tmpColor.setHex(leafPalette[Math.floor(rand() * leafPalette.length)]);
+    leaves.setColorAt(i, _tmpColor);
+  }
+  leaves.receiveShadow = true;
+  root.add(leaves);
+}

@@ -16,10 +16,11 @@ export interface RunSummarySnapshot {
   totalLandmarks: number;
 }
 
-const LANDMARK_AREAS = ['Harbour Block', "Fisherman's Wharf", 'West End', 'East End', 'Across the Street'] as const;
+const LANDMARK_AREAS = ['Harbour Block', "Fisherman's Wharf", 'West End', 'East End', 'Across the Street', 'South Commons'] as const;
 
 function areaForLandmark(lm: (typeof FIRST_BLOCK.landmarks)[number]): (typeof LANDMARK_AREAS)[number] {
   if (lm.z < -17.0) return "Fisherman's Wharf";
+  if (lm.z >= 29.0) return 'South Commons';
   if (lm.z >= 16.5) return 'Across the Street';
   if (lm.x < -18.0) return 'West End';
   if (lm.x > 22.0) return 'East End';

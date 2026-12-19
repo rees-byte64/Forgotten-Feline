@@ -17,6 +17,18 @@ import {
   HARBOUR_STREET_SOLIDS,
   HARBOUR_STREET_SURFACES,
 } from './harbourStreet';
+import {
+  SOUTH_COMMONS_BEDS,
+  SOUTH_COMMONS_COVER,
+  SOUTH_COMMONS_FOODS,
+  SOUTH_COMMONS_INTERIORS,
+  SOUTH_COMMONS_JUMPS,
+  SOUTH_COMMONS_LAMPS,
+  SOUTH_COMMONS_LANDMARKS,
+  SOUTH_COMMONS_NPCS,
+  SOUTH_COMMONS_SOLIDS,
+  SOUTH_COMMONS_SURFACES,
+} from './southCommons';
 
 export { CAT_HEIGHT, CAT_RADIUS, HUMAN_HEIGHT, HUMAN_RADIUS };
 
@@ -44,7 +56,7 @@ export const FIRST_BLOCK: WorldDef = {
     minX: -46.0,
     maxX: 47.0,
     minZ: -24.5,
-    maxZ: 29.0,
+    maxZ: 49.0,
   },
   catSpawn: {
     x: -1.8,
@@ -520,6 +532,7 @@ export const FIRST_BLOCK: WorldDef = {
       occludesSight: false,
     },
     ...HARBOUR_STREET_SOLIDS,
+    ...SOUTH_COMMONS_SOLIDS,
   ],
 
   surfaces: [
@@ -610,6 +623,7 @@ export const FIRST_BLOCK: WorldDef = {
       label: 'Car Roof',
     },
     ...HARBOUR_STREET_SURFACES,
+    ...SOUTH_COMMONS_SURFACES,
   ],
 
   coverZones: [
@@ -684,6 +698,7 @@ export const FIRST_BLOCK: WorldDef = {
       shadeFactor: 0.22,
     },
     ...HARBOUR_STREET_COVER,
+    ...SOUTH_COMMONS_COVER,
   ],
 
   interiorVolumes: [
@@ -712,6 +727,7 @@ export const FIRST_BLOCK: WorldDef = {
       maxZ: 5.3,
     },
     ...HARBOUR_STREET_INTERIORS,
+    ...SOUTH_COMMONS_INTERIORS,
   ],
 
   lamps: [
@@ -760,6 +776,7 @@ export const FIRST_BLOCK: WorldDef = {
       color: 0xffaa4c,
     },
     ...HARBOUR_STREET_LAMPS,
+    ...SOUTH_COMMONS_LAMPS,
   ],
 
   foods: [
@@ -804,6 +821,7 @@ export const FIRST_BLOCK: WorldDef = {
       ],
     },
     ...HARBOUR_STREET_FOODS,
+    ...SOUTH_COMMONS_FOODS,
   ],
 
   beds: [
@@ -826,6 +844,7 @@ export const FIRST_BLOCK: WorldDef = {
       radius: 1.45,
     },
     ...HARBOUR_STREET_BEDS,
+    ...SOUTH_COMMONS_BEDS,
   ],
 
   jumpLinks: [
@@ -1070,6 +1089,7 @@ export const FIRST_BLOCK: WorldDef = {
       label: 'Jump Down',
     },
     ...HARBOUR_STREET_JUMPS,
+    ...SOUTH_COMMONS_JUMPS,
   ],
 
   landmarks: [
@@ -1130,6 +1150,7 @@ export const FIRST_BLOCK: WorldDef = {
       discoverRadius: 3.5,
     },
     ...HARBOUR_STREET_LANDMARKS,
+    ...SOUTH_COMMONS_LANDMARKS,
   ],
 
   shopkeeper: {
@@ -1156,5 +1177,5 @@ export const FIRST_BLOCK: WorldDef = {
       { x: -0.9, z: 6.4, pauseSeconds: 2.6, lookAngle: Math.PI / 2 },
     ],
   },
-  npcs: HARBOUR_STREET_NPCS,
+  npcs: [...HARBOUR_STREET_NPCS, ...SOUTH_COMMONS_NPCS],
 };

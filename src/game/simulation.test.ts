@@ -29,6 +29,14 @@ import {
   RED_HOUSE_INTERIOR,
 } from '../world/harbourStreet';
 import { gapRects, innerRect, wallSlabs } from '../world/interiors';
+import {
+  ALLEY_DUMPSTERS,
+  GREENHOUSE_INTERIOR,
+  PARK_BENCHES,
+  POND_BASIN,
+  POND_BRIDGE,
+  SOUTH_COMMONS_PERCHES,
+} from '../world/southCommons';
 import { evaluateWeather, WEATHER_SCHEDULE } from './weather';
 import { getFoodScentRange } from './stealth';
 import { parseProgress } from '../save/progress';
@@ -505,7 +513,7 @@ test('every landmark, bed and food stays reachable on foot from the garage, with
       assert.ok(reachable(food.x, food.z, food.interactRadius), `food ${food.id} reachable`);
     }
   }
-  assert.equal(FIRST_BLOCK.landmarks.length, 16);
+  assert.equal(FIRST_BLOCK.landmarks.length, 20);
   assert.equal(HARBOUR_STREET_LANDMARKS.length, 9);
 });
 
@@ -1158,6 +1166,128 @@ test('all sheltering NPCs reach their shelterSpot from every route waypoint duri
         `${def.id} starting from waypoint[${wpIdx}] (${wp.x}, ${wp.z}) stalled at (${npc.x.toFixed(2)}, ${npc.z.toFixed(2)}), dist=${dist.toFixed(2)}m from shelter (${def.shelterSpot!.x}, ${def.shelterSpot!.z})`
       );
     }
+  }
+});
+
+test('greenhouse interior: cat-only +X vent gap, sealed perimeter, reachability, and walk-in indoor cover', () => {
+  const gap = gapRects(GREENHOUSE_INTERIOR)[0];
+  const gx = (gap.minX + gap.maxX) / 2;
+  const gz = (gap.minZ + gap.maxZ) / 2;
+  assert.ok(isPositionValid(FIRST_BLOCK, gx, 0, gz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), 'cat passes greenhouse vent gap');
+  assert.equal(isPositionValid(FIRST_BLOCK, gx, 0, gz, 0.32, 1.75, DOORS_OPEN, true), false, 'human blocked at greenhouse vent gap');
+
+  // Verify every wall slab blocks both cat and human
+  for (const s of wallSlabs(GREENHOUSE_INTERIOR)) {
+    const sx = (s.minX + s.maxX) / 2;
+    const sz = (s.minZ + s.maxZ) / 2;
+    assert.equal(isPositionValid(FIRST_BLOCK, sx, 0, sz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), false, `wall slab blocks cat at ${sx},${sz}`);
+    assert.equal(isPositionValid(FIRST_BLOCK, sx, 0, sz, 0.32, 1.75, DOORS_OPEN, true), false, `wall slab blocks human at ${sx},${sz}`);
+  }
+
+  // Sealed perimeter check (sampled every 0.05 m)
+  const f = GREENHOUSE_INTERIOR.f;
+  const walls = FIRST_BLOCK.solids.filter((b) => b.id.startsWith('greenhouse-wall-'));
+  const covered = (x: number, z: number) => walls.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+  const gaps = gapRects(GREENHOUSE_INTERIOR);
+  const inGap = (x: number, z: number) => gaps.some((g) => x >= g.minX && x <= g.maxX && z >= g.minZ && z <= g.maxZ);
+  const t = GREENHOUSE_INTERIOR.wallT / 2;
+  for (let x = f.minX + 0.01; x <= f.maxX; x += 0.05) {
+    for (const z of [f.minZ + t, f.maxZ - t]) assert.ok(covered(x, z) || inGap(x, z), `wall hole at (${x.toFixed(2)}, ${z})`);
+  }
+  for (let z = f.minZ + 0.01; z <= f.maxZ; z += 0.05) {
+    for (const x of [f.minX + t, f.maxX - t]) assert.ok(covered(x, z) || inGap(x, z), `wall hole at (${x}, ${z.toFixed(2)})`);
+  }
+
+  // Reachability: cat reaches greenhouse interior and cot from garage, human never does
+  const catReach = floodReachable(DOORS_OPEN, CAT_ACTOR);
+  const humanReach = floodReachable(DOORS_OPEN, HUMAN_ACTOR);
+  assert.ok(catReach(19.6, 36.2, 0.5), 'cat flood-fill reaches greenhouse cot');
+  assert.ok(!humanReach(19.6, 36.2, 0.3), 'human never enters greenhouse');
+
+  // Walking in through the +X gap sets insideBuildings and indoor shelter
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  state.cat.x = 24.0;
+  state.cat.z = 39.0;
+  state.cat.y = 0;
+  state.cat.lastValidPos = { x: 24.0, y: 0, z: 39.0 };
+  state.simTime = WEATHER_SCHEDULE.stormStart + 10;
+  // moveX -0.7071 / moveY 0.7071 projects to world -X under the iso camera
+  stepSeconds(state, 1.5, { ...IDLE_INPUT, moveX: -0.7071, moveY: 0.7071 });
+  assert.ok(state.cat.insideBuildings.includes('greenhouse'), `cat registered inside greenhouse, x=${state.cat.x.toFixed(2)}`);
+  assert.equal(state.cat.shelterStatus, 'indoor');
+  assert.ok(getInsideBuildingIds(FIRST_BLOCK, state.cat.x, state.cat.z).includes('greenhouse'));
+});
+
+test('Harbour Commons pond blocks movement while timber footbridge connects north and south shores', () => {
+  // West & east pond water basins must block the cat
+  assert.equal(isPositionValid(FIRST_BLOCK, -17.5, 0, 40.2, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), false, 'west pond basin blocked');
+  assert.equal(isPositionValid(FIRST_BLOCK, -9.2, 0, 40.2, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), false, 'east pond basin blocked');
+  // Flush timber footbridge must be completely walkable from north to south
+  const bx = (POND_BRIDGE.minX + POND_BRIDGE.maxX) / 2;
+  for (let z = POND_BASIN.minZ - 0.6; z <= POND_BASIN.maxZ + 0.6; z += 0.5) {
+    assert.ok(isPositionValid(FIRST_BLOCK, bx, 0, z, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), `bridge walkable at (${bx}, ${z})`);
+  }
+  // Walking inside the park gazebo grants dry awning cover
+  const gzCover = getCoverZoneAt(FIRST_BLOCK, -3.0, 39.0);
+  assert.equal(gzCover?.kind, 'awning');
+});
+
+test('South Commons crawl spots let cats under dumpsters and benches while blocking humans, and perches are valid', () => {
+  for (const d of ALLEY_DUMPSTERS) {
+    const cx = (d.minX + d.maxX) / 2;
+    const cz = (d.minZ + d.maxZ) / 2;
+    assert.ok(isPositionValid(FIRST_BLOCK, cx, 0, cz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), `cat fits under ${d.id}`);
+    assert.equal(isPositionValid(FIRST_BLOCK, cx, 0, cz, 0.32, 1.75, DOORS_OPEN, true), false, `human blocked by ${d.id}`);
+    assert.equal(getCoverZoneAt(FIRST_BLOCK, cx, cz)?.kind, 'awning', `${d.id} gives awning cover`);
+  }
+  for (const b of PARK_BENCHES) {
+    assert.ok(isPositionValid(FIRST_BLOCK, b.cx, 0, b.cz, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false), `cat fits under ${b.id}`);
+    assert.equal(isPositionValid(FIRST_BLOCK, b.cx, 0, b.cz, 0.32, 1.75, DOORS_OPEN, true), false, `human blocked by ${b.id}`);
+    assert.equal(getCoverZoneAt(FIRST_BLOCK, b.cx, b.cz)?.kind, 'awning', `${b.id} gives awning cover`);
+  }
+  for (const p of SOUTH_COMMONS_PERCHES) {
+    const up = FIRST_BLOCK.jumpLinks.find((j) => j.id === `jump-floor-to-${p.id}`)!;
+    const down = FIRST_BLOCK.jumpLinks.find((j) => j.id === `jump-${p.id}-to-floor`)!;
+    assert.ok(up && down, `perch ${p.id} has up & down jump links`);
+    assert.ok(isJumpPathClear(FIRST_BLOCK, up.from, up.to, up.peakY, DOORS_OPEN), `perch ${p.id} jump up clear`);
+    assert.ok(isJumpPathClear(FIRST_BLOCK, down.from, down.to, down.peakY, DOORS_OPEN), `perch ${p.id} jump down clear`);
+    const surf = getSupportSurface(FIRST_BLOCK, p.top.x, p.maxY, p.top.z);
+    assert.ok(surf && Math.abs(surf.elevation - p.maxY) < 0.01, `perch ${p.id} has matching surface`);
+  }
+});
+
+test('South Commons Day 2+ rewards are gated off on Day 1 and active on Day 2, preserving yard dog and south-row gaps', () => {
+  const state = createInitialSimulationState(FIRST_BLOCK);
+  const picnic = FIRST_BLOCK.foods.find((f) => f.id === 'food-park-picnic')!;
+  const cot = FIRST_BLOCK.beds.find((b) => b.id === 'bed-greenhouse-cot')!;
+
+  // Day 1: gated off
+  assert.equal(isFoodAvailable(picnic, state.day, state.simTime, state.needs.foodConsumedIds), false, 'park picnic hidden on Day 1');
+  assert.equal(state.npcs.find((n) => n.id === 'npc-groundskeeper')?.active, false, 'groundskeeper inactive on Day 1');
+  state.cat.x = cot.x;
+  state.cat.z = cot.z;
+  state.simTime = WEATHER_SCHEDULE.clearingStart + 5;
+  stepSeconds(state, 0.2, IDLE_INPUT);
+  assert.notEqual(state.interaction?.targetId, 'bed-greenhouse-cot', 'greenhouse cot hidden on Day 1');
+
+  // Day 2: active
+  advanceToNextDay(state, FIRST_BLOCK);
+  assert.equal(isFoodAvailable(picnic, state.day, state.simTime, state.needs.foodConsumedIds), true, 'park picnic available on Day 2');
+  assert.equal(state.npcs.find((n) => n.id === 'npc-groundskeeper')?.active, true, 'groundskeeper active on Day 2');
+  state.cat.x = cot.x;
+  state.cat.z = cot.z;
+  state.cat.lastValidPos = { x: cot.x, y: 0, z: cot.z };
+  stepSeconds(state, 0.2, IDLE_INPUT);
+  assert.equal(state.interaction?.targetId, 'bed-greenhouse-cot', 'greenhouse cot active on Day 2');
+
+  // Existing South Row cat gaps & Yard Dog patrol stay completely valid
+  for (const spec of [DINER_INTERIOR, RED_HOUSE_INTERIOR, LAUNDROMAT_INTERIOR]) {
+    const gap = gapRects(spec)[0];
+    assert.ok(isPositionValid(FIRST_BLOCK, (gap.minX + gap.maxX) / 2, 0, (gap.minZ + gap.maxZ) / 2, CAT_RADIUS, CAT_HEIGHT, DOORS_OPEN, false));
+  }
+  const dog = FIRST_BLOCK.npcs!.find((n) => n.id === 'npc-yard-dog')!;
+  for (const wp of dog.route) {
+    assert.ok(isPositionValid(FIRST_BLOCK, wp.x, 0, wp.z, 0.28, 0.55, DOORS_OPEN, false), `dog waypoint (${wp.x}, ${wp.z}) valid`);
   }
 });
 

@@ -15,20 +15,23 @@ export function buildStreetscape(kit: TownKit): void {
   addBox(root, 96, 0.09, 0.22, 0.5, 0.03, SOUTH_CURB_Z - 0.05, mats.curb, false, true);
   addPlane(root, 96, 0.45, 0.5, 0.008, SOUTH_CURB_Z - 0.32, mats.gutter);
   addBox(root, 96, 0.05, 1.95, 0.5, 0.012, 18.04, mats.sidewalk, false, true);
-  // Front & back yards across the street, with spruce framing past the back fence
+  // Front & back yards across the street
   addPlane(root, 96, 10.6, 0.5, 0.009, 24.32, mats.grass, 4);
-  for (const [x, z, h] of [
-    [-38, 30.6, 6.2],
-    [-17.5, 31.0, 7.4],
-    [-1.5, 30.4, 5.8],
-    [14.5, 30.8, 6.8],
-    [33, 30.5, 7.2],
-    [44.5, 31.2, 6.0],
-  ] as [number, number, number][]) {
-    kit.addSpruce(x, z, h);
+  // Segmented back-yard picket fences aligned behind each South Row building,
+  // opening every cut-through alley mouth into the Cobble Back Lane.
+  for (const [x1, x2] of [
+    [-45.0, -33.2],
+    [-26.8, -21.2],
+    [-11.8, -5.2],
+    [-2.8, 2.3],
+    [4.7, 9.3],
+    [11.7, 17.8],
+    [20.2, 26.8],
+    [30.2, 35.8],
+    [38.2, 46.0],
+  ] as [number, number][]) {
+    kit.buildPicketSegment(x1, 28.88, x2, 28.88, 1.15);
   }
-  // Back-yard picket line along the world edge
-  kit.buildPicketSegment(-46, 28.88, 47, 28.88, 1.15);
 
   // ---------- North side extensions ----------
   // West: sidewalk in front of the police station & firehall, lots behind
