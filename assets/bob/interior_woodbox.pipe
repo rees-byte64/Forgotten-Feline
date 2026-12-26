@@ -1,0 +1,41 @@
+# Slatted Birch Firewood Box — Layer 6 Domestic Kitchen/Parlor
+# Footprint: 0.50 x 0.90 x 0.56 m, open side faces +X
+
+crate_wood = join([
+  # Floor slab & corner posts
+  box(0.48, 0.88, 0.04, z0=0.0),
+  box(0.05, 0.05, 0.36, z0=0.0, at=(-0.22, -0.42, 0.0)),
+  box(0.05, 0.05, 0.36, z0=0.0, at=( 0.22, -0.42, 0.0)),
+  box(0.05, 0.05, 0.36, z0=0.0, at=(-0.22,  0.42, 0.0)),
+  box(0.05, 0.05, 0.36, z0=0.0, at=( 0.22,  0.42, 0.0)),
+  # Back slats (-X) & side slats (±Y) & lower front rim (+X)
+] + [
+  box(0.03, 0.88, 0.08, z0=0.05 + i * 0.105, at=(-0.225, 0.0, 0.0)) for i in range(3)
+] + [
+  box(0.48, 0.03, 0.08, z0=0.05 + i * 0.105, at=(0.0, sy, 0.0)) for sy in (-0.425, 0.425) for i in range(3)
+] + [
+  box(0.03, 0.88, 0.14, z0=0.05, at=(0.225, 0.0, 0.0)),
+]) | mat("wood", color="#6a4e34", roughness=0.84)
+
+birch_logs = join([
+  cyl(0.058, 0.48, z0=0.03, at=(-0.09, -0.26, 0.0), segs=7),
+  cyl(0.056, 0.52, z0=0.03, at=( 0.08, -0.24, 0.0), segs=7),
+  cyl(0.060, 0.45, z0=0.03, at=(-0.08,  0.00, 0.0), segs=7),
+  cyl(0.054, 0.54, z0=0.03, at=( 0.09,  0.02, 0.0), segs=7),
+  cyl(0.058, 0.49, z0=0.03, at=(-0.07,  0.25, 0.0), segs=7),
+  cyl(0.055, 0.46, z0=0.03, at=( 0.09,  0.26, 0.0), segs=7),
+]) | mat("wood", color="#cfc6b4", roughness=0.88)
+
+oak_logs = join([
+  cyl(0.052, 0.46, z0=0.03, at=(0.00, -0.12, 0.0), segs=7),
+  cyl(0.052, 0.50, z0=0.03, at=(0.01,  0.14, 0.0), segs=7),
+  cyl(0.048, 0.44, z0=0.03, at=(-0.08, -0.34, 0.0), segs=7),
+]) | mat("wood", color="#3f2d20", roughness=0.90)
+
+assert grounded(crate_wood, 0)
+group("interior_woodbox", ["crate_wood", "birch_logs", "oak_logs"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, -1.6, 1.4), look=(0, 0, 0.25), color="#ffc27a", power=150, size=0.9)
+camera((1.35, -1.45, 0.95), (0, 0, 0.25), fov=38)
+render(size=(420, 380), spp=48, ground=true)

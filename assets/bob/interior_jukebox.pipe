@@ -1,0 +1,47 @@
+# Wurlitzer-Style Diner Jukebox — Layer 6 Diner
+# Footprint: 0.70 x 1.00 x 1.55 m, ornate front faces +X, glowing tubes named "neon_glow"
+
+_arch_prof = [
+  (-0.46, 0.0), (0.46, 0.0), (0.46, 1.12),
+  (0.42, 1.28), (0.30, 1.44), (0.14, 1.52),
+  (0.0, 1.55),
+  (-0.14, 1.52), (-0.30, 1.44), (-0.42, 1.28), (-0.46, 1.12),
+]
+
+cabinet_walnut = join([
+  extrude2d(_arch_prof, -0.34, 0.34) | rot(90, 0, 90),
+  # Base kick plinth
+  box(0.66, 0.96, 0.14, z0=0.0),
+]) | align_z0(0) | mat("wood", color="#3f2d20", roughness=0.58)
+
+chrome_trim = join([
+  # Horizontal arched grille ribs on +X front lower half
+] + [
+  box(0.04, 0.032, 0.56, at=(0.35, -0.26 + i * 0.104, 0.48)) for i in range(6)
+] + [
+  # Outer vertical chrome side pilasters & arch cap
+  box(0.055, 0.06, 1.10, z0=0.08, at=(0.35, -0.44, 0.0)),
+  box(0.055, 0.06, 1.10, z0=0.08, at=(0.35,  0.44, 0.0)),
+  box(0.06, 0.72, 0.06, at=(0.355, 0.0, 0.80)),
+  # Recessed coin slot bezel
+  box(0.055, 0.12, 0.14, at=(0.355, 0.28, 0.92)),
+  # Selector button bar
+  box(0.05, 0.52, 0.08, at=(0.355, 0.0, 1.08)),
+]) | mat("steel", color="#c4ccd4", roughness=0.22, metallic=0.88)
+
+neon_glow = join([
+  # Glowing side neon tubes framing the +X front cabinet
+  box(0.045, 0.055, 1.02, z0=0.14, at=(0.345, -0.38, 0.0)),
+  box(0.045, 0.055, 1.02, z0=0.14, at=(0.345,  0.38, 0.0)),
+  # Upper curved arch halo bar & title-strip display
+  box(0.045, 0.64, 0.14, at=(0.345, 0.0, 1.24)),
+  box(0.04, 0.44, 0.11, at=(0.345, 0.0, 1.38)),
+]) | mat("plastic", color="#ffe2b0", roughness=0.25)
+
+assert grounded(cabinet_walnut, 0)
+group("interior_jukebox", ["cabinet_walnut", "chrome_trim", "neon_glow"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -1.6, 1.9), look=(0, 0, 0.78), color="#ffc27a", power=220, size=1.0)
+camera((1.85, -1.55, 1.15), (0, 0, 0.78), fov=38)
+render(size=(440, 500), spp=48, ground=true)

@@ -1,0 +1,37 @@
+# Turned Standing Floor Lamp — Layer 6 Shared Interior Fixture
+# Height: 1.50 m, weighted base, brass collar, glowing drum shade named "shade"
+
+stand = join([
+  revolve([
+    (0.0,   0.00),
+    (0.16,  0.00),
+    (0.15,  0.03),
+    (0.08,  0.055),
+    (0.022, 0.075),
+    (0.018, 1.32),
+    (0.032, 1.34),
+    (0.014, 1.48),
+    (0.0,   1.50),
+  ], segs=12),
+]) | mat("steel", color="#2a2826", roughness=0.44, metallic=0.72)
+
+brass_collar = join([
+  cyl(0.030, 0.05, z0=0.82, segs=10),
+  cyl(0.034, 0.04, z0=1.22, segs=10),
+  sphere(0.024, at=(0.0, 0.0, 1.50), segs=8, rings=5),
+]) | mat("brass", color="#b89048", roughness=0.34, metallic=0.84)
+
+shade = revolve([
+  (0.11, 1.46),
+  (0.22, 1.18),
+  (0.205, 1.18),
+  (0.10, 1.45),
+], segs=14) | mat("plastic", color="#ffe2b0", roughness=0.55)
+
+assert grounded(stand, 0)
+group("interior_floor_lamp", ["stand", "brass_collar", "shade"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, -1.8, 1.9), look=(0, 0, 0.85), color="#ffc27a", power=190, size=1.0)
+camera((1.45, -1.75, 1.18), (0, 0, 0.82), fov=40)
+render(size=(380, 520), spp=48, ground=true)

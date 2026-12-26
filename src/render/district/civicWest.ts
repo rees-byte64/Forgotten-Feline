@@ -78,7 +78,32 @@ function buildPoliceStation(kit: TownKit): void {
     addBox(g, bw + 0.08, 0.08, bd + 0.08, bx, H + 0.54, bz, cop, false);
   }
   // Rooftop HVAC & radio mast
-  addBox(g, 1.6, 0.9, 1.2, cx - 2.5, H + 0.45, cz - 1.5, m(mats.hvac));
+  const polHvacFallback = new THREE.Group();
+  g.add(polHvacFallback);
+  kit.markDynamic(polHvacFallback);
+  addBox(polHvacFallback, 1.6, 0.9, 1.2, cx - 2.5, H + 0.45, cz - 1.5, m(mats.hvac));
+  void kit.loadBobModel('rooftop_hvac', 'rooftop_hvac').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = m(child.material);
+      }
+    });
+    model.position.set(cx - 2.5, H, cz - 1.5);
+    g.add(model);
+    polHvacFallback.removeFromParent();
+  });
+  void kit.loadBobModel('satellite_dish', 'satellite_dish').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = m(child.material);
+      }
+    });
+    model.position.set(cx + 2.2, H, cz + 1.4);
+    model.rotation.y = -0.65;
+    g.add(model);
+  });
   addCyl(g, 0.05, 0.07, 4.2, f.maxX - 1.6, H + 2.1, f.minZ + 1.6, m(mats.darkMetal), 6);
   for (let i = 0; i < 3; i++) {
     addBox(g, 0.9 - i * 0.2, 0.04, 0.04, f.maxX - 1.6, H + 1.5 + i * 0.9, f.minZ + 1.6, m(mats.darkMetal), false);
@@ -221,29 +246,70 @@ function buildFirehall(kit: TownKit): void {
   addBox(farGroup, 0.4, H, dep, f.minX + 0.2, H / 2, cz, farBrick);
   addBox(farGroup, w, H, 0.4, cx, H / 2, f.minZ + 0.2, farBrick);
   addBayFloor(kit, B, d);
-  // Lockers and turnout gear along the back wall
+  // Lockers and turnout gear along the back wall (swapped to 6x Bob bay_fire_locker)
+  const lockerFallback = new THREE.Group();
+  root.add(lockerFallback);
+  kit.markDynamic(lockerFallback);
   const lockerMat = kit.std({ color: 0x8a1f1c, roughness: 0.45, metalness: 0.4 });
   for (let i = 0; i < 6; i++) {
     const lx = -44.0 + i * 0.62;
-    addBox(root, 0.58, 1.9, 0.45, lx, 0.95, -3.35, lockerMat);
-    addBox(root, 0.04, 0.12, 0.02, lx + 0.2, 1.1, -3.12, mats.trimWhite, false, false);
-    const coat = addBox(root, 0.45, 0.8, 0.22, lx, 1.4, -3.0, d.safetyYellow);
+    addBox(lockerFallback, 0.58, 1.9, 0.45, lx, 0.95, -3.35, lockerMat);
+    addBox(lockerFallback, 0.04, 0.12, 0.02, lx + 0.2, 1.1, -3.12, mats.trimWhite, false, false);
+    const coat = addBox(lockerFallback, 0.45, 0.8, 0.22, lx, 1.4, -3.0, d.safetyYellow);
     coat.castShadow = true;
-    addBox(root, 0.45, 0.1, 0.23, lx, 1.12, -3.0, mats.trimWhite, false, false);
+    addBox(lockerFallback, 0.45, 0.1, 0.23, lx, 1.12, -3.0, mats.trimWhite, false, false);
   }
+  void kit.loadBobModel('bay_fire_locker', 'bay_fire_locker').then((model) => {
+    if (!model) return;
+    for (let i = 0; i < 6; i++) {
+      const l = model.clone(true);
+      l.position.set(-44.0 + i * 0.62, 0, -3.35);
+      root.add(l);
+    }
+    lockerFallback.removeFromParent();
+  });
   // Hose reel (collision: firehall-hose-reel)
-  const reel = addCyl(root, 0.52, 0.52, 1.1, -36.3, 0.58, -3.1, d.fireRed, 18);
+  const hoseGroup = new THREE.Group();
+  hoseGroup.position.set(-36.3, 0, -3.1);
+  root.add(hoseGroup);
+  const hoseFallback = new THREE.Group();
+  hoseGroup.add(hoseFallback);
+  const reel = addCyl(hoseFallback, 0.52, 0.52, 1.1, 0, 0.58, 0, d.fireRed, 18);
   reel.rotation.z = Math.PI / 2;
   const hose = new THREE.Mesh(kit.trackGeo(new THREE.TorusGeometry(0.44, 0.09, 8, 20)), kit.std({ color: 0xd8cfb6, roughness: 0.8 }));
   hose.rotation.y = Math.PI / 2;
-  hose.position.set(-36.3, 0.58, -3.1);
-  root.add(hose);
-  // Crew bench along the east wall (collision: firehall-bench, top 0.48)
-  addBox(root, 0.56, 0.07, 2.2, -34.2, 0.445, 1.1, mats.timber);
-  for (const lz of [0.15, 2.05]) addBox(root, 0.5, 0.41, 0.07, -34.2, 0.205, lz, mats.darkTimber);
-  addBox(root, 0.06, 0.55, 2.1, -33.94, 0.8, 1.1, mats.timber, false);
+  hose.position.set(0, 0.58, 0);
+  hoseFallback.add(hose);
+  kit.markDynamic(hoseGroup);
+  void kit.loadBobModel('fire_hose_rack', 'fire_hose_rack').then((model) => {
+    if (!model) return;
+    hoseFallback.removeFromParent();
+    hoseGroup.add(model);
+  });
+  // Reflective safety cones flanking bay apron piers (non-blocking visual dressing)
+  void kit.loadBobModel('fire_cone', 'fire_cone').then((model) => {
+    if (!model) return;
+    model.position.set(-40.15, 0, 7.68);
+    kit.detailGroup.add(model);
+    const cone2 = model.clone(true);
+    cone2.position.set(-34.1, 0, 7.68);
+    kit.detailGroup.add(cone2);
+  });
+  // Crew bench along the east wall (collision: firehall-bench, top 0.48, swapped to Bob bay_crew_bench)
+  const benchFallback = new THREE.Group();
+  root.add(benchFallback);
+  kit.markDynamic(benchFallback);
+  addBox(benchFallback, 0.56, 0.07, 2.2, -34.2, 0.445, 1.1, mats.timber);
+  for (const lz of [0.15, 2.05]) addBox(benchFallback, 0.5, 0.41, 0.07, -34.2, 0.205, lz, mats.darkTimber);
+  addBox(benchFallback, 0.06, 0.55, 2.1, -33.94, 0.8, 1.1, mats.timber, false);
   // Boots under the bench
-  for (const bz of [0.6, 1.0]) addBox(root, 0.3, 0.32, 0.14, -34.8, 0.16, bz, mats.darkTimber);
+  for (const bz of [0.6, 1.0]) addBox(benchFallback, 0.3, 0.32, 0.14, -34.8, 0.16, bz, mats.darkTimber);
+  void kit.loadBobModel('bay_crew_bench', 'bay_crew_bench').then((model) => {
+    if (!model) return;
+    model.position.set(-34.2, 0, 1.1);
+    root.add(model);
+    benchFallback.removeFromParent();
+  });
   // Floor safety lines & drain
   for (const lx of [-43.9, -40.2, -38.2, -34.6]) {
     addFloorLine(kit, lx, -3.4, 7.5, d.safetyYellow);
@@ -319,9 +385,37 @@ function buildFirehall(kit: TownKit): void {
     kit.addCasedWindow(g, f.maxX, 2.6, z, 1.0, 1.5, '+x', m(mats.warmWindow), trim);
   }
   addBox(g, 0.06, 2.1, 0.95, f.maxX + 0.03, 1.05, -2.6, m(mats.door), false);
-  // Roof vents
-  addCyl(g, 0.3, 0.3, 0.5, cx + 2.5, H + 0.25, cz - 2, m(mats.darkMetal), 10);
-  addBox(g, 1.4, 0.8, 1.1, cx - 3, H + 0.4, cz - 2.5, m(mats.hvac));
+  // Roof vents (swapped to Bob rooftop_hvac & wind-spinning rooftop_whirlybird, synced to firehall fade)
+  const fhRoofFallback = new THREE.Group();
+  g.add(fhRoofFallback);
+  kit.markDynamic(fhRoofFallback);
+  addCyl(fhRoofFallback, 0.3, 0.3, 0.5, cx + 2.5, H + 0.25, cz - 2, m(mats.darkMetal), 10);
+  addBox(fhRoofFallback, 1.4, 0.8, 1.1, cx - 3, H + 0.4, cz - 2.5, m(mats.hvac));
+  void Promise.all([
+    kit.loadBobModel('rooftop_hvac', 'rooftop_hvac'),
+    kit.loadBobModel('rooftop_whirlybird', 'rooftop_whirlybird'),
+  ]).then(([hvac, whirly]) => {
+    if (!hvac || !whirly) return;
+    hvac.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = m(child.material);
+      }
+    });
+    hvac.position.set(cx - 3, H, cz - 2.5);
+    let turbine: THREE.Object3D | null = null;
+    whirly.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = m(child.material);
+        if (child.name === 'turbine') turbine = child;
+      }
+    });
+    whirly.position.set(cx + 2.5, H, cz - 2);
+    g.add(hvac, whirly);
+    fhRoofFallback.removeFromParent();
+    kit.onUpdate((st, time) => {
+      if (turbine) turbine.rotation.y = time * (1.2 + st.windIntensity * 4.5);
+    });
+  });
 
   const firehallBox = { minX: f.minX, maxX: f.maxX, minY: 0, maxY: H + 1.35, minZ: f.minZ, maxZ: f.maxZ };
   const insideFirehall = (st: { cat: { insideBuildings: string[] } }) => st.cat.insideBuildings.includes('firehall');
@@ -395,13 +489,22 @@ function buildFirehall(kit: TownKit): void {
   // Sidewalk hydrant (collision: firehall-hydrant)
   const hx = -37.52;
   const hz = 9.18;
-  addCyl(root, 0.15, 0.17, 0.6, hx, 0.3, hz, d.fireRed, 12);
-  addCyl(root, 0.17, 0.15, 0.12, hx, 0.66, hz, d.fireRed, 12);
-  addCyl(root, 0.06, 0.06, 0.12, hx, 0.76, hz, d.chrome, 8);
+  const hydrantFallback = new THREE.Group();
+  root.add(hydrantFallback);
+  kit.markDynamic(hydrantFallback);
+  addCyl(hydrantFallback, 0.15, 0.17, 0.6, hx, 0.3, hz, d.fireRed, 12);
+  addCyl(hydrantFallback, 0.17, 0.15, 0.12, hx, 0.66, hz, d.fireRed, 12);
+  addCyl(hydrantFallback, 0.06, 0.06, 0.12, hx, 0.76, hz, d.chrome, 8);
   for (const s of [-1, 1]) {
-    const nozzle = addCyl(root, 0.06, 0.06, 0.16, hx + s * 0.2, 0.42, hz, d.chrome, 8);
+    const nozzle = addCyl(hydrantFallback, 0.06, 0.06, 0.16, hx + s * 0.2, 0.42, hz, d.chrome, 8);
     nozzle.rotation.z = Math.PI / 2;
   }
+  void kit.loadBobModel('fire_hydrant', 'fire_hydrant').then((model) => {
+    if (!model) return;
+    model.position.set(hx, 0, hz);
+    root.add(model);
+    hydrantFallback.removeFromParent();
+  });
   kit.addAO(hx, hz, 0.8, 0.8, 0.032, 0.6);
   kit.addWallAO(f.minX, f.maxZ + 0.04, f.maxX, 0.7);
 }
@@ -421,6 +524,8 @@ function buildFireEngine(kit: TownKit): void {
   const g = new THREE.Group();
   g.position.set(v.x, 0, v.z);
   kit.root.add(g);
+  const fallback = new THREE.Group();
+  g.add(fallback);
   const hw = v.halfWidth;
   const L = v.halfLength;
   const red = d.fireRed;
@@ -428,35 +533,35 @@ function buildFireEngine(kit: TownKit): void {
 
   // Cab (front, +Z) and apparatus body
   const cabZ0 = 2.0;
-  addBox(g, hw * 2, 2.2, L - cabZ0, 0, bodyBottom + 1.1, (cabZ0 + L) / 2, red);
-  addBox(g, hw * 2, 2.0, L + cabZ0 - 0.1, 0, bodyBottom + 1.0, (-L + cabZ0 - 0.1) / 2, red);
+  addBox(fallback, hw * 2, 2.2, L - cabZ0, 0, bodyBottom + 1.1, (cabZ0 + L) / 2, red);
+  addBox(fallback, hw * 2, 2.0, L + cabZ0 - 0.1, 0, bodyBottom + 1.0, (-L + cabZ0 - 0.1) / 2, red);
   // Windscreen & side windows
-  addBox(g, hw * 2 - 0.3, 0.85, 0.04, 0, bodyBottom + 1.6, L + 0.02, mats.darkGlass, false, false);
+  addBox(fallback, hw * 2 - 0.3, 0.85, 0.04, 0, bodyBottom + 1.6, L + 0.02, mats.darkGlass, false, false);
   for (const s of [-1, 1]) {
-    addBox(g, 0.04, 0.75, 1.5, s * (hw + 0.01), bodyBottom + 1.6, (cabZ0 + L) / 2 + 0.2, mats.darkGlass, false, false);
+    addBox(fallback, 0.04, 0.75, 1.5, s * (hw + 0.01), bodyBottom + 1.6, (cabZ0 + L) / 2 + 0.2, mats.darkGlass, false, false);
     // White stripe & compartment roll-doors
-    addBox(g, 0.02, 0.14, L * 2 - 0.1, s * (hw + 0.012), bodyBottom + 0.55, 0, d.whitePaint, false, false);
+    addBox(fallback, 0.02, 0.14, L * 2 - 0.1, s * (hw + 0.012), bodyBottom + 0.55, 0, d.whitePaint, false, false);
     for (let k = 0; k < 3; k++) {
       const cz = -L + 0.6 + k * 1.95 + 0.9;
-      addBox(g, 0.03, 1.25, 1.7, s * (hw + 0.015), bodyBottom + 1.3, cz, d.chrome, false, false);
+      addBox(fallback, 0.03, 1.25, 1.7, s * (hw + 0.015), bodyBottom + 1.3, cz, d.chrome, false, false);
       for (let r = 0; r < 6; r++) {
-        addBox(g, 0.035, 0.02, 1.66, s * (hw + 0.02), bodyBottom + 0.75 + r * 0.2, cz, mats.darkMetal, false, false);
+        addBox(fallback, 0.035, 0.02, 1.66, s * (hw + 0.02), bodyBottom + 0.75 + r * 0.2, cz, mats.darkMetal, false, false);
       }
     }
   }
   // Chrome bumper, grille, headlights & light bar
-  addBox(g, hw * 2 + 0.1, 0.3, 0.2, 0, bodyBottom + 0.1, L + 0.1, d.chrome, false);
-  addBox(g, 1.2, 0.5, 0.04, 0, bodyBottom + 0.6, L + 0.02, d.chrome, false, false);
+  addBox(fallback, hw * 2 + 0.1, 0.3, 0.2, 0, bodyBottom + 0.1, L + 0.1, d.chrome, false);
+  addBox(fallback, 1.2, 0.5, 0.04, 0, bodyBottom + 0.6, L + 0.02, d.chrome, false, false);
   for (const s of [-1, 1]) {
-    addBox(g, 0.28, 0.2, 0.05, s * 0.85, bodyBottom + 0.6, L + 0.03, kit.std({ color: 0xf4f2e8, emissive: 0xfff2d0, emissiveIntensity: 0.4 }), false, false);
+    addBox(fallback, 0.28, 0.2, 0.05, s * 0.85, bodyBottom + 0.6, L + 0.03, kit.std({ color: 0xf4f2e8, emissive: 0xfff2d0, emissiveIntensity: 0.4 }), false, false);
   }
-  addBox(g, 1.9, 0.14, 0.32, 0, bodyBottom + 2.28, L - 0.5, d.redLamp, false, false);
+  addBox(fallback, 1.9, 0.14, 0.32, 0, bodyBottom + 2.28, L - 0.5, d.redLamp, false, false);
   // Ladder on the roof
-  for (const s of [-0.45, 0.45]) addBox(g, 0.07, 0.1, L * 2 - 0.6, s, v.roofY - 0.05, -0.4, d.chrome, false);
-  for (let i = 0; i < 18; i++) addBox(g, 0.84, 0.04, 0.04, 0, v.roofY - 0.05, -L + 0.5 + i * 0.4, d.chrome, false, false);
+  for (const s of [-0.45, 0.45]) addBox(fallback, 0.07, 0.1, L * 2 - 0.6, s, v.roofY - 0.05, -0.4, d.chrome, false);
+  for (let i = 0; i < 18; i++) addBox(fallback, 0.84, 0.04, 0.04, 0, v.roofY - 0.05, -L + 0.5 + i * 0.4, d.chrome, false, false);
   // Hose bed & rear step
-  addBox(g, hw * 2 - 0.3, 0.12, 2.2, 0, bodyBottom + 2.06, -L + 1.3, mats.darkMetal, false);
-  addBox(g, hw * 2, 0.08, 0.35, 0, bodyBottom + 0.05, -L - 0.12, d.chrome, false);
+  addBox(fallback, hw * 2 - 0.3, 0.12, 2.2, 0, bodyBottom + 2.06, -L + 1.3, mats.darkMetal, false);
+  addBox(fallback, hw * 2, 0.08, 0.35, 0, bodyBottom + 0.05, -L - 0.12, d.chrome, false);
   // Wheels (6) with dark arches
   const tireGeo = kit.trackGeo(new THREE.CylinderGeometry(0.5, 0.5, 0.36, 18));
   const hubGeo = kit.trackGeo(new THREE.CylinderGeometry(0.26, 0.26, 0.38, 10));
@@ -466,13 +571,53 @@ function buildFireEngine(kit: TownKit): void {
       tire.rotation.z = Math.PI / 2;
       tire.position.set(s * (hw - 0.15), 0.5, a);
       tire.castShadow = true;
-      g.add(tire);
+      fallback.add(tire);
       const hub = new THREE.Mesh(hubGeo, d.chrome);
       hub.rotation.z = Math.PI / 2;
       hub.position.set(s * (hw - 0.14), 0.5, a);
-      g.add(hub);
-      addBox(g, 0.04, 0.2, 1.2, s * (hw + 0.02), bodyBottom + 0.02, a, mats.darkMetal, false, false);
+      fallback.add(hub);
+      addBox(fallback, 0.04, 0.2, 1.2, s * (hw + 0.02), bodyBottom + 0.02, a, mats.darkMetal, false, false);
     }
   }
+  // Keep fallback out of static batching so the async Bob GLB swap replaces it cleanly.
+  kit.markDynamic(g);
+  void kit.loadBobModel('fire_engine', 'fire_engine').then((model) => {
+    if (!model) return;
+    // Bob +Y (cab front) exports to glTF -Z; rotate 180 deg to face +Z (Harbour Street).
+    model.rotation.y = Math.PI;
+    model.traverse((child) => {
+      if (!(child instanceof THREE.Mesh) || !(child.material instanceof THREE.MeshStandardMaterial)) return;
+      if (child.name === 'headlights') {
+        child.material.emissive.setHex(0xfff2d0);
+        child.material.emissiveIntensity = 1.6;
+        child.castShadow = false;
+      } else if (child.name === 'light_bar') {
+        child.material.emissive.setHex(0xff2a1a);
+        child.material.emissiveIntensity = 1.5;
+        child.castShadow = false;
+      } else if (child.name === 'amber_markers') {
+        child.material.emissive.setHex(0xffa82e);
+        child.material.emissiveIntensity = 1.4;
+        child.castShadow = false;
+      } else if (child.name === 'brass_fx') {
+        child.material.color.setHex(0xc49a48);
+        child.material.roughness = 0.28;
+        child.material.metalness = 0.92;
+      } else if (child.name === 'glass') {
+        child.material.color.setHex(0x16202e);
+        child.material.roughness = 0.08;
+        child.material.metalness = 0.35;
+        child.material.opacity = 1;
+        child.material.transparent = false;
+        child.castShadow = false;
+      } else if (child.name === 'cab_body' || child.name === 'pump_body' || child.name === 'cab_roof') {
+        child.material.color.setHex(0xb3201c);
+        child.material.roughness = 0.32;
+        child.material.metalness = 0.25;
+      }
+    });
+    fallback.removeFromParent();
+    g.add(model);
+  });
   kit.addAO(v.x, v.z, hw * 2 + 0.8, L * 2 + 0.8, 0.034, 0.85);
 }

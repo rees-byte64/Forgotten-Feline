@@ -1,0 +1,55 @@
+# Cast-iron Nova Scotia sidewalk fire hydrant — Layer 3
+# Replaces firehall-hydrant in civicWest.ts at (-37.52, 0, 9.18) (~0.84 m tall)
+
+hydrant_red = join([
+  # Ground flange ring & tapered lower base
+  cyl(0.22, 0.05, z0=0.0, segs=12),
+  # Vertically fluted main barrel
+  revolve(spline([
+    (0.17, 0.04),
+    (0.155, 0.22),
+    (0.155, 0.50),
+    (0.185, 0.56),
+    (0.175, 0.60),
+    (0.0, 0.60),
+  ], 2), segs=14) | smooth(angle=38),
+] + [
+  # 8 subtle vertical body flutes
+  box(0.032, 0.032, 0.34, rot=(0, 0, a), at=(0.152 * cos(radians(a)), 0.152 * sin(radians(a)), 0.35))
+  for a in (0, 45, 90, 135, 180, 225, 270, 315)
+]) | mat("metal", color="#b82c26", roughness=0.40, metallic=0.32)
+
+bonnet_yellow = join([
+  revolve(spline([
+    (0.175, 0.59),
+    (0.150, 0.68),
+    (0.095, 0.74),
+    (0.0, 0.76),
+  ], 2), segs=14) | smooth(angle=38),
+]) | mat("plastic", color="#e0b22a", roughness=0.42)
+
+# Pentagon nut, 8 flange bolts, 3 threaded nozzle bosses + caps + chain loops
+fittings_metal = join([
+  cyl(0.048, 0.09, z0=0.74, segs=5),
+  # Side hose nozzles (X axis) + front steamer nozzle (-Y -> glTF +Z)
+  cyl(0.068, 0.44, axis=x, at=(0.0, 0.0, 0.44), segs=10),
+  cyl(0.088, 0.24, axis=y, at=(0.0, -0.10, 0.38), segs=10),
+  # End caps with nut lugs
+  cyl(0.076, 0.04, axis=x, at=(-0.22, 0.0, 0.44), segs=6),
+  cyl(0.076, 0.04, axis=x, at=( 0.22, 0.0, 0.44), segs=6),
+  cyl(0.098, 0.04, axis=y, at=(0.0, -0.22, 0.38), segs=6),
+  # Hanging nozzle cap chains
+  tube([(-0.22, 0.0, 0.41), (-0.18, 0.0, 0.26), (-0.14, 0.0, 0.36)], 0.010, segs=4),
+  tube([( 0.22, 0.0, 0.41), ( 0.18, 0.0, 0.26), ( 0.14, 0.0, 0.36)], 0.010, segs=4),
+] + [
+  cyl(0.020, 0.032, z0=0.04, at=(0.195 * cos(radians(a)), 0.195 * sin(radians(a)), 0.0), segs=6)
+  for a in (0, 45, 90, 135, 180, 225, 270, 315)
+]) | mat("chrome", color="#adb5bd", roughness=0.38, metallic=0.80)
+
+assert grounded(hydrant_red, 0)
+group("fire_hydrant", ["hydrant_red", "bonnet_yellow", "fittings_metal"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.2, -1.4, 1.4), look=(0, 0, 0.42), color="#ffc27a", power=110, size=0.8)
+camera((1.15, -1.35, 0.85), (0, 0, 0.42), fov=35)
+render(size=(440, 520), spp=48, ground=true)

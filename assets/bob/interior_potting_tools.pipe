@@ -1,0 +1,37 @@
+# Greenhouse Potting Tools Clutter Cluster — Layer 6 Botanical Greenhouse
+# Footprint: ~1.20 x 0.45 x 0.40 m (sits atop potting bench ends, keeps center perch clear)
+
+watering_can = join([
+  # Galvanized watering can cylinder body + conical neck + spout + rose head + handle
+  cyl(0.095, 0.22, z0=0.0, at=(-0.38, 0.0, 0.0), segs=12),
+  cone(0.095, 0.045, 0.04, z0=0.215, at=(-0.38, 0.0, 0.0), segs=12),
+  tube([(-0.30, 0.0, 0.05), (-0.18, 0.0, 0.19), (-0.12, 0.0, 0.25)], [0.020, 0.014, 0.012], segs=6),
+  cyl(0.036, 0.028, rot=(0, 45, 0), at=(-0.11, 0.0, 0.26), segs=8),
+  tube([(-0.46, 0.0, 0.06), (-0.54, 0.0, 0.15), (-0.47, 0.0, 0.22), (-0.39, 0.0, 0.22)], 0.011, segs=5),
+  # Hand trowel blade seated beside pots
+  box(0.11, 0.06, 0.016, at=(0.08, -0.14, 0.015)) | bevel(vertical, 0.015, segs=1),
+]) | mat("steel", color="#8c969e", roughness=0.40, metallic=0.76)
+
+terracotta = join([
+  # Stack of 3 nested terracotta pots
+  revolve([(0.0, 0.0), (0.075, 0.0), (0.105, 0.14), (0.116, 0.145), (0.116, 0.17), (0.0, 0.17)], segs=10) | move(0.08, 0.06, 0.0),
+  revolve([(0.0, 0.0), (0.070, 0.0), (0.098, 0.12), (0.108, 0.125), (0.108, 0.148), (0.0, 0.148)], segs=10) | move(0.08, 0.06, 0.085),
+  revolve([(0.0, 0.0), (0.062, 0.0), (0.088, 0.10), (0.096, 0.105), (0.096, 0.125), (0.0, 0.125)], segs=10) | move(0.08, 0.06, 0.16),
+]) | mat("clay", color="#a65b3a", roughness=0.78)
+
+peat_and_wood = join([
+  # Slumped burlap peat-moss sack
+  icosphere(0.17, 1) | scale(1.18, 0.92, 0.95) | move(0.42, 0.04, 0.15),
+  box(0.12, 0.10, 0.06, at=(0.42, 0.04, 0.30)),
+  # Twine spool & trowel handle
+  cyl(0.036, 0.08, z0=0.0, at=(-0.14, -0.14, 0.0), segs=8),
+  cyl(0.015, 0.11, axis=x, at=(0.155, -0.14, 0.02), segs=6),
+]) | align_z0(0) | mat("fabric", color="#8d7858", roughness=0.92)
+
+assert grounded(watering_can, 0)
+group("interior_potting_tools", ["watering_can", "terracotta", "peat_and_wood"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.4, -1.6, 1.4), look=(0.05, 0, 0.16), color="#ffc27a", power=110, size=0.8)
+camera((1.15, -1.45, 0.85), (0.04, 0, 0.15), fov=36)
+render(size=(480, 360), spp=48, ground=true)

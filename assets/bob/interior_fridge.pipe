@@ -1,0 +1,51 @@
+# Retro Enamel Fridge — Layer 6 Domestic Kitchen
+# Footprint: 0.70 x 0.70 x 1.70 m, front faces -Y (glTF +Z)
+
+body = join([
+  box(0.68, 0.68, 1.66, z0=0.04) | bevel(vertical, 0.04, segs=2),
+  # Rounded top crown cap
+  box(0.68, 0.68, 0.06, z0=1.64) | bevel(all, 0.025, segs=1),
+  # Recessed rubber feet
+  box(0.08, 0.08, 0.06, z0=0.0, at=(-0.25, -0.25, 0.0)),
+  box(0.08, 0.08, 0.06, z0=0.0, at=( 0.25, -0.25, 0.0)),
+  box(0.08, 0.08, 0.06, z0=0.0, at=(-0.25,  0.25, 0.0)),
+  box(0.08, 0.08, 0.06, z0=0.0, at=( 0.25,  0.25, 0.0)),
+]) | mat("plastic", color="#dcd6c8", roughness=0.38)
+
+hardware = join([
+  # Freezer / fridge horizontal door seam on -Y face
+  box(0.64, 0.03, 0.022, at=(0.0, -0.34, 1.12)),
+  # Two vertical chrome handles + brackets
+  box(0.032, 0.05, 0.28, at=(0.24, -0.365, 1.36)),
+  box(0.032, 0.05, 0.34, at=(0.24, -0.365, 0.84)),
+  box(0.05, 0.04, 0.04, at=(0.24, -0.34, 1.46)),
+  box(0.05, 0.04, 0.04, at=(0.24, -0.34, 1.26)),
+  box(0.05, 0.04, 0.04, at=(0.24, -0.34, 0.96)),
+  box(0.05, 0.04, 0.04, at=(0.24, -0.34, 0.72)),
+  # Small tins seated on top
+  cyl(0.048, 0.10, z0=1.69, at=(-0.16, 0.04, 0.0), segs=12),
+  cyl(0.042, 0.075, z0=1.69, at=(-0.04, -0.06, 0.0), segs=12),
+]) | mat("steel", color="#c4ccd4", roughness=0.28, metallic=0.82)
+
+notes_and_jar = join([
+  # Paper shopping list & sticky note on -Y freezer door
+  box(0.16, 0.012, 0.21, at=(-0.10, -0.342, 1.42)),
+  box(0.11, 0.012, 0.11, at=( 0.08, -0.342, 1.32)),
+  # Button jar on top
+  cyl(0.058, 0.15, z0=1.69, at=(0.14, 0.02, 0.0), segs=10),
+]) | mat("plastic", color="#cfc6b4", roughness=0.68)
+
+accents = join([
+  # Red & yellow magnets pinning notes + jar lid
+  box(0.036, 0.022, 0.036, at=(-0.10, -0.349, 1.50)),
+  box(0.032, 0.022, 0.032, at=( 0.08, -0.349, 1.36)),
+  cyl(0.060, 0.03, z0=1.83, at=(0.14, 0.02, 0.0), segs=10),
+]) | mat("plastic", color="#8e322e", roughness=0.45)
+
+assert grounded(body, 0)
+group("interior_fridge", ["body", "hardware", "notes_and_jar", "accents"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -2.4, 2.2), look=(0, 0, 0.9), color="#ffc27a", power=240, size=1.2)
+camera((1.65, -2.15, 1.55), (0, 0, 0.90), fov=38)
+render(size=(420, 520), spp=48, ground=true)

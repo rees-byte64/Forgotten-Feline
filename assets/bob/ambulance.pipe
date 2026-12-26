@@ -1,0 +1,111 @@
+# Hospital emergency ambulance — Layer 1 Pass 1 + Pass 2
+# Matches AMBULANCE in src/world/harbourStreet.ts: axis='x', halfLength=2.9, halfWidth=1.1
+# chassisMinY=0.52 (crawl clearance), roofY=2.7, axles=[-1.9, 1.9], rear module -X, cab +X
+L = 2.90
+hw = 1.10
+base_z = 0.56
+
+def arch_cut(x) = cyl(0.50, hw * 2 + 0.4, axis=y, at=(x, 0.0, 0.42), segs=18)
+
+# Bevelled patient module (-X) & contoured van cab + short bonnet (+X)
+body_white = join([
+  box(3.92, hw * 2, 2.12, z0=base_z, at=(-L + 1.96, 0.0, 0.0)) | bevel(vertical, 0.08, segs=3) | cut(arch_cut(-1.9)),
+  box(1.42, hw * 2 - 0.12, 1.66, z0=base_z, at=(1.68, 0.0, 0.0)) | bevel(vertical, 0.10, segs=3) | cut(arch_cut(1.9)),
+  box(0.62, hw * 2 - 0.14, 0.80, z0=base_z, at=(L - 0.30, 0.0, 0.0)) | bevel(vertical, 0.08, segs=2),
+]) | smooth(angle=35) | mat("plastic", color="#f0f0ec", roughness=0.34, metallic=0.12)
+
+# Raked cab windscreen, side door windows & rear double-door panes
+glass = join([
+  box(0.05, hw * 2 - 0.36, 0.72, rot=(0, -24, 0), at=(2.36, 0.0, base_z + 1.24)),
+] + [
+  box(0.92, 0.05, 0.62, at=(1.66, s * (hw - 0.055), base_z + 1.28)) for s in (-1, 1)
+] + [
+  box(0.05, 0.58, 0.44, at=(-L - 0.015, s * 0.46, base_z + 1.48)) for s in (-1, 1)
+]) | mat("glass", color="#16202e", roughness=0.06, metallic=0.22)
+
+# Side red emergency band + rear door outline
+stripe_red = join([
+  box(L * 2 - 0.08, 0.03, 0.24, at=(0.0, s * (hw + 0.008), base_z + 0.62)) for s in (-1, 1)
+] + [
+  # Raised medical cross medallions on sides & patient module roof
+  box(0.56, 0.032, 0.18, at=(-0.95, s * (hw + 0.012), base_z + 1.46)) for s in (-1, 1)
+] + [
+  box(0.18, 0.032, 0.56, at=(-0.95, s * (hw + 0.012), base_z + 1.46)) for s in (-1, 1)
+] + [
+  box(0.76, 0.24, 0.035, at=(-0.95, 0.0, 2.695)),
+  box(0.24, 0.76, 0.035, at=(-0.95, 0.0, 2.695)),
+]) | mat("plastic", color="#c6221e", roughness=0.34, metallic=0.12)
+
+stripe_yellow = join([
+  box(3.86, 0.032, 0.10, at=(-L + 1.96, s * (hw + 0.012), base_z + 0.86)) for s in (-1, 1)
+] + [
+  box(0.032, 0.46, 0.10, at=(-L - 0.012, s * 0.52, base_z + 0.52)) for s in (-1, 1)
+]) | mat("plastic", color="#d9b23a", roughness=0.38)
+
+# Chrome front bumper, rear diamond-plate step bumper, rear door hinges/grab bars & curved mirror arms
+chrome_hw = join([
+  box(0.16, hw * 2 + 0.06, 0.22, z0=base_z - 0.02, at=(L + 0.04, 0.0, 0.0)) | bevel(vertical, 0.04, segs=2),
+  box(0.24, hw * 2 - 0.10, 0.10, z0=base_z - 0.04, at=(-L - 0.10, 0.0, 0.0)),
+  box(0.05, 0.04, 0.62, at=(-L - 0.05, 0.0, base_z + 1.04)),
+] + [
+  # Rear double-door strap hinges
+  box(0.05, 0.12, 0.06, at=(-L - 0.02, s * 0.94, hz)) for s in (-1, 1) for hz in (1.05, 1.85)
+] + [
+  # Curved-tube side mirrors
+  tube([(2.10, s * (hw - 0.06), 1.94), (2.10, s * (hw + 0.14), 1.92), (2.10, s * (hw + 0.14), 1.66), (2.10, s * (hw - 0.06), 1.64)], 0.018, segs=6)
+  for s in (-1, 1)
+] + [
+  box(0.06, 0.12, 0.30, at=(2.10, s * (hw + 0.16), 1.79)) for s in (-1, 1)
+]) | mat("chrome", color="#c6ccd2", roughness=0.22, metallic=0.92)
+
+# Dark hardware: roof AC condenser shroud + fan grille, front slatted grille, wipers, tow hooks, mudflaps
+dark_hw = join([
+  box(0.95, 1.08, 0.20, z0=2.66, at=(-1.95, 0.0, 0.0)) | bevel(vertical, 0.08, segs=2),
+  cyl(0.32, 0.23, z0=2.66, at=(-1.95, 0.0, 0.0), segs=12),
+  box(0.05, 1.06, 0.42, at=(L + 0.01, 0.0, base_z + 0.42)),
+  box(0.03, 0.48, 0.022, rot=(14, -24, 0), at=(2.62, -0.34, base_z + 1.02)),
+  box(0.03, 0.48, 0.022, rot=(14, -24, 0), at=(2.62,  0.34, base_z + 1.02)),
+] + [
+  box(0.18, 0.08, 0.08, at=(L + 0.08, s * 0.50, base_z - 0.04)) for s in (-1, 1)
+] + [
+  box(0.04, 0.30, 0.26, at=(-2.48, s * (hw - 0.22), 0.36)) for s in (-1, 1)
+]) | mat("steel", color="#22272e", roughness=0.55, metallic=0.60)
+
+# Emergency lightbar, rear corner beacons & side scene floodlights
+red_lamps = join([
+  box(0.30, 1.38, 0.14, at=(1.96, 0.0, base_z + 1.72)) | bevel(vertical, 0.05, segs=2),
+] + [
+  box(0.16, 0.18, 0.14, at=(-L + 0.12, s * (hw - 0.12), 2.74)) for s in (-1, 1)
+] + [
+  box(0.08, 0.08, 0.16, at=(-L - 0.01, s * 0.96, base_z + 0.46)) for s in (-1, 1)
+]) | mat("neon", color="#ff241a", roughness=0.18)
+
+white_lamps = join([
+  box(0.06, 0.26, 0.16, at=(L + 0.01, s * 0.72, base_z + 0.46)) for s in (-1, 1)
+] + [
+  box(0.06, 0.16, 0.10, at=(L + 0.02, s * 0.64, base_z + 0.12)) for s in (-1, 1)
+] + [
+  box(0.28, 0.04, 0.12, at=(sx, s * (hw + 0.015), 2.50)) for s in (-1, 1) for sx in (-2.2, 0.4)
+]) | mat("neon", color="#fff4dc", roughness=0.14)
+
+tires = join([
+  cyl(0.42, 0.30, axis=y, at=(ax, s * (hw - 0.18), 0.42), segs=20)
+  for ax in (-1.9, 1.9) for s in (-1, 1)
+]) | align_z0(0) | mat("rubber", color="#141518", roughness=0.86)
+
+hubs = join([
+  cyl(0.23, 0.32, axis=y, at=(ax, s * (hw - 0.17), 0.42), segs=12)
+  for ax in (-1.9, 1.9) for s in (-1, 1)
+]) | mat("chrome", color="#c6ccd2", roughness=0.22, metallic=0.92)
+
+assert grounded(tires, 0)
+group("ambulance", [
+  "body_white", "glass", "stripe_red", "stripe_yellow", "chrome_hw",
+  "dark_hw", "red_lamps", "white_lamps", "tires", "hubs",
+], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.15)
+light("area", at=(5.6, -5.2, 5.0), look=(0, 0, 1.2), color="#ffc27a", power=1200, size=2.2)
+light("area", at=(-5.2, 4.4, 4.2), look=(0, 0, 1.2), color="#8fb0e8", power=600, size=2.8)
+camera((6.2, -5.6, 3.6), (0, 0, 1.15), fov=34)
+render(size=(780, 500), spp=48, ground=true)

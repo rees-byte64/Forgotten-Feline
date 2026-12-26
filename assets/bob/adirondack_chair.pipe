@@ -1,0 +1,37 @@
+# Classic Maritime slatted Adirondack lawn chair — Layer 3
+# New yard immersion prop (~0.76 x 0.84 x 0.92 m, front faces -Y -> glTF +Z)
+paint = "#466e88"
+
+chair_wood = join([
+  # Front vertical legs
+  box(0.065, 0.085, 0.56, z0=0.0, at=(sx * 0.30, -0.26, 0.0)) for sx in (-1, 1)
+] + [
+  # Angled rear seat stringers sloping DOWN from front legs toward grounded rear heels (+Y)
+  box(0.048, 0.80, 0.092, rot=(-22, 0, 0), at=(sx * 0.275, 0.09, 0.19)) for sx in (-1, 1)
+] + [
+  # Rear support brace tying stringers cleanly up to the armrests
+  box(0.048, 0.065, 0.56, z0=0.0, at=(sx * 0.275, 0.22, 0.0)) for sx in (-1, 1)
+] + [
+  # Wide paddle armrests spanning front leg to backrest
+  box(0.16, 0.72, 0.036, at=(sx * 0.34, 0.02, 0.56)) for sx in (-1, 1)
+] + [
+  # Front cross apron rail & lower rear crossbar
+  box(0.62, 0.045, 0.085, at=(0.0, -0.28, 0.31)),
+  box(0.56, 0.055, 0.065, at=(0.0, 0.28, 0.44)),
+] + [
+  # 5 contoured seat slats following the -22 deg stringer slope
+  box(0.56, 0.092, 0.030, rot=(-22, 0, 0), at=(0.0, -0.23 + i * 0.105, 0.34 - i * 0.042))
+  for i in range(5)
+] + [
+  # 5 fanned slanted backrest slats anchored behind seat stringers & armrests
+  box(0.092, 0.030, 0.74, rot=(-26, (i - 2) * 5, 0), at=((i - 2) * 0.105, 0.30, 0.55))
+  for i in range(5)
+]) | align_z0(0) | mat("wood", color=paint, roughness=0.68)
+
+assert grounded(chair_wood, 0)
+group("adirondack_chair", ["chair_wood"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, -1.7, 1.8), look=(0, 0, 0.45), color="#ffc27a", power=150, size=0.9)
+camera((1.55, -1.75, 1.25), (0, 0, 0.42), fov=36)
+render(size=(480, 480), spp=48, ground=true)

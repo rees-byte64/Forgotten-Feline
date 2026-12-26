@@ -1,0 +1,38 @@
+# Harbour Diner Chrome & Enamel Counter — Layer 6 Diner
+# Footprint: 4.60 x 0.70 x 0.95 m, front faces -Y (glTF +Z), center clear for cat perch
+
+body_red = join([
+  box(4.52, 0.62, 0.80, z0=0.09),
+  # Red base trims & napkin holder accent / ketchup bottle
+  box(0.14, 0.10, 0.16, z0=0.945, at=(-1.55, 0.20, 0.0)),
+  cyl(0.032, 0.16, z0=0.945, at=(-1.12, 0.21, 0.0), segs=8),
+  cyl(0.032, 0.16, z0=0.945, at=( 1.38, 0.21, 0.0), segs=8),
+]) | mat("plastic", color="#8e322e", roughness=0.40)
+
+counter_top = join([
+  box(4.60, 0.70, 0.065, z0=0.885) | bevel(vertical, 0.025, segs=1),
+  # Salt/pepper shakers + coffee carafe base
+  cyl(0.024, 0.08, z0=0.945, at=(-1.24, 0.22, 0.0), segs=8),
+  cyl(0.024, 0.08, z0=0.945, at=(-1.32, 0.22, 0.0), segs=8),
+  box(0.14, 0.10, 0.15, z0=0.945, at=(1.58, 0.20, 0.0)),
+]) | mat("ceramic", color="#cfc6b4", roughness=0.34)
+
+chrome_trim = join([
+  # Chrome toe-kick plinth
+  box(4.56, 0.64, 0.10, z0=0.0),
+  # Twin horizontal speed bands on -Y customer face
+  box(4.54, 0.03, 0.035, at=(0.0, -0.315, 0.70)),
+  box(4.54, 0.03, 0.035, at=(0.0, -0.315, 0.61)),
+  # Coffee warmer plate & carafe glass collar at +Y right edge
+  cyl(0.085, 0.04, z0=0.945, at=(1.12, 0.20, 0.0), segs=10),
+  cyl(0.068, 0.15, z0=0.975, at=(1.12, 0.20, 0.0), segs=10),
+  box(0.03, 0.07, 0.11, at=(1.19, 0.20, 1.05)),
+]) | mat("steel", color="#c4ccd4", roughness=0.24, metallic=0.86)
+
+assert grounded(chrome_trim, 0)
+group("interior_diner_counter", ["body_red", "counter_top", "chrome_trim"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(3.5, -4.0, 2.8), look=(0, 0, 0.55), color="#ffc27a", power=580, size=2.4)
+camera((3.2, -3.9, 1.85), (0, 0, 0.55), fov=40)
+render(size=(560, 380), spp=48, ground=true)

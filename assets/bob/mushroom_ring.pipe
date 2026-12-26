@@ -1,0 +1,48 @@
+# Toadstool Mushroom Ring Micro-Detail — Layer 5
+# Asymmetric cluster of 5 curved-stem mushrooms tucked near willow roots, woodpile & shed
+
+def shroom_stem(x, y, h, lean_x, lean_y, r) =
+  tube([(x, y, -0.005), (x + lean_x * 0.4, y + lean_y * 0.4, h * 0.5), (x + lean_x, y + lean_y, h)],
+       [r * 1.15, r * 0.85, r * 0.72], segs=5)
+
+def shroom_cap(x, y, z, r, h, rx, ry) =
+  revolve([
+    (0.0, 0.0),
+    (r * 0.92, -h * 0.05),
+    (r, h * 0.08),
+    (r * 0.82, h * 0.48),
+    (r * 0.45, h * 0.86),
+    (0.0, h),
+  ], segs=9) | rot(rx, ry, 0) | move(x, y, z)
+
+_specs = [
+  ( 0.00,  0.00, 0.145,  0.018, -0.010, 0.018, 0.072, 0.052,  6, -8),
+  ( 0.10,  0.06, 0.108,  0.022,  0.016, 0.014, 0.054, 0.042, -10, 12),
+  (-0.09,  0.05, 0.120, -0.020,  0.012, 0.015, 0.060, 0.046,  8, 10),
+  (-0.04, -0.09, 0.082, -0.012, -0.018, 0.012, 0.044, 0.036, -8, -6),
+  ( 0.06, -0.08, 0.066,  0.012, -0.010, 0.010, 0.034, 0.028,  5,  6),
+]
+
+stems = join([
+  shroom_stem(x, y, h, lx, ly, r) for (x, y, h, lx, ly, r, cr, ch, rx, ry) in _specs
+]) | flat() | align_z0(0) | mat("clay", color="#e0d6c2", roughness=0.82)
+
+caps = join([
+  shroom_cap(x + lx, y + ly, h - 0.006, cr, ch, rx, ry) for (x, y, h, lx, ly, r, cr, ch, rx, ry) in _specs
+]) | flat() | mat("clay", color="#a6432e", roughness=0.58)
+
+# Tiny cream spots tucked into top caps
+spots = join([
+  icosphere(0.011, 0) | scale(1.2, 1.2, 0.45) | move( 0.016,  0.008, 0.184),
+  icosphere(0.009, 0) | scale(1.2, 1.2, 0.45) | move(-0.006, -0.024, 0.180),
+  icosphere(0.008, 0) | scale(1.1, 1.1, 0.45) | move( 0.128,  0.068, 0.135),
+  icosphere(0.008, 0) | scale(1.1, 1.1, 0.45) | move(-0.104,  0.058, 0.150),
+]) | flat() | mat("clay", color="#efe8d8", roughness=0.72)
+
+assert grounded(stems, 0)
+group("mushroom_ring", ["stems", "caps", "spots"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(0.55, -0.60, 0.65), look=(0, 0, 0.08), color="#ffc27a", power=34, size=0.45)
+camera((0.52, -0.58, 0.34), (0, 0, 0.08), fov=36)
+render(size=(380, 340), spp=48, ground=true)

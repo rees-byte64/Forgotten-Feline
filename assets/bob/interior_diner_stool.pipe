@@ -1,0 +1,32 @@
+# Chrome & Crimson Vinyl Diner Bar Stool — Layer 6 Diner
+# Footprint: r = 0.20 m, height = 0.70 m
+
+chrome_base = join([
+  revolve([
+    (0.0,   0.00),
+    (0.20,  0.00),
+    (0.18,  0.035),
+    (0.08,  0.09),
+    (0.034, 0.12),
+    (0.030, 0.62),
+    (0.18,  0.62),
+    (0.18,  0.64),
+    (0.0,   0.64),
+  ], segs=14),
+  # Tubular chrome foot ring + 4 radial spokes
+  torus(0.165, 0.014, at=(0.0, 0.0, 0.24), segs=16, rings=5),
+] + [
+  box(0.32, 0.018, 0.018, rot=(0, 0, a), at=(0.0, 0.0, 0.24)) for a in (0, 90)
+]) | mat("steel", color="#c4ccd4", roughness=0.22, metallic=0.88)
+
+vinyl_seat = join([
+  cyl(0.185, 0.075, z0=0.625, segs=16) | bevel(top, 0.024, segs=2),
+]) | mat("fabric", color="#8e322e", roughness=0.46)
+
+assert grounded(chrome_base, 0)
+group("interior_diner_stool", ["chrome_base", "vinyl_seat"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.0, -1.2, 1.3), look=(0, 0, 0.36), color="#ffc27a", power=90, size=0.7)
+camera((0.95, -1.15, 0.68), (0, 0, 0.36), fov=36)
+render(size=(380, 420), spp=48, ground=true)

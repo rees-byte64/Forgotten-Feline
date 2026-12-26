@@ -1,0 +1,55 @@
+# Feline-scale porch & doorstep clutter — Layer 7 (mode: "boots" | "milk" | "pumpkin")
+mode = "boots"
+
+# Welcome mat + boot tray + pair of yellow rubber rain boots
+_mat = box(0.68, 0.42, 0.028, z0=0.0, at=(0.0, -0.04, 0.0)) | mat("fabric", color="#8c623d", roughness=0.95)
+_boots_tray = box(0.46, 0.28, 0.032, z0=0.02, at=(0.0, 0.04, 0.0)) | mat("plastic", color="#22262c", roughness=0.68)
+_boots_pair = join([
+  cyl(0.055, 0.26, z0=0.04, at=(sx * 0.10, 0.06, 0.0), segs=10) for sx in (-1, 1)
+] + [
+  box(0.095, 0.18, 0.075, z0=0.04, at=(sx * 0.10, -0.02, 0.0)) | bevel(all, 0.02, segs=1)
+  for sx in (-1, 1)
+]) | mat("plastic", color="#d8a82e", roughness=0.38)
+
+# Wooden milk-delivery crate + 2 glass milk bottles
+_milk_crate = join([
+  box(0.32, 0.24, 0.18, z0=0.0) | bevel(vertical, 0.015, segs=1),
+]) | mat("wood", color="#826040", roughness=0.84)
+_milk_bottles = join([
+  cyl(0.050, 0.22, z0=0.16, at=(sx * 0.07, 0.0, 0.0), segs=10) for sx in (-1, 1)
+] + [
+  cone(0.050, 0.024, 0.06, z0=0.36, at=(sx * 0.07, 0.0, 0.0), segs=10) for sx in (-1, 1)
+]) | mat("glass", color="#ebe8e0", roughness=0.18, metallic=0.08)
+
+# Ribbed autumn pumpkin/gourd with curled green stem
+_pumpkin = join([
+  revolve(spline([
+    (0.0,   0.0),
+    (0.14,  0.0),
+    (0.22,  0.08),
+    (0.23,  0.18),
+    (0.18,  0.26),
+    (0.08,  0.28),
+    (0.0,   0.25),
+  ], 2), segs=14) | smooth(angle=38) | align_z0(0),
+]) | mat("plastic", color="#d66824", roughness=0.58)
+_stem = tube([(0.0, 0.0, 0.24), (0.01, 0.02, 0.30), (0.04, 0.03, 0.33)], 0.022, segs=5)
+  | mat("wood", color="#465836", roughness=0.88)
+
+_base_a = _milk_crate if mode == "milk" else _pumpkin
+base = _mat if mode == "boots" else _base_a
+
+_extra_a = _milk_bottles if mode == "milk" else _stem
+extra = _boots_pair if mode == "boots" else _extra_a
+
+_opt_a = _boots_tray if mode == "boots" else _stem
+_opt_b = _milk_crate if mode == "milk" else _pumpkin
+opt = _opt_a if mode == "boots" else _opt_b
+
+assert grounded(base, 0)
+group("porch_clutter", ["base", "extra", "opt"] if mode == "boots" else ["base", "extra"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(0.9, -1.0, 1.0), look=(0, 0, 0.14), color="#ffc27a", power=65, size=0.6)
+camera((0.88, -0.96, 0.62), (0, 0, 0.14), fov=36)
+render(size=(460, 400), spp=48, ground=true)

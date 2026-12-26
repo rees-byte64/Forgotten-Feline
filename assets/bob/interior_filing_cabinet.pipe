@@ -1,0 +1,37 @@
+# Steel 4-Drawer Filing Cabinet Bank — Layer 6 Police Station
+# Footprint: 0.55 x 2.20 x 1.60 m, front drawers face +X
+
+cabinets = join([
+  # 3 tall olive-grey steel cabinets side-by-side along Y
+  box(0.54, 0.71, 1.58, z0=0.0, at=(0.0, -0.73, 0.0)),
+  box(0.54, 0.71, 1.58, z0=0.0, at=(0.0,  0.00, 0.0)),
+  box(0.54, 0.71, 1.58, z0=0.0, at=(0.0,  0.73, 0.0)),
+  # Recessed drawer face divider grooves on +X
+] + [
+  box(0.025, 0.65, 0.34, at=(0.27, cy, 0.21 + r * 0.38))
+  for cy in (-0.73, 0.0, 0.73) for r in range(4)
+]) | mat("steel", color="#4c6b5a", roughness=0.48, metallic=0.42)
+
+pulls_and_labels = join([
+  # Chrome pull tabs & brass label frames on all 12 drawers
+  box(0.032, 0.14, 0.032, at=(0.29, cy, 0.22 + r * 0.38))
+  for cy in (-0.73, 0.0, 0.73) for r in range(4)
+] + [
+  box(0.022, 0.11, 0.06, at=(0.285, cy, 0.30 + r * 0.38))
+  for cy in (-0.73, 0.0, 0.73) for r in range(4)
+]) | mat("steel", color="#c4ccd4", roughness=0.28, metallic=0.84)
+
+top_files = join([
+  # Stacked case folders & rolled harbour chart tube on top
+  box(0.32, 0.42, 0.09, z0=1.575, at=(-0.02, -0.62, 0.0)),
+  box(0.30, 0.38, 0.07, rot=(0, 0, -10), at=(0.0, -0.58, 1.69)),
+  cyl(0.048, 0.78, axis=y, at=(0.04, 0.46, 1.62), segs=10),
+]) | mat("ceramic", color="#cfc6b4", roughness=0.68)
+
+assert grounded(cabinets, 0)
+group("interior_filing_cabinet", ["cabinets", "pulls_and_labels", "top_files"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.2, -2.0, 2.0), look=(0, 0, 0.85), color="#ffc27a", power=280, size=1.4)
+camera((2.25, -2.15, 1.35), (0, 0, 0.82), fov=38)
+render(size=(480, 480), spp=48, ground=true)

@@ -1,0 +1,37 @@
+# Galvanized rooftop HVAC unit with fan shroud, louvres & duct elbow — Layer 7
+# Matches flat-roof units on Hospital, Police, Firehall, Corner Store, Stockroom (~1.5 x 1.2 x 0.96 m)
+
+housing = join([
+  # 4 rubber/steel isolation rails lifting cabinet slightly
+  box(1.48, 0.12, 0.08, z0=0.0, at=(0.0, sy, 0.0)) for sy in (-0.48, 0.48)
+] + [
+  # Main sheet-metal cabinet + top cap flange
+  box(1.46, 1.16, 0.80, z0=0.07) | bevel(vertical, 0.03, segs=1),
+  box(1.52, 1.22, 0.06, z0=0.84),
+  # Exhaust fan circular collar shroud on top
+  pipe(0.46, 0.40, 0.12, z0=0.88, segs=14),
+  # Side elbow supply ductwork
+  box(0.46, 0.42, 0.34, at=(0.88, 0.0, 0.42)),
+  box(0.32, 0.42, 0.32, at=(0.98, 0.0, 0.22)),
+]) | mat("steel", color="#8c939a", roughness=0.46, metallic=0.62)
+
+# Louvred dark intake grille + internal fan blades + access panel
+grille_dark = join([
+  cyl(0.41, 0.04, z0=0.88, segs=12),
+] + [
+  # 4 intake louver bars along +X/-Y faces
+  box(0.76, 0.04, 0.045, at=(-0.18, -0.59, 0.32 + i * 0.13)) for i in range(4)
+] + [
+  box(0.04, 0.72, 0.045, at=(-0.74, 0.0, 0.32 + i * 0.13)) for i in range(4)
+]) | mat("steel", color="#2a3038", roughness=0.58, metallic=0.72)
+
+copper_pipe = cyl(0.024, 0.68, z0=0.06, at=(0.62, -0.60, 0.0), segs=6)
+  | mat("brass", color="#b06c42", roughness=0.38, metallic=0.82)
+
+assert grounded(housing, 0)
+group("rooftop_hvac", ["housing", "grille_dark", "copper_pipe"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.4, -2.6, 2.5), look=(0, 0, 0.48), color="#ffc27a", power=300, size=1.3)
+camera((2.5, -2.7, 1.85), (0.12, 0, 0.48), fov=36)
+render(size=(540, 440), spp=48, ground=true)

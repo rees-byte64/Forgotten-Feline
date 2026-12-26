@@ -1,0 +1,40 @@
+# Woven Laundry Basket with Folded Towels & Stray Sock — Layer 6 Laundromat
+# Footprint: 0.50 x 0.38 x 0.28 m
+
+basket = join([
+  box(0.46, 0.34, 0.03, z0=0.0),
+  # Hollow 4-bar perimeter rim frame so folded towels are visible inside
+  box(0.50, 0.045, 0.04, z0=0.20, at=(0.0, -0.168, 0.0)) | bevel(vertical, 0.015, segs=1),
+  box(0.50, 0.045, 0.04, z0=0.20, at=(0.0,  0.168, 0.0)) | bevel(vertical, 0.015, segs=1),
+  box(0.045, 0.38, 0.04, z0=0.20, at=(-0.228, 0.0, 0.0)) | bevel(vertical, 0.015, segs=1),
+  box(0.045, 0.38, 0.04, z0=0.20, at=( 0.228, 0.0, 0.0)) | bevel(vertical, 0.015, segs=1),
+] + [
+  # Vertical slatted basket ribs around perimeter
+  box(0.032, 0.025, 0.21, z0=0.02, at=(-0.18 + i * 0.09, sy, 0.0)) for i in range(5) for sy in (-0.17, 0.17)
+] + [
+  box(0.025, 0.032, 0.21, z0=0.02, at=(sx, -0.11 + j * 0.11, 0.0)) for j in range(3) for sx in (-0.23, 0.23)
+]) | mat("wood", color="#c6b898", roughness=0.78)
+
+towels_cream = join([
+  box(0.28, 0.24, 0.09, z0=0.025, at=(-0.06, -0.02, 0.0)) | bevel(all, 0.02, segs=1),
+  box(0.24, 0.22, 0.065, z0=0.185, at=( 0.04,  0.02, 0.0)) | bevel(all, 0.02, segs=1),
+]) | mat("fabric", color="#dcd6c8", roughness=0.92)
+
+towels_blue = join([
+  box(0.26, 0.24, 0.085, z0=0.105, at=(-0.04, 0.01, 0.0)) | bevel(all, 0.02, segs=1),
+  box(0.18, 0.18, 0.065, z0=0.135, at=( 0.105, -0.04, 0.0)) | bevel(all, 0.018, segs=1),
+]) | mat("fabric", color="#5d7894", roughness=0.90)
+
+sock_red = join([
+  # Stray crimson sock draped over the -Y rim
+  box(0.075, 0.045, 0.14, rot=(18, 0, -10), at=(0.10, -0.185, 0.21)) | bevel(all, 0.014, segs=1),
+  box(0.075, 0.13, 0.048, rot=(0, 0, -10), at=(0.10, -0.125, 0.242)) | bevel(all, 0.014, segs=1),
+]) | mat("fabric", color="#8e322e", roughness=0.92)
+
+assert grounded(basket, 0)
+group("interior_laundry_basket", ["basket", "towels_cream", "towels_blue", "sock_red"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.0, -1.2, 1.1), look=(0, 0, 0.15), color="#ffc27a", power=72, size=0.6)
+camera((0.95, -1.05, 0.65), (0, 0, 0.14), fov=36)
+render(size=(400, 360), spp=48, ground=true)

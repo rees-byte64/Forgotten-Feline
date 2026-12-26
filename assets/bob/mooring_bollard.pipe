@@ -1,0 +1,42 @@
+# Cast-iron flanged harbour mooring bollard — Layer 2 (mode: "plain" | "rope")
+mode = "plain"
+
+base_plate = cyl(0.24, 0.048, z0=0.0, segs=12)
+  | mat("steel", color="#22272e", roughness=0.52, metallic=0.72)
+
+body = revolve(spline([
+  (0.175, 0.04),
+  (0.145, 0.14),
+  (0.132, 0.28),
+  (0.145, 0.36),
+  (0.205, 0.41),
+  (0.200, 0.44),
+  (0.0,   0.46),
+], 2), segs=14)
+  | smooth(angle=38)
+  | mat("steel", color="#282f38", roughness=0.48, metallic=0.76)
+
+# 4 hex anchor bolts around flange + optional wrapped hawser rope coil
+bolts = join([
+  cyl(0.022, 0.028, z0=0.042, at=(0.195 * cos(radians(a)), 0.195 * sin(radians(a)), 0.0), segs=6)
+  for a in (45, 135, 225, 315)
+] + [
+  # Horned cleat crossbar near neck
+  cyl(0.028, 0.36, axis=x, at=(0.0, 0.0, 0.31), segs=8),
+]) | mat("steel", color="#3a424d", roughness=0.42, metallic=0.80)
+
+_rope_on = join([
+  torus(0.156, 0.026, at=(0.0, 0.0, 0.14 + k * 0.048), segs=14, rings=6) for k in range(3)
+] + [
+  tube([(0.156, 0.0, 0.14), (0.28, 0.12, 0.06), (0.36, 0.28, 0.024)], 0.024, segs=6),
+]) | mat("fabric", color="#a89068", roughness=0.92)
+_rope_off = box(0.04, 0.04, 0.02, at=(0.0, 0.0, 0.02)) | mat("steel", color="#22272e", roughness=0.52, metallic=0.72)
+rope_wrap = _rope_on if mode == "rope" else _rope_off
+
+assert grounded(base_plate, 0)
+group("mooring_bollard", ["base_plate", "body", "bolts", "rope_wrap"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.0, -1.1, 1.3), look=(0, 0, 0.24), color="#ffc27a", power=65, size=0.6)
+camera((0.95, -1.05, 0.65), (0, 0, 0.23), fov=35)
+render(size=(480, 440), spp=48, ground=true)

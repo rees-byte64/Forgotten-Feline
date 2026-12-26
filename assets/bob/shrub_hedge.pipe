@@ -1,0 +1,45 @@
+# Trimmed coastal privet/boxwood hedge segment (matches saltbox-hedge-west/east: 2.10 x 0.60 x 0.90 m)
+w = 2.10
+d = 0.60
+h = 0.90
+
+# Dark soil bed & woody internal stems peeking beneath the trimmed skirt
+soil_base = box(w - 0.08, d - 0.08, 0.10, z0=0.0) | flat() | mat("clay", color="#2c241d", roughness=0.96)
+stems = join([
+  cyl(0.032, 0.34, z0=0.04, at=(x, 0.0, 0.0), segs=5) for x in (-0.75, -0.25, 0.25, 0.75)
+]) | flat() | mat("wood", color="#3f3126", roughness=0.92)
+
+# Layered two-tone faceted boxwood hedge clusters (matches saltbox-hedge footprint cleanly)
+def puff(x, y, z, sx, sy, sz, rz) =
+  icosphere(0.28, 0) | scale(sx, sy, sz) | rot(10, 8, rz) | move(x, y, z)
+
+hedge_dark = join([
+  puff(-0.78,  0.00, 0.34, 1.15, 0.95, 1.05, 15),
+  puff(-0.26,  0.02, 0.36, 1.18, 0.98, 1.08, 42),
+  puff( 0.26, -0.02, 0.35, 1.16, 0.96, 1.06, 78),
+  puff( 0.78,  0.01, 0.33, 1.14, 0.94, 1.04, 118),
+  puff(-0.52, -0.08, 0.56, 1.12, 0.92, 0.96, 30),
+  puff( 0.02,  0.08, 0.58, 1.16, 0.90, 0.98, 95),
+  puff( 0.54, -0.07, 0.55, 1.12, 0.92, 0.95, 145),
+]) | flat() | mat("leaf", color="#203824", roughness=0.88)
+
+hedge_mid = join([
+  puff(-0.82,  0.05, 0.62, 1.08, 0.88, 0.88, 22),
+  puff(-0.34, -0.04, 0.66, 1.12, 0.92, 0.86, 65),
+  puff( 0.20,  0.04, 0.65, 1.10, 0.90, 0.88, 108),
+  puff( 0.76, -0.03, 0.62, 1.08, 0.88, 0.85, 152),
+  puff(-0.60,  0.14, 0.42, 0.88, 0.68, 0.84, 40),
+  puff(-0.08,  0.15, 0.44, 0.92, 0.66, 0.82, 88),
+  puff( 0.48,  0.14, 0.43, 0.90, 0.68, 0.84, 130),
+  puff(-0.46, -0.14, 0.42, 0.88, 0.68, 0.82, 55),
+  puff( 0.46, -0.14, 0.43, 0.88, 0.68, 0.82, 125),
+]) | flat() | mat("leaf", color="#2e5232", roughness=0.84)
+
+assert grounded(soil_base, 0)
+group("shrub_hedge", ["soil_base", "stems", "hedge_dark", "hedge_mid"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.4, -2.2, 2.4), look=(0, 0, 0.45), color="#ffc27a", power=240, size=1.2)
+light("area", at=(-2.2, 1.8, 2.0), look=(0, 0, 0.45), color="#a3b8e6", power=140, size=1.6)
+camera((2.6, -2.5, 1.45), (0, 0, 0.45), fov=34)
+render(size=(640, 440), spp=48, ground=true)

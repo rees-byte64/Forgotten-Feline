@@ -1,0 +1,58 @@
+# Cast-iron & slatted timber park bench — Layer 3
+# Default matches PARK_BENCHES (2.0 x 0.80, crawl minY=0.48, maxY=0.85)
+# Hospital variant sets width=1.8, depth=0.50, seat_y=0.43
+width = 2.0
+depth = 0.80
+seat_y = 0.48
+
+_lx = width * 0.5 - 0.08
+_hy = depth * 0.5
+
+iron_frame = join([
+  # Front & rear footed legs + floor pads
+  box(0.075, 0.08, seat_y + 0.02, z0=0.0, at=(sx * _lx, sy * (_hy - 0.08), 0.0))
+  for sx in (-1, 1) for sy in (-1, 1)
+] + [
+  box(0.11, 0.12, 0.028, z0=0.0, at=(sx * _lx, sy * (_hy - 0.08), 0.0))
+  for sx in (-1, 1) for sy in (-1, 1)
+] + [
+  # Seat support crossbars & angled backrest uprights + scrollwork armrests
+  box(0.07, depth - 0.10, 0.06, at=(sx * _lx, 0.0, seat_y - 0.03))
+  for sx in (-1, 1)
+] + [
+  box(0.065, 0.065, 0.44, rot=(-10, 0, 0), at=(sx * _lx, _hy - 0.11, seat_y + 0.20))
+  for sx in (-1, 1)
+] + [
+  tube([
+    (sx * _lx, -_hy + 0.10, seat_y + 0.02),
+    (sx * _lx, -_hy + 0.14, seat_y + 0.20),
+    (sx * _lx,  _hy - 0.11, seat_y + 0.21),
+  ], 0.026, segs=6)
+  for sx in (-1, 1)
+] + [
+  # Under-seat diagonal brace linking left/right frames
+  tube([(-_lx, 0.0, seat_y - 0.04), (0.0, _hy - 0.10, seat_y - 0.18), (_lx, 0.0, seat_y - 0.04)], 0.018, segs=5),
+]) | mat("steel", color="#22272e", roughness=0.48, metallic=0.76)
+
+# Spaced chamfered timber seat slats & angled backrest slats
+_n_seat = 4
+wood_slats = join([
+  box(width, (depth * 0.72) / _n_seat - 0.02, 0.042, z0=seat_y, at=(0.0, -depth * 0.30 + i * (depth * 0.64) / (_n_seat - 1), 0.0))
+  for i in range(_n_seat)
+] + [
+  box(width, 0.042, 0.095, rot=(-10, 0, 0), at=(0.0, _hy - 0.13 + k * 0.02, seat_y + 0.16 + k * 0.125))
+  for k in range(3)
+]) | mat("wood", color="#755036", roughness=0.76)
+
+bolts = join([
+  cyl(0.014, 0.018, z0=seat_y + 0.036, at=(sx * _lx, -depth * 0.30 + i * (depth * 0.64) / (_n_seat - 1), 0.0), segs=6)
+  for sx in (-1, 1) for i in range(_n_seat)
+]) | mat("brass", color="#a68042", roughness=0.38, metallic=0.80)
+
+assert grounded(iron_frame, 0)
+group("park_bench", ["iron_frame", "wood_slats", "bolts"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.4, -2.5, 2.3), look=(0, 0, 0.45), color="#ffc27a", power=260, size=1.2)
+camera((2.35, -2.55, 1.45), (0, 0, 0.45), fov=36)
+render(size=(580, 440), spp=48, ground=true)

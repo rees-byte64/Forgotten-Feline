@@ -1,0 +1,43 @@
+# Old Garage Timber Workbench & Pegboard — Layer 6 Old Garage
+# Footprint: 1.15 x 3.10 x 1.65 m, tabletop Z = 0.88 m, front faces +X
+
+bench_wood = join([
+  # 4 corner legs & center legs
+  box(0.09, 0.09, 0.84, z0=0.0, at=(-0.48, -1.42, 0.0)),
+  box(0.09, 0.09, 0.84, z0=0.0, at=( 0.48, -1.42, 0.0)),
+  box(0.09, 0.09, 0.84, z0=0.0, at=(-0.48,  1.42, 0.0)),
+  box(0.09, 0.09, 0.84, z0=0.0, at=( 0.48,  1.42, 0.0)),
+  # Heavy tabletop deck (top Z = 0.88)
+  box(1.15, 3.10, 0.075, z0=0.805),
+  # Lower shelf deck
+  box(1.02, 2.86, 0.045, z0=0.22),
+  # Upright rear pegboard panel along -X (Z = 0.88..1.65)
+  box(0.05, 2.98, 0.78, z0=0.875, at=(-0.52, 0.0, 0.0)),
+]) | mat("wood", color="#6a4e34", roughness=0.84)
+
+iron_tools = join([
+  # Heavy cast-iron bench vise clamped on +X front edge
+  box(0.24, 0.16, 0.16, z0=0.875, at=(0.46, 0.86, 0.0)),
+  box(0.10, 0.22, 0.12, z0=0.92, at=(0.56, 0.86, 0.0)),
+  cyl(0.016, 0.24, axis=y, at=(0.62, 0.86, 0.96), segs=6),
+  # Hanging metal wrench silhouettes on -X pegboard
+] + [
+  box(0.025, 0.04, 0.22 + i * 0.05, at=(-0.48, -0.82 + i * 0.22, 1.32)) for i in range(5)
+]) | mat("steel", color="#2a2826", roughness=0.45, metallic=0.72)
+
+toolbox_red = join([
+  # Open red metal toolbox with raised lid tray
+  box(0.38, 0.60, 0.22, z0=0.875, at=(-0.10, -0.52, 0.0)),
+  box(0.04, 0.60, 0.20, rot=(0, -18, 0), at=(-0.29, -0.52, 1.16)),
+  # Brass oil can & folded shop rag accent
+  cyl(0.052, 0.11, z0=0.875, at=(0.24, 0.12, 0.0), segs=8),
+  box(0.20, 0.26, 0.032, z0=0.875, at=(0.18, -1.10, 0.0)),
+]) | mat("plastic", color="#8a2d24", roughness=0.44)
+
+assert grounded(bench_wood, 0)
+group("bay_workbench", ["bench_wood", "iron_tools", "toolbox_red"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.8, -3.0, 2.5), look=(0, 0, 0.78), color="#ffc27a", power=420, size=2.0)
+camera((2.65, -2.85, 1.75), (0, 0, 0.72), fov=40)
+render(size=(520, 440), spp=48, ground=true)

@@ -1,0 +1,59 @@
+# Low-Poly Fern Clump & Coastal Sedge Grass Tuft — Layer 5 (kind: "fern" | "grass")
+# Watertight tapered 3D blades so zero unthickened shells or open edges exist
+kind = "fern"
+
+def frond_blade(a_deg, ln, w, arch_h, tip_z) =
+  tube([
+    (0.0, 0.0, 0.0),
+    (ln * 0.26 * cos(radians(a_deg)), ln * 0.26 * sin(radians(a_deg)), arch_h * 0.65),
+    (ln * 0.56 * cos(radians(a_deg)), ln * 0.56 * sin(radians(a_deg)), arch_h),
+    (ln * 0.84 * cos(radians(a_deg)), ln * 0.84 * sin(radians(a_deg)), tip_z + 0.02),
+    (ln * 1.04 * cos(radians(a_deg)), ln * 1.04 * sin(radians(a_deg)), tip_z - 0.06),
+  ], [w * 0.45, w * 0.92, w, w * 0.60, w * 0.16], segs=4)
+
+_fern_outer = join([
+  frond_blade(  0, 0.46, 0.026, 0.22, 0.17),
+  frond_blade( 52, 0.42, 0.025, 0.24, 0.19),
+  frond_blade(106, 0.48, 0.027, 0.22, 0.16),
+  frond_blade(160, 0.44, 0.026, 0.24, 0.18),
+  frond_blade(214, 0.40, 0.025, 0.21, 0.15),
+  frond_blade(268, 0.46, 0.026, 0.23, 0.17),
+  frond_blade(320, 0.42, 0.024, 0.20, 0.14),
+]) | scale(1.0, 1.0, 0.72) | flat() | align_z0(0) | mat("leaf", color="#325838", roughness=0.84)
+
+_fern_fiddle = join([
+  tube([(0.0, 0.0, 0.0), (0.02, 0.0, 0.13), (0.05, 0.0, 0.20), (0.01, 0.0, 0.22)], [0.013, 0.011, 0.010, 0.014], segs=5),
+  tube([(-0.02, 0.01, 0.0), (-0.06, 0.04, 0.16), (-0.11, 0.08, 0.22)], [0.014, 0.011, 0.008], segs=4),
+]) | flat() | mat("leaf", color="#588046", roughness=0.80)
+
+def g_blade(a_deg, ln, h, w) =
+  tube([
+    (0.03 * cos(radians(a_deg)), 0.03 * sin(radians(a_deg)), 0.0),
+    (ln * 0.50 * cos(radians(a_deg)), ln * 0.50 * sin(radians(a_deg)), h * 0.65),
+    (ln * cos(radians(a_deg)), ln * sin(radians(a_deg)), h),
+  ], [w, w * 0.62, w * 0.16], segs=3)
+
+_grass_green = join([
+  g_blade( 10, 0.22, 0.30, 0.022),
+  g_blade( 82, 0.18, 0.34, 0.020),
+  g_blade(154, 0.24, 0.28, 0.022),
+  g_blade(228, 0.20, 0.32, 0.020),
+  g_blade(298, 0.21, 0.29, 0.022),
+]) | flat() | align_z0(0) | mat("leaf", color="#48643a", roughness=0.88)
+
+_grass_dry = join([
+  g_blade( 48, 0.26, 0.24, 0.018),
+  g_blade(192, 0.27, 0.22, 0.018),
+  g_blade(334, 0.25, 0.25, 0.018),
+]) | flat() | align_z0(0) | mat("leaf", color="#7e6c42", roughness=0.90)
+
+foliage_main = _fern_outer if kind == "fern" else _grass_green
+foliage_accent = _fern_fiddle if kind == "fern" else _grass_dry
+
+assert grounded(foliage_main, 0)
+group("fern_and_grass_tuft", ["foliage_main", "foliage_accent"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(0.9, -1.0, 1.0), look=(0, 0, 0.14), color="#ffc27a", power=68, size=0.6)
+camera((0.88, -0.96, 0.56), (0, 0, 0.14), fov=36)
+render(size=(400, 380), spp=48, ground=true)

@@ -1,0 +1,20 @@
+# Reflective orange firehall safety traffic cone (~0.52 m tall)
+base = box(0.32, 0.32, 0.045, z0=0.0)
+  | bevel(vertical, 0.03, segs=2)
+  | mat("rubber", color="#181a1f", roughness=0.88)
+
+body = cone(0.115, 0.034, 0.48, z0=0.04, segs=12)
+  | smooth(angle=35)
+  | mat("plastic", color="#e4571c", roughness=0.38)
+
+collar = cone(0.068, 0.048, 0.115, z0=0.30, segs=12)
+  | smooth(angle=35)
+  | mat("plastic", color="#f2f0eb", roughness=0.25)
+
+assert grounded(base, 0)
+group("fire_cone", ["base", "body", "collar"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.1, -1.2, 1.5), look=(0, 0, 0.25), color="#ffc27a", power=65, size=0.6)
+camera((1.0, -1.1, 0.72), (0, 0, 0.25), fov=35)
+render(size=(480, 480), spp=48, ground=true)

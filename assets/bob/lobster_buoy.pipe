@@ -1,0 +1,32 @@
+# Turned wooden Nova Scotia lobster pot buoy — Layer 2 (color variants via --set)
+top_col = "#b3201c"
+stripe_col = "#ebe6dc"
+
+# Spindle body revolved from base collar to rounded dome (~0.26 m tall, r_max 0.088)
+buoy_top = revolve(spline([
+  (0.068, 0.04),
+  (0.088, 0.14),
+  (0.082, 0.23),
+  (0.042, 0.275),
+  (0.0,   0.285),
+], 3), segs=12)
+  | cut(cyl(0.095, 0.095, z0=0.0, segs=12))
+  | smooth(angle=35)
+  | mat("plastic", color=top_col, roughness=0.52)
+
+stripe_band = revolve([
+  (0.0, 0.04), (0.072, 0.04), (0.086, 0.115), (0.0, 0.115)
+], segs=12) | smooth(angle=35) | mat("plastic", color=stripe_col, roughness=0.52)
+
+# Through-spindle wooden dowel + knotted eye rope tail
+dowel = cyl(0.014, 0.38, z0=0.0, segs=6) | mat("wood", color="#7d5e40", roughness=0.84)
+rope_tail = tube([(0.0, 0.0, 0.025), (0.06, 0.04, 0.018), (0.11, -0.02, 0.016)], 0.012, segs=4)
+  | mat("fabric", color="#a89068", roughness=0.92)
+
+assert grounded(dowel, 0)
+group("lobster_buoy", ["buoy_top", "stripe_band", "dowel", "rope_tail"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(0.8, -0.9, 1.0), look=(0, 0, 0.15), color="#ffc27a", power=40, size=0.45)
+camera((0.75, -0.82, 0.48), (0, 0, 0.16), fov=34)
+render(size=(420, 420), spp=48, ground=true)

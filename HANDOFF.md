@@ -167,7 +167,7 @@ Every value lives in plain config objects: `SURVIVAL_CONFIG`, `WEATHER_SCHEDULE`
   - Cool blue-violet ambience: sky `#1c2340`, fog `#2c3248`, hemisphere light `#a3abc4`.
   - Warm amber practicals: windows, lamps `#ffb357` to `#ffc27a`.
   - Wet, reflective asphalt with puddles, and red/orange maple leaves scattered on curbs and yards.
-- **Materials:** procedural canvas textures only (`textures.ts`). No downloaded or external assets, no keys, no CDNs at runtime.
+- **Materials:** procedural canvas textures (`textures.ts`) plus offline **Bob-modeled GLB assets** authored in `assets/bob/*.pipe` and exported via `bob eval --scene --out public/models/<name>.glb` (loaded progressively via `src/render/bobModels.ts` with procedural fallback and `NEXT_PUBLIC_BASE_PATH` support). No runtime CDNs, no API keys, no downloaded external assets.
   - **Buildings:** clapboard (blue, sage, yellow, red, grey, white, all from `makeClapboard`), weathered brick (tint `brickMap` via `color`), precast concrete (`concretePanelMap`), weathered grey boards, asphalt shingles, tar roofs with puddles.
   - **Trim:** white (`trimWhite`) on houses, stone coping on civic and commercial buildings.
 - **Shapes:** simple boxes, cylinders and extrusions with chunky trim (cased windows with sill and header, corner boards, parapets with coping). Gable ends face the street, with the ridge along Z.

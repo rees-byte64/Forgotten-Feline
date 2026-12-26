@@ -301,7 +301,23 @@ export function buildGableHouse(kit: TownKit, o: GableHouseOpts): void {
   if (o.chimney) {
     const top = H + o.ridgeH + 0.7;
     addBox(parent, 0.75, top - H + 0.4, 0.75, o.chimney.x, H - 0.2 + (top - H + 0.4) / 2, o.chimney.z, m(mats.brick));
-    addBox(parent, 0.9, 0.12, 0.9, o.chimney.x, top + 0.26, o.chimney.z, m(mats.coping));
+    const capFallback = new THREE.Group();
+    parent.add(capFallback);
+    kit.markDynamic(capFallback);
+    addBox(capFallback, 0.9, 0.12, 0.9, o.chimney.x, top + 0.26, o.chimney.z, m(mats.coping));
+    const cxPos = o.chimney.x;
+    const czPos = o.chimney.z;
+    void kit.loadBobModel('chimney_cap', 'chimney_cap').then((model) => {
+      if (!model) return;
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+          child.material = m(child.material);
+        }
+      });
+      model.position.set(cxPos, top + 0.2, czPos);
+      parent.add(model);
+      capFallback.removeFromParent();
+    });
   }
 }
 
@@ -464,10 +480,48 @@ export function buildFlatBlock(kit: TownKit, o: FlatBlockOpts): void {
   }
   if (o.roofUnits) {
     const hv = m(mats.hvac);
-    addBox(parent, 1.3, 0.85, 1.0, cx - w * 0.22, H + 0.45, cz + d * 0.15, hv);
+    const hvx = cx - w * 0.22;
+    const hvz = cz + d * 0.15;
+    const hvFallback = new THREE.Group();
+    parent.add(hvFallback);
+    kit.markDynamic(hvFallback);
+    addBox(hvFallback, 1.3, 0.85, 1.0, hvx, H + 0.45, hvz, hv);
     for (let i = 0; i < 5; i++) {
-      addBox(parent, 1.1, 0.05, 0.03, cx - w * 0.22, H + 0.2 + i * 0.13, cz + d * 0.15 + 0.51, m(mats.darkMetal), false, false);
+      addBox(hvFallback, 1.1, 0.05, 0.03, hvx, H + 0.2 + i * 0.13, hvz + 0.51, m(mats.darkMetal), false, false);
     }
-    kit.addCyl(parent, 0.1, 0.1, 0.9, cx + w * 0.25, H + 0.45, cz - d * 0.1, m(mats.darkMetal), 8);
+    void kit.loadBobModel('rooftop_hvac', 'rooftop_hvac').then((model) => {
+      if (!model) return;
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+          child.material = m(child.material);
+        }
+      });
+      model.position.set(hvx, H, hvz);
+      model.scale.set(0.85, 0.9, 0.82);
+      parent.add(model);
+      hvFallback.removeFromParent();
+    });
+    const wx = cx + w * 0.25;
+    const wz = cz - d * 0.1;
+    const wbFallback = new THREE.Group();
+    parent.add(wbFallback);
+    kit.markDynamic(wbFallback);
+    kit.addCyl(wbFallback, 0.1, 0.1, 0.9, wx, H + 0.45, wz, m(mats.darkMetal), 8);
+    void kit.loadBobModel('rooftop_whirlybird', 'rooftop_whirlybird').then((model) => {
+      if (!model) return;
+      let turbine: THREE.Object3D | null = null;
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+          child.material = m(child.material);
+          if (child.name === 'turbine') turbine = child;
+        }
+      });
+      model.position.set(wx, H, wz);
+      parent.add(model);
+      wbFallback.removeFromParent();
+      kit.onUpdate((st, time) => {
+        if (turbine) turbine.rotation.y = time * (1.2 + st.windIntensity * 4.2);
+      });
+    });
   }
 }

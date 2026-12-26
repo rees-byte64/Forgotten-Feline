@@ -1,0 +1,50 @@
+# Thick-walled glazed ceramic cat food bowl — Layer 4
+# Variants: glaze="#3f7fae", contents="kibble" (Blue House) / glaze="#b85a3a", contents="fish" (Neighbour)
+glaze = "#3f7fae"
+contents = "kibble"
+
+bowl = revolve(spline([
+  (0.0,   0.0),
+  (0.20,  0.0),
+  (0.21,  0.025),
+  (0.19,  0.045),
+  (0.235, 0.115),
+  (0.245, 0.132),
+  (0.220, 0.142),
+  (0.202, 0.132),
+  (0.172, 0.055),
+  (0.0,   0.050),
+], 2), segs=18) | smooth(angle=38) | align_z0(0)
+  | mat("plastic", color=glaze, roughness=0.22)
+
+rim_accent = join([
+  torus(0.228, 0.015, at=(0.0, 0.0, 0.136), segs=18, rings=6),
+  # Small embossed paw badge on front (-Y -> glTF +Z)
+  sphere(0.020, at=(0.0, -0.214, 0.072), segs=8, rings=6) | scale(1.2, 0.55, 0.9),
+]) | mat("plastic", color="#e6dfd2", roughness=0.26)
+
+_kibble = join([
+  cyl(0.175, 0.05, z0=0.055, segs=14),
+] + [
+  sphere(0.030, at=(0.085 * cos(radians(a)), 0.085 * sin(radians(a)), 0.118 + (0.012 if a % 120 == 0 else 0.0)), segs=6, rings=5)
+  for a in (0, 60, 120, 180, 240, 300)
+] + [
+  sphere(0.036, at=(0.0, 0.0, 0.128), segs=7, rings=5),
+]) | mat("wood", color="#8c542c", roughness=0.82)
+
+_fish = join([
+  cyl(0.175, 0.05, z0=0.055, segs=14),
+  box(0.12, 0.08, 0.045, rot=(0, 0, 22), at=(-0.05, 0.02, 0.118)),
+  box(0.11, 0.07, 0.042, rot=(0, 0, -28), at=(0.06, -0.03, 0.122)),
+  box(0.09, 0.06, 0.040, rot=(0, 0, 65), at=(0.02, 0.06, 0.120)),
+]) | mat("wood", color="#d89b60", roughness=0.72)
+
+food = _kibble if contents == "kibble" else _fish
+
+assert grounded(bowl, 0)
+group("food_bowl", ["bowl", "rim_accent", "food"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(0.7, -0.8, 0.9), look=(0, 0, 0.07), color="#ffc27a", power=45, size=0.45)
+camera((0.68, -0.74, 0.52), (0, 0, 0.07), fov=35)
+render(size=(460, 380), spp=48, ground=true)

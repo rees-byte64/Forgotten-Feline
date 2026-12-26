@@ -1,0 +1,68 @@
+# Miniature cedar pond rowboat — Layer 2 Pass 1 + Pass 2
+# Replaces rowboat in southCommons.ts: ~1.05 m wide x 2.10 m long, keel at z = 0
+
+def r_ring(y, wb, wt, zb, zt) = [(-wb, y, zb), (-wt, y, zt), (wt, y, zt), (wb, y, zb)]
+
+_outer = [
+  r_ring(-0.96, 0.24, 0.38, 0.08, 0.40),
+  r_ring(-0.45, 0.36, 0.50, 0.01, 0.36),
+  r_ring( 0.08, 0.38, 0.52, 0.00, 0.35),
+  r_ring( 0.65, 0.28, 0.42, 0.03, 0.38),
+  [(0.0, 1.05, 0.14), (0.0, 1.14, 0.46), (0.0, 1.14, 0.46), (0.0, 1.05, 0.14)],
+]
+
+_inner = [
+  r_ring(-0.88, 0.18, 0.32, 0.13, 0.54),
+  r_ring(-0.42, 0.30, 0.44, 0.07, 0.54),
+  r_ring( 0.08, 0.32, 0.46, 0.06, 0.54),
+  r_ring( 0.60, 0.22, 0.36, 0.09, 0.54),
+  [(0.0, 0.96, 0.18), (0.0, 1.04, 0.54), (0.0, 1.04, 0.54), (0.0, 0.96, 0.18)],
+]
+
+hull_cedar = loft(_outer)
+  | cut(loft(_inner))
+  | smooth(angle=38)
+  | mat("wood", color="#7d583a", roughness=0.72)
+
+# Gunwale trim, transom strip & curved inner ribs + two bench thwarts
+_pr = [(-0.38, -0.96, 0.40), (-0.50, -0.45, 0.36), (-0.52, 0.08, 0.35), (-0.42, 0.65, 0.38), (0.0, 1.13, 0.46)]
+_sr = [( 0.38, -0.96, 0.40), ( 0.50, -0.45, 0.36), ( 0.52, 0.08, 0.35), ( 0.42, 0.65, 0.38), (0.0, 1.13, 0.46)]
+trim_wood = join([
+  tube(spline(_pr, 3), 0.028, segs=6),
+  tube(spline(_sr, 3), 0.028, segs=6),
+  tube([(-0.38, -0.96, 0.40), (0.38, -0.96, 0.40)], 0.030, segs=6),
+  box(0.84, 0.24, 0.038, at=(0.0, -0.42, 0.26)),
+  box(0.80, 0.24, 0.038, at=(0.0,  0.34, 0.26)),
+  box(0.46, 1.16, 0.030, at=(0.0, -0.04, 0.085)),
+] + [
+  box(0.68, 0.032, 0.028, at=(0.0, ry, 0.085)) for ry in (-0.52, -0.08, 0.36)
+]) | mat("wood", color="#5e3f27", roughness=0.78)
+
+# Resting wooden oar & brass oarlocks
+oar = join([
+  tube([(-0.24, -0.78, 0.296), (-0.18, 0.62, 0.296)], 0.018, segs=6),
+  box(0.09, 0.36, 0.016, rot=(0, 0, -3), at=(-0.17, 0.76, 0.296)),
+]) | mat("wood", color="#b08c60", roughness=0.72)
+
+brass_locks = join([
+  cyl(0.016, 0.055, z0=0.35, at=(s * 0.51, -0.06, 0.0), segs=6) for s in (-1, 1)
+] + [
+  torus(0.028, 0.008, rot=(0, 90, 0), at=(s * 0.51, -0.06, 0.42), segs=10, rings=5) for s in (-1, 1)
+]) | mat("brass", color="#b89246", roughness=0.34, metallic=0.88)
+
+# Galvanized bailing bucket tucked under stern seat & draped bow painter rope
+bucket = cyl(0.100, 0.15, z0=0.092, at=(0.12, -0.58, 0.0), segs=10)
+  | cut(cyl(0.088, 0.13, z0=0.122, at=(0.12, -0.58, 0.0), segs=10))
+  | mat("aluminum", color="#9ba3ab", roughness=0.42, metallic=0.78)
+
+painter = tube([(0.0, 1.06, 0.44), (0.04, 1.24, 0.30), (0.10, 1.38, 0.08)], 0.014, segs=5)
+  | mat("fabric", color="#a9916b", roughness=0.92)
+
+assert grounded(hull_cedar, 0)
+group("pond_rowboat", ["hull_cedar", "trim_wood", "oar", "brass_locks", "bucket", "painter"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.4, -2.2, 2.6), look=(0, 0, 0.25), color="#ffc27a", power=310, size=1.2)
+light("area", at=(-2.4, 2.0, 2.2), look=(0, 0, 0.25), color="#9ab2e0", power=160, size=1.6)
+camera((2.35, -2.4, 1.6), (0, 0.05, 0.22), fov=36)
+render(size=(680, 480), spp=48, ground=true)

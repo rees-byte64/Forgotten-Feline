@@ -1,0 +1,24 @@
+# Exterior electric meter box & conduit riser — Layer 7
+# Wall back face is X = 0 (-X wall), mounts at y = 1.25 m on building side facades
+
+box_metal = join([
+  box(0.14, 0.28, 0.40, at=(0.07, 0.0, 0.0)) | bevel(vertical, 0.02, segs=1),
+  # Conduit riser pipe rising to eaves & drop pipe
+  cyl(0.026, 2.20, z0=0.18, at=(0.06, 0.0, 0.0), segs=6),
+  cyl(0.022, 0.90, z0=-1.08, at=(0.06, 0.0, 0.0), segs=6),
+  # Locking ring collar
+  pipe(0.115, 0.092, 0.04, rot=(0, 90, 0), at=(0.15, 0.0, 0.04), segs=12),
+]) | mat("steel", color="#68727a", roughness=0.46, metallic=0.66)
+
+meter_glass = cyl(0.095, 0.08, axis=x, at=(0.16, 0.0, 0.04), segs=12)
+  | mat("glass", color="#d2dfe5", roughness=0.14, metallic=0.12)
+
+warning_tag = box(0.02, 0.14, 0.06, at=(0.142, 0.0, -0.12))
+  | mat("plastic", color="#d98c24", roughness=0.48)
+
+group("utility_meter", ["box_metal", "meter_glass", "warning_tag"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, -1.6, 1.4), look=(0.08, 0, 0.1), color="#ffc27a", power=150, size=0.8)
+camera((1.6, -1.7, 0.6), (0.08, 0, 0.1), fov=38)
+render(size=(400, 500), spp=48, ground=false)

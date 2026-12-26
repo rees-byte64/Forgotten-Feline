@@ -1,0 +1,46 @@
+# Tapered weathered cedar utility pole with crossarms, transformer & insulators — Layer 3
+# New silhouette icon (~7.2 m tall along Harbour Street & Back Lane non-blocking margins)
+
+pole_wood = join([
+  cone(0.155, 0.105, 7.20, z0=0.0, segs=10),
+  # Double timber crossarms
+  box(2.15, 0.11, 0.13, at=(0.0, 0.0, 6.45)),
+  box(1.65, 0.10, 0.12, at=(0.0, 0.0, 5.88)),
+]) | mat("wood", color="#5a4534", roughness=0.90)
+
+hardware_metal = join([
+  # Angled diagonal steel crossarm braces
+  box(0.82, 0.03, 0.04, rot=(0, -32, 0), at=(-0.38, 0.06, 6.22)),
+  box(0.82, 0.03, 0.04, rot=(0,  32, 0), at=( 0.38, 0.06, 6.22)),
+  # Pole-top galvanized transformer drum + bushings
+  cyl(0.24, 0.72, z0=4.68, at=(0.30, 0.0, 0.0), segs=12),
+  cyl(0.26, 0.05, z0=5.38, at=(0.30, 0.0, 0.0), segs=12),
+  box(0.22, 0.12, 0.06, at=(0.14, 0.0, 5.18)),
+  box(0.22, 0.12, 0.06, at=(0.14, 0.0, 4.82)),
+  # Conduit riser & wall-mounted meter box near base
+  cyl(0.028, 4.55, z0=0.35, at=(-0.15, 0.0, 0.0), segs=6),
+  box(0.16, 0.28, 0.36, at=(-0.18, 0.0, 1.38)),
+] + [
+  # Climbing step pegs alternating up pole
+  cyl(0.014, 0.22, axis=x, at=((0.16 if i % 2 == 0 else -0.16), 0.0, 1.9 + i * 0.42), segs=5)
+  for i in range(6)
+]) | mat("steel", color="#68727d", roughness=0.48, metallic=0.72)
+
+insulators = join([
+  cyl(0.048, 0.13, z0=6.51, at=(ix, 0.0, 0.0), segs=8)
+  for ix in (-0.95, -0.45, 0.45, 0.95)
+] + [
+  cyl(0.042, 0.11, z0=5.94, at=(ix, 0.0, 0.0), segs=8)
+  for ix in (-0.70, 0.70)
+] + [
+  cyl(0.036, 0.18, z0=5.42, at=(0.30 + ox, 0.0, 0.0), segs=6)
+  for ox in (-0.09, 0.09)
+]) | mat("glass", color="#7da2ad", roughness=0.22, metallic=0.10)
+
+assert grounded(pole_wood, 0)
+group("wooden_utility_pole", ["pole_wood", "hardware_metal", "insulators"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(4.8, -5.2, 6.2), look=(0, 0, 3.8), color="#ffc27a", power=850, size=2.2)
+camera((5.2, -5.5, 4.4), (0, 0, 3.9), fov=38)
+render(size=(420, 660), spp=48, ground=true)

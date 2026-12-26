@@ -1,0 +1,38 @@
+# Firehall Timber & Cast-Iron Crew Bench — Layer 6 Firehall Bays
+# Footprint: 0.58 x 2.20 x 1.05 m, backrest on +X, faces -X, seat top Z = 0.48 m exact perch
+
+timber = join([
+  # Bolted seat planks (exact top Z = 0.48)
+  box(0.54, 2.20, 0.065, z0=0.415, at=(-0.02, 0.0, 0.0)),
+  # Backrest slats along +X
+  box(0.055, 2.16, 0.20, z0=0.58, at=(0.245, 0.0, 0.0)),
+  box(0.055, 2.16, 0.22, z0=0.82, at=(0.245, 0.0, 0.0)),
+]) | mat("wood", color="#6a4e34", roughness=0.78)
+
+iron_frame = join([
+  # 3 heavy cast-iron end/mid bench leg frames & upright backrest brackets
+] + [
+  box(0.52, 0.07, 0.42, z0=0.0, at=(-0.02, ly, 0.0)) for ly in (-0.92, 0.0, 0.92)
+] + [
+  box(0.06, 0.07, 0.62, z0=0.42, at=(0.245, ly, 0.0)) for ly in (-0.92, 0.0, 0.92)
+]) | mat("steel", color="#2a2826", roughness=0.48, metallic=0.68)
+
+helmet_and_boots = join([
+  # Yellow firefighter helmet near +Y (-Z) end (center clear for cat perch)
+  sphere(0.14, segs=12, rings=7) | scale(1.0, 1.18, 0.72) | move(-0.04, 0.72, 0.55),
+  cyl(0.16, 0.032, z0=0.475, at=(-0.04, 0.72, 0.0), segs=12),
+]) | mat("fabric", color="#c9a227", roughness=0.44)
+
+boots = join([
+  # Pair of turnout rubber boots tucked neatly beneath the bench
+  box(0.28, 0.13, 0.30, z0=0.0, at=(-0.06, -0.58, 0.0)),
+  box(0.28, 0.13, 0.30, z0=0.0, at=(-0.06, -0.34, 0.0)),
+]) | mat("rubber", color="#1f2328", roughness=0.58)
+
+assert grounded(iron_frame, 0)
+group("bay_crew_bench", ["timber", "iron_frame", "helmet_and_boots", "boots"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(-2.4, -2.4, 2.2), look=(0, 0, 0.45), color="#ffc27a", power=280, size=1.4)
+camera((-2.25, -2.35, 1.45), (0, 0, 0.46), fov=38)
+render(size=(500, 420), spp=48, ground=true)

@@ -1,0 +1,47 @@
+# Ribbed municipal wheelie rolling trash bin — Layer 3
+# Replaces Diner back bins in southRow.ts: ~0.62 x 0.62 x 1.06 m
+col = "#2f5a3a"
+lid_tilt = 0
+
+body = join([
+  # Tapered molded bin tub
+  loft([
+    [(-0.22, -0.22, 0.08), (0.22, -0.22, 0.08), (0.22, 0.22, 0.08), (-0.22, 0.22, 0.08)],
+    [(-0.28, -0.27, 0.94), (0.28, -0.27, 0.94), (0.28, 0.27, 0.94), (-0.28, 0.27, 0.94)],
+  ]) | bevel(vertical, 0.025, segs=1),
+  # Wide rim collar
+  box(0.62, 0.60, 0.065, z0=0.92),
+  # Front lift rib & side reinforcement ridges
+  box(0.46, 0.04, 0.08, at=(0.0, -0.285, 0.72)),
+  # Hinged ribbed lid
+  box(0.64, 0.62, 0.06, rot=(-lid_tilt, 0, 0), at=(0.0, 0.0, 1.01 + lid_tilt * 0.004)),
+  box(0.48, 0.05, 0.04, rot=(-lid_tilt, 0, 0), at=(0.0, -0.14, 1.045 + lid_tilt * 0.004)),
+  box(0.48, 0.05, 0.04, rot=(-lid_tilt, 0, 0), at=(0.0,  0.14, 1.045 + lid_tilt * 0.004)),
+]) | mat("plastic", color=col, roughness=0.58)
+
+# Rear rubber wheels + steel axle + rear grab handle bar
+wheels = join([
+  cyl(0.10, 0.065, axis=x, at=(sx * 0.23, 0.21, 0.10), segs=20) | align_z0(0)
+  for sx in (-1, 1)
+]) | mat("rubber", color="#181b20", roughness=0.86)
+
+metal_hw = join([
+  cyl(0.018, 0.56, axis=x, at=(0.0, 0.21, 0.10), segs=6),
+] + [
+  # Front foot rests grounded at Z=0
+  box(0.08, 0.08, 0.10, z0=0.0, at=(sx * 0.16, -0.18, 0.0)) for sx in (-1, 1)
+] + [
+  # Rear push handle bar
+  cyl(0.018, 0.44, axis=x, at=(0.0, 0.34, 0.96), segs=6),
+] + [
+  box(0.04, 0.10, 0.04, at=(sx * 0.20, 0.30, 0.96)) for sx in (-1, 1)
+]) | mat("steel", color="#23282f", roughness=0.50, metallic=0.72)
+
+assert grounded(wheels, 0)
+assert grounded(metal_hw, 0)
+group("wheelie_bin", ["body", "wheels", "metal_hw"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, -1.6, 1.7), look=(0, 0, 0.54), color="#ffc27a", power=150, size=0.9)
+camera((1.45, -1.55, 1.15), (0, 0, 0.52), fov=36)
+render(size=(440, 520), spp=48, ground=true)

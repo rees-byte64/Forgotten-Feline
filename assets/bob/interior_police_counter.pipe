@@ -1,0 +1,40 @@
+# Dark-Oak Police Dispatch Counter — Layer 6 Police Station
+# Footprint: 4.40 x 0.85 x 0.88 m exact perch top, front faces -Y (glTF +Z), center clear for cat perch
+
+oak_body = join([
+  box(4.32, 0.78, 0.82, z0=0.0),
+  # Overhanging top cap (exact Z = 0.88)
+  box(4.40, 0.85, 0.065, z0=0.815) | bevel(vertical, 0.02, segs=1),
+  # Raised front wainscot panel trims on -Y face
+] + [
+  box(0.88, 0.03, 0.56, at=(-1.50 + i * 1.00, -0.395, 0.44)) for i in range(4)
+]) | mat("wood", color="#3f2d20", roughness=0.68)
+
+props_dark = join([
+  # Rotary phone & banker's lamp stand at far left end (leaves center clear)
+  box(0.18, 0.16, 0.09, z0=0.875, at=(-1.42, 0.12, 0.0)),
+  cyl(0.06, 0.04, z0=0.955, at=(-1.42, 0.09, 0.0), segs=10),
+  box(0.18, 0.06, 0.055, z0=0.985, at=(-1.42, 0.12, 0.0)),
+  # Banker's lamp brass stem? Placed on dark metal stem for contrast
+  cyl(0.065, 0.03, z0=0.875, at=(1.55, 0.14, 0.0), segs=10),
+  cyl(0.015, 0.28, z0=0.895, at=(1.55, 0.14, 0.0), segs=6),
+]) | mat("steel", color="#2a2826", roughness=0.40, metallic=0.68)
+
+folders_and_brass = join([
+  # Stacked manila case folders on right end
+  box(0.26, 0.34, 0.04, z0=0.875, at=(1.12, 0.10, 0.0)),
+  box(0.26, 0.34, 0.035, rot=(0, 0, 8), at=(1.14, 0.12, 0.93)),
+  # Brass desk nameplate at left front edge
+  box(0.22, 0.06, 0.06, z0=0.875, at=(-1.05, -0.24, 0.0)),
+]) | mat("brass", color="#b89048", roughness=0.38, metallic=0.64)
+
+lamp_glow = box(0.22, 0.11, 0.09, at=(1.55, 0.14, 1.18)) | bevel(top, 0.035, segs=1)
+  | mat("plastic", color="#3da86a", roughness=0.25)
+
+assert grounded(oak_body, 0)
+group("interior_police_counter", ["oak_body", "props_dark", "folders_and_brass", "lamp_glow"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(3.2, -3.8, 2.6), look=(0, 0, 0.55), color="#ffc27a", power=520, size=2.2)
+camera((3.05, -3.65, 1.75), (0, 0, 0.52), fov=40)
+render(size=(560, 380), spp=48, ground=true)

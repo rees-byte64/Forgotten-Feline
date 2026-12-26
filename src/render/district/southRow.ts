@@ -105,10 +105,27 @@ export function buildSouthRow(kit: TownKit): void {
     });
     // Street-side drop box (collision: post-office-dropbox) and flagpole
     const dropMat = kit.std({ color: 0x1f3f8a, roughness: 0.45, metalness: 0.3 });
-    kit.addBox(kit.root, 0.6, 1.0, 0.5, -37.5, 0.5, 18.45, dropMat);
-    const top = kit.addCyl(kit.root, 0.25, 0.25, 0.6, -37.5, 1.0, 18.45, dropMat, 14);
+    const dropFallback = new THREE.Group();
+    kit.root.add(dropFallback);
+    kit.markDynamic(dropFallback);
+    kit.addBox(dropFallback, 0.6, 1.0, 0.5, -37.5, 0.5, 18.45, dropMat);
+    const top = kit.addCyl(dropFallback, 0.25, 0.25, 0.6, -37.5, 1.0, 18.45, dropMat, 14);
     top.rotation.z = Math.PI / 2;
-    kit.addBox(kit.root, 0.36, 0.05, 0.04, -37.5, 0.85, 18.19, mats.darkMetal, false, false);
+    kit.addBox(dropFallback, 0.36, 0.05, 0.04, -37.5, 0.85, 18.19, mats.darkMetal, false, false);
+    void kit.loadBobModel('post_dropbox', 'post_dropbox').then((model) => {
+      if (!model) return;
+      model.position.set(-37.5, 0, 18.45);
+      kit.root.add(model);
+      dropFallback.removeFromParent();
+    });
+    void kit.loadBobModel('potted_planter_box', 'potted_planter').then((model) => {
+      if (!model) return;
+      const p1 = model.clone();
+      p1.position.set(-35.6, 0, 19.6);
+      const p2 = model.clone();
+      p2.position.set(30.8, 0, 19.5);
+      kit.detailGroup.add(p1, p2);
+    });
     kit.addAO(-37.5, 18.45, 1.0, 0.9, 0.032, 0.6);
     kit.addCyl(kit.root, 0.04, 0.06, 6.0, -41.6, 3.0, 19.6, mats.trimWhite, 8);
     kit.addBox(kit.root, 0.9, 0.5, 0.02, -41.15, 5.6, 19.6, kit.std({ color: 0xc8202a, roughness: 0.8, side: THREE.DoubleSide }), true, false);
@@ -147,6 +164,12 @@ export function buildSouthRow(kit: TownKit): void {
     });
     kit.addShrub(-26.4, 27.6, 0.8);
     kit.addBarrel(-21.7, 27.4, 0);
+    void kit.loadBobModel('adirondack_chair_blue', 'adirondack_chair').then((model) => {
+      if (!model) return;
+      model.position.set(-24.8, 0, 27.7);
+      model.rotation.y = Math.PI - 0.25;
+      kit.detailGroup.add(model);
+    });
   }
 
   // ---------- Bus shelter (on the south sidewalk, stays solid — it's glass) ----------
@@ -166,9 +189,36 @@ export function buildSouthRow(kit: TownKit): void {
     kit.addBox(kit.root, w - 0.4, 0.06, 0.4, cxs, 0.46, 18.28, mats.timber);
     for (const bx of [S.minX + 0.4, S.maxX - 0.4]) kit.addBox(kit.root, 0.05, 0.44, 0.35, bx, 0.22, 18.28, frame, false);
     addSign(kit, kit.root, 'HARBOUR FERRY', { fg: '#f4ead2', bg: '#204860', glow: 0.8, font: 'Arial, Helvetica, sans-serif', border: '#f4ead2' }, S.minX + 0.07, 1.3, 18.0, 0.8, 1.1, '+x');
-    kit.addCyl(kit.root, 0.035, 0.035, 2.6, S.maxX + 0.45, 1.3, 17.45, frame, 6);
-    addSign(kit, kit.root, 'BUS', { fg: '#ffffff', bg: '#2f7a46', glow: 0.4, font: 'Arial, Helvetica, sans-serif', width: 256, height: 256 }, S.maxX + 0.45, 2.45, 17.48, 0.42, 0.42, '+z');
+    const busPoleFallback = new THREE.Group();
+    kit.root.add(busPoleFallback);
+    kit.markDynamic(busPoleFallback);
+    kit.addCyl(busPoleFallback, 0.035, 0.035, 2.6, S.maxX + 0.45, 1.3, 17.45, frame, 6);
+    void kit.loadBobModel('bus_stop_sign', 'bus_stop_sign').then((model) => {
+      if (!model) return;
+      model.position.set(S.maxX + 0.45, 0, 17.45);
+      kit.root.add(model);
+      busPoleFallback.removeFromParent();
+    });
+    addSign(kit, kit.root, 'BUS', { fg: '#ffffff', bg: '#2f7a46', glow: 0.4, font: 'Arial, Helvetica, sans-serif', width: 256, height: 256 }, S.maxX + 0.45, 2.4, 17.52, 0.34, 0.34, '+z');
     kit.addAO(cxs, 18.0, w + 0.8, 1.8, 0.033, 0.55);
+    // Optional Layer 1 & 3 street dressing: bike rack + cruiser west, trash can east of shelter
+    void kit.loadBobModel('bike_rack', 'bike_rack').then((model) => {
+      if (!model) return;
+      model.position.set(S.minX - 1.35, 0, 18.0);
+      kit.detailGroup.add(model);
+    });
+    void kit.loadBobModel('bicycle', 'bicycle').then((model) => {
+      if (!model) return;
+      model.position.set(S.minX - 1.9, 0, 18.0);
+      model.rotation.y = Math.PI / 2 - 0.08;
+      model.rotation.z = 0.06;
+      kit.detailGroup.add(model);
+    });
+    void kit.loadBobModel('street_trash_can', 'street_trash_can').then((model) => {
+      if (!model) return;
+      model.position.set(S.maxX + 0.95, 0, 18.0);
+      kit.detailGroup.add(model);
+    });
   }
 
   // ---------- Diner (enterable via +X torn screen vent) ----------
@@ -213,15 +263,29 @@ export function buildSouthRow(kit: TownKit): void {
     addSign(kit, near.g, 'DINER', neon, -8.5, f.height + 1.1, SOUTH_ROW_FRONT_Z + 0.44, 3.2, 1.0, '-z', near.m);
     addSign(kit, near.g, 'DINER', neon, -8.5, f.height + 1.1, SOUTH_ROW_FRONT_Z + 0.56, 3.2, 1.0, '+z', near.m);
     // Wheelie bins out back (collision: diner-bins)
+    const binFallback = new THREE.Group();
+    kit.root.add(binFallback);
+    kit.markDynamic(binFallback);
     for (const [bx, col] of [
       [-9.25, 0x2f5a3a],
       [-8.55, 0x3a3f46],
     ] as [number, number][]) {
       const bm = kit.std({ color: col, roughness: 0.55 });
-      kit.addBox(kit.root, 0.62, 1.0, 0.62, bx, 0.5, 27.32, bm);
-      const lid = kit.addBox(kit.root, 0.66, 0.06, 0.66, bx, 1.04, 27.3, bm);
+      kit.addBox(binFallback, 0.62, 1.0, 0.62, bx, 0.5, 27.32, bm);
+      const lid = kit.addBox(binFallback, 0.66, 0.06, 0.66, bx, 1.04, 27.3, bm);
       lid.rotation.x = -0.08;
     }
+    void Promise.all([
+      kit.loadBobModel('wheelie_bin', 'wheelie_bin'),
+      kit.loadBobModel('wheelie_bin_dark', 'wheelie_bin'),
+    ]).then(([greenBin, darkBin]) => {
+      if (!greenBin || !darkBin) return;
+      greenBin.position.set(-9.25, 0, 27.32);
+      darkBin.position.set(-8.55, 0, 27.32);
+      darkBin.rotation.y = 0.08;
+      kit.root.add(greenBin, darkBin);
+      binFallback.removeFromParent();
+    });
     kit.addAO(-8.9, 27.32, 1.8, 1.0, 0.032, 0.7);
   }
 
@@ -262,22 +326,41 @@ export function buildSouthRow(kit: TownKit): void {
     const laundry = new THREE.Group();
     kit.root.add(laundry);
     kit.markDynamic(laundry);
-    const cloths: THREE.Mesh[] = [];
+    const cloths: THREE.Object3D[] = [];
+    const clothFallback = new THREE.Group();
+    laundry.add(clothFallback);
     const clothGeo = kit.trackGeo(new THREE.PlaneGeometry(1, 1));
     clothGeo.translate(0, -0.5, 0);
-    for (const [lx, w, h, col] of [
-      [-1.6, 0.7, 0.55, 0xd8c8a0],
-      [-0.7, 0.55, 0.75, 0x6a8cb8],
-      [0.3, 0.9, 0.5, 0xf0ece2],
-      [1.3, 0.5, 0.6, 0xb84a3a],
-    ] as [number, number, number, number][]) {
+    const sageSpecs: [number, number, number, number, 'garment_shirt' | 'garment_jeans' | 'garment_sheet'][] = [
+      [-1.6, 0.7, 0.55, 0xd8c8a0, 'garment_sheet'],
+      [-0.7, 0.55, 0.75, 0x6a8cb8, 'garment_jeans'],
+      [0.3, 0.9, 0.5, 0xf0ece2, 'garment_sheet'],
+      [1.3, 0.5, 0.6, 0xb84a3a, 'garment_shirt'],
+    ];
+    for (const [lx, w, h, col] of sageSpecs) {
       const c = new THREE.Mesh(clothGeo, kit.std({ color: col, roughness: 0.9, side: THREE.DoubleSide }));
       c.position.set(lx, 1.92, 27.9);
       c.scale.set(w, h, 1);
       c.castShadow = true;
-      laundry.add(c);
+      clothFallback.add(c);
       cloths.push(c);
     }
+    void Promise.all([
+      kit.loadBobModel('garment_shirt', 'clothesline_garment'),
+      kit.loadBobModel('garment_jeans', 'clothesline_garment'),
+      kit.loadBobModel('garment_sheet', 'clothesline_garment'),
+    ]).then(([shirt, jeans, sheet]) => {
+      if (!shirt || !jeans || !sheet) return;
+      const map = { garment_shirt: shirt, garment_jeans: jeans, garment_sheet: sheet };
+      cloths.length = 0;
+      for (const [lx, , , , kind] of sageSpecs) {
+        const g = map[kind].clone();
+        g.position.set(lx, 1.93, 27.9);
+        laundry.add(g);
+        cloths.push(g);
+      }
+      clothFallback.removeFromParent();
+    });
     kit.onUpdate((state, time) => {
       const wind = 0.2 + state.windIntensity * 0.8;
       cloths.forEach((c, i) => {
@@ -340,23 +423,79 @@ export function buildSouthRow(kit: TownKit): void {
     const porchBed = new THREE.Group();
     porchBed.position.set(7.0, 0, 19.9);
     porchBed.visible = false;
-    kit.addBox(porchBed, 0.82, 0.1, 0.62, 0, 0.05, 0, kit.std({ color: 0x8d4a3a, roughness: 0.92 }));
-    kit.addBox(porchBed, 0.54, 0.06, 0.42, 0.04, 0.11, -0.02, kit.std({ color: 0xd9c7a6, roughness: 0.95 }), false);
+    const porchBedFallback = new THREE.Group();
+    porchBed.add(porchBedFallback);
+    kit.addBox(porchBedFallback, 0.82, 0.1, 0.62, 0, 0.05, 0, kit.std({ color: 0x8d4a3a, roughness: 0.92 }));
+    kit.addBox(porchBedFallback, 0.54, 0.06, 0.42, 0.04, 0.11, -0.02, kit.std({ color: 0xd9c7a6, roughness: 0.95 }), false);
     kit.root.add(porchBed);
     kit.markDynamic(porchBed);
+    void kit.loadBobModel('bed_porch_blanket', 'bed_pallet_quilt').then((model) => {
+      if (!model) return;
+      model.scale.set(0.76, 0.76, 0.76);
+      porchBedFallback.removeFromParent();
+      porchBed.add(model);
+    });
     kit.onUpdate((st) => {
       porchBed.visible = st.day >= 2;
     });
     // Porch steps toward the sidewalk (visual)
     kit.addBox(kit.root, 1.1, 0.3, 0.3, 7.0, 0.15, 19.05, mats.deck);
+    // Optional Layer 7 porch & facade dressing (detailGroup)
+    void kit.loadBobModel('porch_boots', 'porch_clutter').then((model) => {
+      if (!model) return;
+      model.position.set(6.2, 0.95, 19.95);
+      model.rotation.y = Math.PI;
+      kit.detailGroup.add(model);
+    });
+    void kit.loadBobModel('porch_pumpkin', 'porch_clutter').then((model) => {
+      if (!model) return;
+      model.position.set(7.85, 0.95, 19.65);
+      kit.detailGroup.add(model);
+    });
+    void kit.loadBobModel('porch_milk', 'porch_clutter').then((model) => {
+      if (!model) return;
+      model.position.set(6.25, 0, 18.85);
+      kit.detailGroup.add(model);
+    });
+    void kit.loadBobModel('downspout', 'downspout').then((model) => {
+      if (!model) return;
+      model.position.set(f.maxX, 0, 20.9);
+      kit.detailGroup.add(model);
+    });
+    void kit.loadBobModel('hose_bib', 'hose_bib').then((model) => {
+      if (!model) return;
+      model.position.set(f.maxX, 0, 26.2);
+      kit.detailGroup.add(model);
+    });
     // Woodpile out back
+    const woodpileFallback = new THREE.Group();
+    kit.root.add(woodpileFallback);
+    kit.markDynamic(woodpileFallback);
     const logMat = kit.std({ color: 0x6b4a33, roughness: 0.9 });
     for (let r = 0; r < 3; r++) {
       for (let i = 0; i < 6 - r; i++) {
-        const log = kit.addCyl(kit.root, 0.11, 0.11, 0.9, 5.2 + i * 0.23 + r * 0.11, 0.11 + r * 0.2, 27.9, logMat, 8);
+        const log = kit.addCyl(woodpileFallback, 0.11, 0.11, 0.9, 5.2 + i * 0.23 + r * 0.11, 0.11 + r * 0.2, 27.9, logMat, 8);
         log.rotation.x = Math.PI / 2;
       }
     }
+    void kit.loadBobModel('woodpile', 'woodpile').then((model) => {
+      if (!model) return;
+      model.position.set(5.8, 0, 27.9);
+      kit.root.add(model);
+      woodpileFallback.removeFromParent();
+    });
+    void kit.loadBobModel('adirondack_chair_red', 'adirondack_chair').then((model) => {
+      if (!model) return;
+      model.position.set(8.1, 0, 27.8);
+      model.rotation.y = Math.PI + 0.3;
+      kit.detailGroup.add(model);
+    });
+    void kit.loadBobModel('birdhouse', 'birdhouse').then((model) => {
+      if (!model) return;
+      model.position.set(1.6, 0, 28.0);
+      model.rotation.y = 0.6;
+      kit.detailGroup.add(model);
+    });
   }
 
   // ---------- Laundromat (enterable via +X lint hatch, steam puffs from roof vent) ----------
@@ -411,6 +550,14 @@ export function buildSouthRow(kit: TownKit): void {
         p.rotation.set(-0.6155, Math.PI / 4, 0, 'YXZ');
       });
       puffMat.opacity = 0.32 * (1 - state.rainIntensity * 0.4);
+    });
+    // Optional Layer 1 dressing: red cruiser leaning against Laundromat +X corner
+    void kit.loadBobModel('bicycle_red', 'bicycle').then((model) => {
+      if (!model) return;
+      model.position.set(f.maxX + 0.28, 0, 25.0);
+      model.rotation.y = Math.PI / 2;
+      model.rotation.z = -0.14;
+      kit.detailGroup.add(model);
     });
   }
 

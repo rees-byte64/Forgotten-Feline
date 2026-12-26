@@ -1,0 +1,73 @@
+# Nova Scotia wharf oak barrel — Layer 0 Pass 2 + variants
+# mode: "closed" (default) | "rain" (open-top dark water disc) | "rope" (coiled hawser + cleat loop on lid)
+mode = "closed"
+h = 0.80
+r_end = 0.255
+r_mid = 0.305
+
+# Curved oak stave body with recessed top & bottom heads (deeper cavity when mode=="rain")
+_top_cut_z = h - 0.14 if mode == "rain" else h - 0.042
+_top_cut_h = 0.22 if mode == "rain" else 0.09
+
+_base_body = revolve(spline([
+  (r_end, 0.0),
+  (0.286, 0.16),
+  (r_mid, 0.40),
+  (0.286, 0.64),
+  (r_end, h),
+], 3), segs=14)
+  | cut(cyl(r_end - 0.024, _top_cut_h, z0=_top_cut_z, segs=14))
+  | cut(cyl(r_end - 0.024, 0.07, z0=-0.028, segs=14))
+
+# Subtle vertical stave seam ribs around the lower/upper bilge (read cleanly under dusk grazing light)
+_stave_grooves = [
+  box(0.012, 0.008, 0.68, rot=(0, 0, i * 30), at=(cos(radians(i * 30)) * (r_mid - 0.004), sin(radians(i * 30)) * (r_mid - 0.004), 0.40))
+  for i in range(12)
+]
+barrel_body = _base_body
+  | cut(join(_stave_grooves))
+  | smooth(angle=40)
+  | mat("wood", color="#6e4a2e", roughness=0.78)
+
+# Four forged iron hoops hugging the curved stave contour + lap-joint rivet studs
+def hoop(z, r_base, hh=0.042) = pipe(r_base + 0.008, r_base - 0.008, hh, z0=z - hh / 2, segs=14)
+def rivet_pair(z, r_base, ang) = [
+  box(0.016, 0.016, 0.014, rot=(0, 0, ang), at=(cos(radians(ang)) * (r_base + 0.008), sin(radians(ang)) * (r_base + 0.008), z - 0.009)),
+  box(0.016, 0.016, 0.014, rot=(0, 0, ang), at=(cos(radians(ang)) * (r_base + 0.008), sin(radians(ang)) * (r_base + 0.008), z + 0.009)),
+]
+
+hoops = join([
+  hoop(0.08, 0.270, 0.044),
+  hoop(0.26, 0.296, 0.036),
+  hoop(0.54, 0.296, 0.036),
+  hoop(0.72, 0.270, 0.044),
+] + rivet_pair(0.08, 0.270, 28)
+  + rivet_pair(0.26, 0.296, 36)
+  + rivet_pair(0.54, 0.296, 20)
+  + rivet_pair(0.72, 0.270, 32))
+  | mat("steel", color="#23282f", roughness=0.45, metallic=0.72)
+
+# Small oak bung plug + collar ring (closed/rope) or brass drain spigot lip (rain)
+bung = join([
+  cyl(0.032, 0.016, axis=x, at=(r_mid - 0.004, 0.0, 0.40), segs=10),
+  cyl(0.022, 0.030, axis=x, at=(r_mid + 0.002, 0.0, 0.40), segs=10),
+]) | mat("wood", color="#4a311f", roughness=0.85)
+
+# Top accent: plank seam slats (closed), dark rainwater mirror (rain), or coiled hemp rope (rope)
+_rope_pts = [
+  (cos(i * 0.68) * (0.048 + i * 0.008), sin(i * 0.68) * (0.048 + i * 0.008), h - 0.028 + (i * 0.0020))
+  for i in range(16)
+]
+_lid_rain = cyl(r_end - 0.016, 0.030, z0=h - 0.145, segs=14) | mat("water", color="#182a38", roughness=0.06, metallic=0.1)
+_lid_rope = tube(_rope_pts, 0.019, segs=6) | mat("fabric", color="#a89068", roughness=0.92)
+_lid_closed = join([box(0.41, 0.010, 0.010, at=(0.0, y, h - 0.040)) for y in (-0.11, 0.0, 0.11)]) | mat("wood", color="#523620", roughness=0.86)
+lid_accent = _lid_rain if mode == "rain" else (_lid_rope if mode == "rope" else _lid_closed)
+
+assert grounded(barrel_body, 0)
+group("barrel", ["barrel_body", "hoops", "bung", "lid_accent"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.15)
+light("area", at=(1.6, -1.8, 2.2), look=(0, 0, 0.4), color="#ffc27a", power=140, size=0.9)
+light("area", at=(-1.8, 1.4, 1.8), look=(0, 0, 0.4), color="#9ab2e0", power=80, size=1.4)
+camera((1.35, -1.45, 0.96), (0, 0, 0.40), fov=36)
+render(size=(640, 480), spp=48, ground=true)

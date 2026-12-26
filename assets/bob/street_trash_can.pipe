@@ -1,0 +1,32 @@
+# Slatted coastal civic street trash can with domed rain hood — Layer 3
+# New immersion asset (instanced across Bus Shelter, Park entrance, Store, Hospital, Diner)
+
+steel_shell = join([
+  cyl(0.24, 0.05, z0=0.0, segs=14),
+  # Lower & upper retaining bands
+  pipe(0.265, 0.235, 0.055, z0=0.12, segs=14),
+  pipe(0.275, 0.245, 0.055, z0=0.68, segs=14),
+] + [
+  # Domed rain hood with 4 support pillars leaving throw-in openings
+  box(0.032, 0.032, 0.24, at=(0.24 * cos(radians(a)), 0.24 * sin(radians(a)), 0.84))
+  for a in (45, 135, 225, 315)
+] + [
+  cone(0.28, 0.14, 0.16, z0=0.94, segs=14),
+  cyl(0.14, 0.035, z0=1.08, segs=12),
+]) | mat("steel", color="#232930", roughness=0.48, metallic=0.72)
+
+wood_slats = join([
+  box(0.068, 0.032, 0.64, rot=(0, 0, a + 90), at=(0.248 * cos(radians(a)), 0.248 * sin(radians(a)), 0.42))
+  for a in (0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330)
+]) | mat("wood", color="#6a4b33", roughness=0.84)
+
+liner_inner = cyl(0.238, 0.68, z0=0.04, segs=12)
+  | mat("plastic", color="#181b20", roughness=0.76)
+
+assert grounded(steel_shell, 0)
+group("street_trash_can", ["steel_shell", "wood_slats", "liner_inner"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, -1.6, 1.8), look=(0, 0, 0.54), color="#ffc27a", power=150, size=0.9)
+camera((1.35, -1.45, 1.10), (0, 0, 0.52), fov=36)
+render(size=(440, 520), spp=48, ground=true)

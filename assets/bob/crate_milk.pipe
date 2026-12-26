@@ -1,0 +1,41 @@
+# Molded plastic dairy milk crate with ribbed walls & carry handles — Layer 3
+# 0.64 x 0.52 x 0.40 m (matches createTown & diner-alley stacks)
+col = "#8d3a34"
+
+body = join([
+  # Thick ribbed bottom slab
+  box(0.64, 0.52, 0.045, z0=0.0),
+] + [
+  # 4 corner posts
+  box(0.055, 0.055, 0.40, z0=0.0, at=(sx * 0.292, sy * 0.232, 0.0))
+  for sx in (-1, 1) for sy in (-1, 1)
+] + [
+  # Top lip collar framing open interior
+  box(0.64, 0.048, 0.052, z0=0.348, at=(0.0, sy * 0.236, 0.0)) for sy in (-1, 1)
+] + [
+  box(0.048, 0.52, 0.052, z0=0.348, at=(sx * 0.296, 0.0, 0.0)) for sx in (-1, 1)
+] + [
+  # Vertical grid ribs on Y walls
+  box(0.032, 0.032, 0.36, z0=0.02, at=(rx, sy * 0.244, 0.0))
+  for sy in (-1, 1) for rx in (-0.20, -0.10, 0.0, 0.10, 0.20)
+] + [
+  # Vertical grid ribs on X walls (lowered under hand-hold slot)
+  box(0.032, 0.032, 0.25, z0=0.02, at=(sx * 0.304, ry, 0.0))
+  for sx in (-1, 1) for ry in (-0.14, -0.05, 0.05, 0.14)
+] + [
+  # Mid horizontal band around crate
+  box(0.64, 0.032, 0.035, at=(0.0, sy * 0.244, 0.18)) for sy in (-1, 1)
+] + [
+  box(0.032, 0.52, 0.035, at=(sx * 0.304, 0.0, 0.18)) for sx in (-1, 1)
+]) | mat("plastic", color=col, roughness=0.52)
+
+inner_floor = box(0.56, 0.44, 0.035, z0=0.03)
+  | mat("plastic", color="#1b1e24", roughness=0.80)
+
+assert grounded(body, 0)
+group("crate_milk", ["body", "inner_floor"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.2, -1.3, 1.3), look=(0, 0, 0.2), color="#ffc27a", power=110, size=0.8)
+camera((1.2, -1.35, 0.90), (0, 0, 0.20), fov=36)
+render(size=(480, 420), spp=48, ground=true)

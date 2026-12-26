@@ -1,0 +1,46 @@
+# Non-blocking alleyway micro-clutter — Layer 7 (mode: "can" | "boxes")
+# "can": dented galvanized steel trash can with crooked lid
+# "boxes": stacked cardboard shipping boxes + slumped burlap sack
+mode = "can"
+
+_can_body = join([
+  revolve(spline([
+    (0.0,   0.0),
+    (0.21,  0.0),
+    (0.22,  0.04),
+    (0.255, 0.62),
+    (0.270, 0.66),
+    (0.240, 0.68),
+    (0.220, 0.60),
+    (0.0,   0.56),
+  ], 2), segs=14) | smooth(angle=38) | align_z0(0),
+] + [
+  # Side loop handles
+  box(0.04, 0.12, 0.04, at=(sx * 0.27, 0.0, 0.50)) for sx in (-1, 1)
+]) | mat("steel", color="#8c9298", roughness=0.46, metallic=0.72)
+
+_can_lid = join([
+  cone(0.285, 0.12, 0.11, z0=0.66, segs=14),
+  box(0.14, 0.036, 0.055, at=(0.0, 0.0, 0.78)),
+]) | rotate((6, -8, 0)) | move((0.02, 0.01, 0.0))
+  | mat("steel", color="#767c82", roughness=0.48, metallic=0.72)
+
+_boxes = join([
+  box(0.48, 0.42, 0.34, z0=0.0) | bevel(vertical, 0.015, segs=1),
+  box(0.38, 0.34, 0.26, z0=0.33, at=(0.04, -0.02, 0.0)) | rotate((0, 0, 14)),
+]) | mat("wood", color="#a68058", roughness=0.90)
+
+_sack = join([
+  icosphere(0.22, 1) | scale(0.95, 0.85, 1.15) | move(-0.34, 0.08, 0.20),
+]) | align_z0(0) | flat() | mat("fabric", color="#8c7a5b", roughness=0.95)
+
+part_a = _can_body if mode == "can" else _boxes
+part_b = _can_lid if mode == "can" else _sack
+
+assert grounded(part_a, 0)
+group("alley_clutter", ["part_a", "part_b"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.3, -1.4, 1.5), look=(0, 0, 0.35), color="#ffc27a", power=120, size=0.8)
+camera((1.35, -1.45, 0.95), (0, 0, 0.34), fov=36)
+render(size=(480, 440), spp=48, ground=true)

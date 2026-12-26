@@ -1,0 +1,47 @@
+# Shingled timber park noticeboard with cork backing & pinned flyers — Layer 3
+# Replaces noticeboard in southCommons.ts at (-14.2, 0, 33.9)
+
+timber_frame = join([
+  # Twin upright posts + base collars
+  box(0.11, 0.11, 1.72, z0=0.0, at=(sx * 0.58, 0.0, 0.0)) for sx in (-1, 1)
+] + [
+  box(0.17, 0.17, 0.06, z0=0.0, at=(sx * 0.58, 0.0, 0.0)) for sx in (-1, 1)
+] + [
+  # Knee braces
+  box(0.06, 0.06, 0.34, rot=(0, -sx * 45, 0), at=(sx * 0.44, 0.0, 0.80)) for sx in (-1, 1)
+] + [
+  # Recessed perimeter frame rails enclosing corkboard (top, bottom, left, right)
+  box(1.36, 0.14, 0.09, z0=0.88),
+  box(1.36, 0.14, 0.09, z0=1.67),
+  box(0.10, 0.14, 0.88, z0=0.88, at=(-0.63, 0.0, 0.0)),
+  box(0.10, 0.14, 0.88, z0=0.88, at=( 0.63, 0.0, 0.0)),
+]) | mat("wood", color="#6d4c32", roughness=0.84)
+
+cork = box(1.20, 0.08, 0.74, z0=0.95)
+  | mat("fabric", color="#8c6744", roughness=0.94)
+
+roof_shingle = join([
+  box(1.56, 0.34, 0.07, rot=(22, 0, 0), at=(0.0, -0.14, 1.76)),
+  box(1.56, 0.34, 0.07, rot=(-22, 0, 0), at=(0.0,  0.14, 1.76)),
+  box(1.58, 0.10, 0.07, at=(0.0, 0.0, 1.83)),
+]) | mat("wood", color="#3f434a", roughness=0.88)
+
+# Pinned flyers resting flush into front cork face (-Y -> glTF +Z) & brass thumbtacks
+flyers = join([
+  box(0.26, 0.028, 0.36, rot=(0, 3, 0), at=(-0.32, -0.044, 1.31)),
+  box(0.22, 0.028, 0.28, rot=(0, -4, 0), at=( 0.01, -0.044, 1.28)),
+  box(0.25, 0.028, 0.32, rot=(0, 2, 0), at=( 0.33, -0.044, 1.30)),
+]) | mat("fabric", color="#ebe3ce", roughness=0.92)
+
+tacks = join([
+  cyl(0.016, 0.036, axis=y, at=(tx, -0.048, tz), segs=6)
+  for tx, tz in ((-0.32, 1.46), (0.01, 1.39), (0.33, 1.43))
+]) | mat("brass", color="#c89a42", roughness=0.35, metallic=0.85)
+
+assert grounded(timber_frame, 0)
+group("noticeboard", ["timber_frame", "cork", "roof_shingle", "flyers", "tacks"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.0, -2.4, 2.5), look=(0, 0, 1.2), color="#ffc27a", power=240, size=1.1)
+camera((2.05, -2.55, 1.75), (0, 0, 1.15), fov=36)
+render(size=(540, 520), spp=48, ground=true)

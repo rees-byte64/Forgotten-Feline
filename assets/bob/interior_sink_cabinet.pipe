@@ -1,0 +1,54 @@
+# Kitchen Sink & Counter Cabinet — Layer 6 Domestic Kitchen
+# Footprint: 2.15 x 0.65 x 0.90 m, front faces -Y (glTF +Z), center clear for cat perch
+
+base_wood = join([
+  # Recessed toe-kick plinth
+  box(2.11, 0.56, 0.11, z0=0.0, at=(0.0, 0.03, 0.0)),
+  # Main cabinet carcass
+  box(2.11, 0.61, 0.77, z0=0.09),
+  # 3 front recessed door trim frames
+  box(0.62, 0.025, 0.62, at=(-0.68, -0.305, 0.48)),
+  box(0.62, 0.025, 0.62, at=( 0.00, -0.305, 0.48)),
+  box(0.62, 0.025, 0.62, at=( 0.68, -0.305, 0.48)),
+  # Slatted dish rack base on right end
+  box(0.42, 0.28, 0.04, z0=0.89, at=(0.74, 0.04, 0.0)),
+]) | mat("wood", color="#6a4e34", roughness=0.72)
+
+counter_top = join([
+  box(2.15, 0.65, 0.055, z0=0.845),
+  # Low rear backsplash rail along +Y
+  box(2.15, 0.04, 0.09, z0=0.89, at=(0.0, 0.305, 0.0)),
+  # Apron-front porcelain sink basin rim on left
+  box(0.62, 0.42, 0.05, z0=0.865, at=(-0.52, -0.02, 0.0)),
+  # 4 upright plates in dish rack
+] + [
+  box(0.022, 0.21, 0.19, at=(0.59 + i * 0.095, 0.04, 1.00)) for i in range(4)
+]) | mat("ceramic", color="#cfc6b4", roughness=0.36)
+
+metal_parts = join([
+  # Recessed dark sink drain basin well
+  box(0.50, 0.32, 0.025, z0=0.895, at=(-0.52, -0.02, 0.0)),
+  # Curved chrome gooseneck tap
+  tube([(-0.52, 0.20, 0.89), (-0.52, 0.20, 1.12), (-0.52, 0.08, 1.17), (-0.52, 0.02, 1.07)], 0.018, segs=6),
+  # Door knob pulls
+] + [
+  box(0.032, 0.06, 0.032, at=(kx, -0.305, 0.66)) for kx in (-0.42, -0.26, 0.26, 0.42, 0.94)
+]) | mat("steel", color="#2a2826", roughness=0.40, metallic=0.68)
+
+accents = join([
+  # Yellow bread bin tucked left of dish rack? No, right-back keeps center perch clear
+  box(0.28, 0.19, 0.15, z0=0.89, at=(-0.90, 0.14, 0.0)) | bevel(vertical, 0.02, segs=1),
+  # Two crimson mugs at far right
+  cyl(0.038, 0.085, z0=0.89, at=(0.94, -0.18, 0.0), segs=10),
+  cyl(0.038, 0.085, z0=0.89, at=(0.82, -0.22, 0.0), segs=10),
+  # Draped tea towel over left front cabinet door
+  box(0.21, 0.025, 0.30, at=(-0.92, -0.32, 0.64)),
+]) | mat("plastic", color="#8e322e", roughness=0.62)
+
+assert grounded(base_wood, 0)
+group("interior_sink_cabinet", ["base_wood", "counter_top", "metal_parts", "accents"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.4, -2.8, 2.2), look=(0, 0, 0.55), color="#ffc27a", power=300, size=1.6)
+camera((2.15, -2.55, 1.45), (0, 0, 0.55), fov=38)
+render(size=(560, 420), spp=48, ground=true)

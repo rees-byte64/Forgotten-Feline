@@ -1,0 +1,32 @@
+# Cedar gable birdhouse on garden stake — Layer 3
+# New yard & Community Garden charm asset (~1.42 m tall)
+
+post = join([
+  box(0.068, 0.068, 1.12, z0=0.0),
+  box(0.16, 0.16, 0.04, z0=1.09),
+]) | mat("wood", color="#684c35", roughness=0.88)
+
+house = join([
+  box(0.24, 0.26, 0.24, z0=1.12),
+  # Gable attic fill eliminating open gap under pitched roof
+  box(0.18, 0.26, 0.18, rot=(0, 45, 0), at=(0.0, 0.0, 1.32)),
+  # Pitched roof gables & perch dowel
+  box(0.20, 0.32, 0.032, rot=(0, -38, 0), at=(-0.08, 0.0, 1.40)),
+  box(0.20, 0.32, 0.032, rot=(0,  38, 0), at=( 0.08, 0.0, 1.40)),
+  cyl(0.012, 0.10, axis=y, at=(0.0, -0.16, 1.20), segs=6),
+]) | mat("wood", color="#c6b898", roughness=0.78)
+
+roof_copper = join([
+  box(0.06, 0.34, 0.035, z0=1.45),
+]) | mat("brass", color="#8c623d", roughness=0.45, metallic=0.75)
+
+entry_hole = cyl(0.038, 0.03, axis=y, at=(0.0, -0.132, 1.27), segs=10)
+  | mat("wood", color="#221912", roughness=0.96)
+
+assert grounded(post, 0)
+group("birdhouse", ["post", "house", "roof_copper", "entry_hole"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.3, -1.5, 1.9), look=(0, 0, 0.9), color="#ffc27a", power=150, size=0.9)
+camera((1.2, -1.35, 1.38), (0, 0, 0.98), fov=36)
+render(size=(420, 520), spp=48, ground=true)

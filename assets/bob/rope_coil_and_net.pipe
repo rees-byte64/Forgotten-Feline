@@ -1,0 +1,38 @@
+# Spiral deck rope coil + slumped fishing net mound with cork bobbers — Layer 2
+_coil = [
+  (cos(i * 0.44) * (0.065 + i * 0.010), sin(i * 0.44) * (0.065 + i * 0.010), 0.026 + (i * 0.0008))
+  for i in range(28)
+]
+_tail = [
+  (cos(11.88 + j * 0.22) * (0.335 + j * 0.042), sin(11.88 + j * 0.22) * (0.335 + j * 0.042), 0.026)
+  for j in range(1, 5)
+]
+rope_coil = tube(_coil + _tail, 0.026, segs=6)
+  | align_z0(0)
+  | mat("fabric", color="#b0966c", roughness=0.92)
+
+net_mound = join([
+  icosphere(0.28, 1) | scale(1.25, 1.0, 0.45) | move(-0.34, 0.22, 0.10),
+  icosphere(0.20, 0) | scale(1.1, 0.9, 0.42) | move(-0.18, 0.34, 0.14),
+]) | align_z0(0) | flat() | mat("fabric", color="#4e634c", roughness=0.95)
+
+# Painted cork float bobbers along folded net hem
+_bobber_pts = [
+  (-0.56, 0.08, 0.06),
+  (-0.42, -0.04, 0.08),
+  (-0.18, 0.04, 0.06),
+  (-0.08, 0.22, 0.07),
+  (-0.48, 0.38, 0.09),
+]
+cork_bobbers = join([
+  cyl(0.036, 0.06, rot=(90, 20, i * 40), at=_bobber_pts[i], segs=7)
+  for i in range(len(_bobber_pts))
+]) | mat("plastic", color="#c97d42", roughness=0.78)
+
+assert grounded(rope_coil, 0)
+group("rope_coil_and_net", ["rope_coil", "net_mound", "cork_bobbers"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.4, -1.5, 1.6), look=(-0.1, 0.1, 0.1), color="#ffc27a", power=110, size=0.8)
+camera((1.35, -1.45, 0.95), (-0.10, 0.12, 0.08), fov=36)
+render(size=(560, 420), spp=48, ground=true)

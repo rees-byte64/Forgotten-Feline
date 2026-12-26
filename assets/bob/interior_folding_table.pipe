@@ -1,0 +1,29 @@
+# Laundromat Folding Table — Layer 6 Laundromat
+# Footprint: 1.80 x 0.90 x 0.82 m exact perch top
+
+top_formica = box(1.80, 0.90, 0.06, z0=0.76) | bevel(vertical, 0.03, segs=1)
+  | mat("ceramic", color="#cfc6b4", roughness=0.36)
+
+chrome_frame = join([
+  # 4 tubular legs + foot caps + lower cross-brace frame & shelf bars
+  cyl(0.030, 0.77, z0=0.0, at=(-0.80, -0.36, 0.0), segs=10),
+  cyl(0.030, 0.77, z0=0.0, at=( 0.80, -0.36, 0.0), segs=10),
+  cyl(0.030, 0.77, z0=0.0, at=(-0.80,  0.36, 0.0), segs=10),
+  cyl(0.030, 0.77, z0=0.0, at=( 0.80,  0.36, 0.0), segs=10),
+  # Rolled chrome edge apron band
+  box(1.815, 0.915, 0.025, z0=0.76),
+  # Lower cross-brace rails
+  box(1.62, 0.035, 0.035, at=(0.0, -0.36, 0.22)),
+  box(1.62, 0.035, 0.035, at=(0.0,  0.36, 0.22)),
+  box(0.035, 0.74, 0.035, at=(-0.80, 0.0, 0.22)),
+  box(0.035, 0.74, 0.035, at=( 0.80, 0.0, 0.22)),
+  box(0.035, 0.74, 0.035, at=( 0.00, 0.0, 0.22)),
+]) | mat("steel", color="#c4ccd4", roughness=0.25, metallic=0.84)
+
+assert grounded(chrome_frame, 0)
+group("interior_folding_table", ["top_formica", "chrome_frame"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.0, -2.4, 2.0), look=(0, 0, 0.44), color="#ffc27a", power=220, size=1.2)
+camera((1.95, -2.25, 1.30), (0, 0, 0.44), fov=38)
+render(size=(500, 380), spp=48, ground=true)

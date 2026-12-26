@@ -1,0 +1,47 @@
+# Tiered granite Old Stone Courtyard fountain — Layer 4
+# Matches COURTYARD_FOUNTAIN in southCommons.ts (r = 0.70 m, total height ~1.08 m)
+# Basin interior stays hollow below z = 0.43 so live animated water shader plane shows inside!
+
+basin_stone = join([
+  # Octagonal stepped plinth base
+  cyl(0.84, 0.08, z0=0.0, segs=8),
+  # Hollow outer basin wall ring (water surface sits at z = 0.43)
+  pipe(0.76, 0.62, 0.36, z0=0.07, segs=12),
+  # Moulded chamfered coping lip overhanging rim
+  pipe(0.81, 0.60, 0.065, z0=0.40, segs=12),
+  # Submerged stone floor inside basin
+  cyl(0.65, 0.14, z0=0.05, segs=12),
+]) | mat("stone", color="#6a6e6a", roughness=0.82)
+
+pedestal_trim = join([
+  revolve(spline([
+    (0.0,   0.18),
+    (0.24,  0.18),
+    (0.21,  0.26),
+    (0.14,  0.38),
+    (0.13,  0.60),
+    (0.20,  0.68),
+    (0.38,  0.76),
+    (0.40,  0.82),
+    (0.34,  0.84),
+    (0.14,  0.79),
+    (0.11,  0.90),
+    (0.0,   0.92),
+  ], 2), segs=14) | smooth(angle=38),
+  # Pineapple finial crown (scale before move so Z stays seated at 0.99)
+  sphere(0.095, segs=10, rings=7) | scale(0.85, 0.85, 1.25) | move((0.0, 0.0, 0.98)),
+]) | mat("stone", color="#8c908a", roughness=0.76)
+
+# 4 bronze spout bosses around central pedestal
+bronze_spouts = join([
+  cyl(0.032, 0.11, rot=(0, 90, a), at=(0.15 * cos(radians(a)), 0.15 * sin(radians(a)), 0.56), segs=8)
+  for a in (0, 90, 180, 270)
+]) | mat("brass", color="#7d6a42", roughness=0.44, metallic=0.78)
+
+assert grounded(basin_stone, 0)
+group("courtyard_fountain", ["basin_stone", "pedestal_trim", "bronze_spouts"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.2, -2.4, 2.4), look=(0, 0, 0.52), color="#ffc27a", power=260, size=1.2)
+camera((2.35, -2.55, 1.65), (0, 0, 0.52), fov=36)
+render(size=(540, 480), spp=48, ground=true)

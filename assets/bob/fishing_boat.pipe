@@ -1,0 +1,125 @@
+# Cape Island coastal fishing boat — Layer 2 Pass 1 + Pass 2
+# Replaces boatGroup in createTown.ts: bow toward -Y (glTF +Z), stern at +Y (glTF -Z)
+# Length ~5.7 m (Y: -3.1..2.6), Beam ~2.3 m (X: -1.15..1.15), keel Z = 0
+
+def hull_ring(y, wb, wt, zb, zt) = [
+  (-wb, y, zb),
+  (-wt, y, zt),
+  ( wt, y, zt),
+  ( wb, y, zb),
+]
+
+_outer = [
+  [(0.0, -3.05, 0.36), (0.0, -3.22, 1.08), (0.0, -3.22, 1.08), (0.0, -3.05, 0.36)],
+  hull_ring(-2.20, 0.50, 0.86, 0.14, 0.96),
+  hull_ring(-0.80, 0.88, 1.12, 0.02, 0.88),
+  hull_ring( 0.85, 0.94, 1.14, 0.00, 0.85),
+  hull_ring( 2.15, 0.82, 1.02, 0.06, 0.86),
+  hull_ring( 2.65, 0.68, 0.90, 0.14, 0.88),
+]
+
+_inner = [
+  [(0.0, -2.82, 0.44), (0.0, -2.98, 1.24), (0.0, -2.98, 1.24), (0.0, -2.82, 0.44)],
+  hull_ring(-2.06, 0.42, 0.74, 0.24, 1.24),
+  hull_ring(-0.76, 0.78, 1.00, 0.14, 1.24),
+  hull_ring( 0.82, 0.84, 1.02, 0.12, 1.24),
+  hull_ring( 2.08, 0.72, 0.90, 0.18, 1.24),
+  hull_ring( 2.48, 0.58, 0.78, 0.24, 1.24),
+]
+
+hull_red = loft(_outer)
+  | cut(loft(_inner))
+  | smooth(angle=38)
+  | mat("wood", color="#a8322f", roughness=0.45, metallic=0.10)
+
+# Cream sheerline gunwale band, rub strake & stern cap
+_port_rail = [(-0.02, -3.18, 1.10), (-0.86, -2.20, 0.98), (-1.12, -0.80, 0.90), (-1.14, 0.85, 0.87), (-1.02, 2.15, 0.88), (-0.90, 2.63, 0.90)]
+_stbd_rail = [( 0.02, -3.18, 1.10), ( 0.86, -2.20, 0.98), ( 1.12, -0.80, 0.90), ( 1.14, 0.85, 0.87), ( 1.02, 2.15, 0.88), ( 0.90, 2.63, 0.90)]
+sheer_cream = join([
+  tube(spline(_port_rail, 3), 0.068, segs=8),
+  tube(spline(_stbd_rail, 3), 0.068, segs=8),
+  tube([(-0.90, 2.63, 0.90), (0.90, 2.63, 0.90)], 0.072, segs=8),
+]) | mat("wood", color="#eae3d5", roughness=0.52)
+
+# Planked working deck + raised fish-hold hatch cover
+deck_wood = join([
+  box(1.62, 4.30, 0.08, at=(0.0, 0.25, 0.72)),
+  box(1.16, 1.38, 0.14, z0=0.74, at=(0.0, 1.38, 0.0)),
+  box(1.24, 1.46, 0.05, z0=0.86, at=(0.0, 1.38, 0.0)),
+]) | mat("wood", color="#b8a88d", roughness=0.76)
+
+# Raked wheelhouse cabin, sun visor brow & white mast + boom + bow pulpit rail
+cabin_white = join([
+  box(1.42, 1.66, 1.18, z0=0.74, at=(0.0, -0.45, 0.0)) | bevel(vertical, 0.05, segs=2),
+  # Mast & cargo boom
+  cyl(0.055, 4.05, z0=0.76, at=(0.0, -1.62, 0.0), segs=8),
+  cyl(0.036, 2.55, axis=y, at=(0.0, -0.35, 2.38), segs=6),
+  # Radar pedestal dome
+  cyl(0.055, 0.28, z0=1.98, at=(0.0, -0.45, 0.0), segs=6),
+  cyl(0.28, 0.11, z0=2.24, at=(0.0, -0.45, 0.0), segs=12),
+]) | mat("wood", color="#ede7dc", roughness=0.54)
+
+# Dark slate wheelhouse roof + visor brow + exhaust smokestack + anchor winch
+cabin_roof = join([
+  box(1.60, 1.88, 0.10, z0=1.90, at=(0.0, -0.48, 0.0)) | bevel(vertical, 0.04, segs=2),
+  box(1.56, 0.34, 0.06, rot=(14, 0, 0), at=(0.0, -1.42, 1.88)),
+  cyl(0.058, 0.56, z0=1.92, at=(-0.48, -0.05, 0.0), segs=8),
+  cyl(0.088, 0.05, z0=2.48, at=(-0.48, -0.05, 0.0), segs=8),
+  # Anchor winch drum on bow deck
+  cyl(0.11, 0.30, axis=x, at=(0.0, -2.18, 0.88), segs=8),
+  box(0.06, 0.22, 0.24, z0=0.74, at=(-0.18, -2.18, 0.0)),
+  box(0.06, 0.22, 0.24, z0=0.74, at=( 0.18, -2.18, 0.0)),
+]) | mat("steel", color="#263244", roughness=0.52, metallic=0.58)
+
+# Warm glowing wheelhouse windows (re-assigned warmWindowMat in Three.js)
+windows = join([
+  box(1.12, 0.06, 0.44, at=(0.0, -1.28, 1.54)),
+  box(0.06, 0.96, 0.42, at=( 0.71, -0.46, 1.54)),
+  box(0.06, 0.96, 0.42, at=(-0.71, -0.46, 1.54)),
+]) | mat("neon", color="#ffcf82", roughness=0.20)
+
+# Masthead navigation lamp + rigging stays + grab rails + bow pulpit
+trim_metal = join([
+  # Bow pulpit rail
+  tube([(-0.62, -2.12, 0.94), (-0.56, -2.62, 1.24), (0.0, -3.14, 1.32), (0.56, -2.62, 1.24), (0.62, -2.12, 0.94)], 0.022, segs=6),
+  cyl(0.018, 0.36, z0=0.92, at=(-0.56, -2.62, 0.0), segs=5),
+  cyl(0.018, 0.36, z0=0.92, at=( 0.56, -2.62, 0.0), segs=5),
+  # Forestay & aft stay cables
+  tube([(0.0, -1.62, 4.65), (0.0, -3.14, 1.26)], 0.012, segs=4),
+  tube([(0.0, -1.62, 4.55), (0.0,  0.86, 2.38)], 0.012, segs=4),
+  # Side roof grab rails
+  cyl(0.016, 1.32, axis=y, at=( 0.68, -0.45, 2.04), segs=5),
+  cyl(0.016, 1.32, axis=y, at=(-0.68, -0.45, 2.04), segs=5),
+  # Pulley block on boom tip
+  box(0.08, 0.14, 0.16, at=(0.0, 0.86, 2.28)),
+]) | mat("chrome", color="#adb5be", roughness=0.35, metallic=0.82)
+
+mast_light = box(0.14, 0.14, 0.16, z0=4.78, at=(0.0, -1.62, 0.0))
+  | mat("neon", color="#ffe8a6", roughness=0.18)
+
+# Three hanging black rubber tire fenders along the wharf side (-X)
+fenders = join([
+  torus(0.18, 0.068, rot=(0, 90, 0), at=(-1.18, fy, 0.60), segs=12, rings=6)
+  for fy in (-0.85, 0.45, 1.75)
+]) | mat("rubber", color="#16181c", roughness=0.88)
+
+# Mounted orange/white life ring on cabin +X wall + slumped net mound on aft deck
+life_ring = torus(0.24, 0.055, rot=(0, 90, 0), at=(0.76, -0.48, 1.12), segs=14, rings=6)
+  | mat("plastic", color="#e04f26", roughness=0.45)
+
+net_pile = join([
+  icosphere(0.32, 0) | scale(1.15, 1.35, 0.42) | move(0.45, 1.95, 0.82),
+  icosphere(0.24, 0) | scale(1.0, 1.1, 0.40) | move(0.25, 2.15, 0.88),
+]) | flat() | mat("fabric", color="#5b6e58", roughness=0.95)
+
+assert grounded(hull_red, 0)
+group("fishing_boat", [
+  "hull_red", "sheer_cream", "deck_wood", "cabin_white", "cabin_roof",
+  "windows", "trim_metal", "mast_light", "fenders", "life_ring", "net_pile",
+], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.15)
+light("area", at=(5.5, -5.2, 6.2), look=(0, 0, 1.6), color="#ffc27a", power=1450, size=2.4)
+light("area", at=(-5.2, 4.4, 4.8), look=(0, 0, 1.6), color="#8fb0e8", power=700, size=2.8)
+camera((5.6, -5.4, 3.65), (0, -0.1, 1.45), fov=38)
+render(size=(780, 540), spp=48, ground=true)

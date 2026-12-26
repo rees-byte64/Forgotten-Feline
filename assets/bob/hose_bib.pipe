@@ -1,0 +1,26 @@
+# Brass exterior wall hose-bib spigot & coiled green garden hose — Layer 7
+# Wall back face is X = 0 (-X wall), hose coil rests on ground Z = 0!
+
+spigot_brass = join([
+  cyl(0.045, 0.03, axis=x, at=(0.015, 0.0, 0.42), segs=8),
+  cyl(0.018, 0.12, axis=x, at=(0.06, 0.0, 0.42), segs=6),
+  cyl(0.016, 0.06, rot=(0, -35, 0), at=(0.12, 0.0, 0.39), segs=6),
+  # Small wheel valve handle
+  torus(0.036, 0.009, at=(0.08, 0.0, 0.47), segs=10, rings=5),
+]) | mat("brass", color="#b88a44", roughness=0.34, metallic=0.86)
+
+hose_green = join([
+  torus(0.18 + k * 0.025, 0.020, at=(0.24, 0.0, 0.020 + k * 0.030), segs=16, rings=5)
+  for k in range(3)
+] + [
+  # Drop hose loop from spigot to coil
+  tube([(0.12, 0.0, 0.37), (0.14, 0.06, 0.22), (0.20, 0.16, 0.06)], 0.018, segs=5),
+]) | align_z0(0) | mat("plastic", color="#2d6644", roughness=0.46)
+
+assert grounded(hose_green, 0)
+group("hose_bib", ["spigot_brass", "hose_green"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.0, -1.1, 1.0), look=(0.15, 0, 0.18), color="#ffc27a", power=75, size=0.6)
+camera((0.95, -1.05, 0.65), (0.16, 0, 0.16), fov=36)
+render(size=(440, 420), spp=48, ground=true)

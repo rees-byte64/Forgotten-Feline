@@ -1,0 +1,35 @@
+# Mounted harbour life ring buoy — Layer 2 new immersion asset
+# Flat face against -X wall/post, outer ring projects toward +X (diameter ~0.58 m)
+
+ring_white = torus(0.24, 0.056, rot=(0, 90, 0), at=(0.07, 0.0, 0.0), segs=18, rings=8)
+  | mat("plastic", color="#f0ece2", roughness=0.45)
+
+# Four quarter-stripe orange bands hugging the ring
+stripes_orange = join([
+  torus(0.24, 0.065, rot=(0, 90, 0), at=(0.07, 0.0, 0.0), segs=18, rings=8)
+    | intersect(box(0.22, 0.14, 0.22, at=(0.07, 0.0, s * 0.24)))
+  for s in (-1, 1)
+] + [
+  torus(0.24, 0.065, rot=(0, 90, 0), at=(0.07, 0.0, 0.0), segs=18, rings=8)
+    | intersect(box(0.22, 0.22, 0.14, at=(0.07, s * 0.24, 0.0)))
+  for s in (-1, 1)
+]) | mat("plastic", color="#d9461e", roughness=0.42)
+
+# U-bracket iron hanger & grab-line rope + coiled throw tail below
+bracket = join([
+  box(0.05, 0.08, 0.56, at=(0.015, 0.0, -0.02)),
+  box(0.11, 0.07, 0.04, at=(0.055, 0.0,  0.24)),
+  box(0.11, 0.07, 0.04, at=(0.055, 0.0, -0.24)),
+]) | mat("steel", color="#2c333b", roughness=0.52, metallic=0.72)
+
+grab_rope = join([
+  torus(0.30, 0.012, rot=(0, 90, 0), at=(0.07, 0.0, 0.0), segs=16, rings=5),
+  torus(0.09, 0.014, rot=(0, 90, 0), at=(0.05, 0.0, -0.35), segs=12, rings=5),
+]) | mat("fabric", color="#b8a178", roughness=0.92)
+
+group("wharf_life_ring", ["ring_white", "stripes_orange", "bracket", "grab_rope"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.2, -1.0, 1.0), look=(0.05, 0, -0.05), color="#ffc27a", power=65, size=0.6)
+camera((1.1, -0.9, 0.35), (0.05, 0, -0.05), fov=36)
+render(size=(460, 460), spp=48, ground=false)

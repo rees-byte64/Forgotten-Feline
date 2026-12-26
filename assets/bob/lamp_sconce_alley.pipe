@@ -1,0 +1,32 @@
+# Back-lane timber post sconce lantern — Layer 3
+# Replaces lamp-lane-1..4 in southCommons.ts: arm projects toward -Y (glTF +Z)
+# Separate `bulb` mesh swapped to kit.lampBulbMat(id)
+
+timber_post = join([
+  cyl(0.088, 3.08, z0=0.0, segs=8),
+  box(0.22, 0.22, 0.08, z0=0.0),
+]) | mat("wood", color="#4f3d2e", roughness=0.88)
+
+iron_arm = join([
+  # Mounting plate + horizontal arm + angled brace + conduit clip
+  box(0.10, 0.06, 0.26, at=(0.0, -0.06, 2.94)),
+  box(0.055, 0.44, 0.055, at=(0.0, -0.22, 2.98)),
+  box(0.036, 0.34, 0.036, rot=(-42, 0, 0), at=(0.0, -0.17, 2.86)),
+  # Enamel hood & wire collar centred on arm tip (-Y = 0.37)
+  cone(0.22, 0.06, 0.12, z0=2.90, at=(0.0, -0.37, 0.0), segs=12),
+  cyl(0.08, 0.05, z0=2.86, at=(0.0, -0.37, 0.0), segs=10),
+  box(0.03, 0.03, 0.20, at=(0.0, -0.46, 2.82)),
+  box(0.03, 0.03, 0.20, at=(0.0, -0.28, 2.82)),
+]) | mat("steel", color="#242930", roughness=0.46, metallic=0.76)
+
+# Re-centre cone hood on arm tip (-Y = 0.37)
+bulb = cyl(0.072, 0.18, z0=2.72, at=(0.0, -0.37, 0.0), segs=10)
+  | mat("neon", color="#ffda90", roughness=0.22)
+
+assert grounded(timber_post, 0)
+group("lamp_sconce_alley", ["timber_post", "iron_arm", "bulb"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.2, -2.5, 3.4), look=(0, -0.2, 2.2), color="#ffc27a", power=340, size=1.4)
+camera((2.3, -2.7, 2.4), (0, -0.15, 2.2), fov=38)
+render(size=(420, 580), spp=48, ground=true)

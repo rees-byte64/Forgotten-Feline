@@ -1,0 +1,52 @@
+# Slatted wooden shipping & fish crate — Layer 3 (mode: "plain" | "fish")
+# Base unit: 1.0 x 1.0 x 0.60 m (scalable in Three.js to match crate stacks)
+mode = "plain"
+
+# Dark recessed interior cavity core so slat gaps show shadow depth
+inner_core = box(0.88, 0.88, 0.50, z0=0.05)
+  | mat("wood", color="#3a2a1d", roughness=0.95)
+
+# Outer corner cleats, framed rims & spaced side/top slats
+slats = join([
+  # 4 vertical corner posts
+  box(0.075, 0.075, 0.60, z0=0.0, at=(sx * 0.462, sy * 0.462, 0.0))
+  for sx in (-1, 1) for sy in (-1, 1)
+] + [
+  # 3 horizontal plank bands on X faces
+  box(0.035, 0.99, 0.14, z0=z, at=(sx * 0.482, 0.0, 0.0))
+  for sx in (-1, 1) for z in (0.02, 0.23, 0.44)
+] + [
+  # 3 horizontal plank bands on Y faces
+  box(0.99, 0.035, 0.14, z0=z, at=(0.0, sy * 0.482, 0.0))
+  for sy in (-1, 1) for z in (0.02, 0.23, 0.44)
+] + [
+  # Spaced top & bottom deck slats
+  box(0.99, 0.15, 0.035, z0=tz, at=(0.0, sy, 0.0))
+  for tz in (0.0, 0.565) for sy in (-0.41, -0.205, 0.0, 0.205, 0.41)
+]) | mat("wood", color="#8c6844" if mode == "plain" else "#7d888b", roughness=0.84)
+
+_fish_ropes = join([
+  tube([
+    (sx * 0.49, -0.14, 0.49),
+    (sx * 0.54, -0.09, 0.42),
+    (sx * 0.56,  0.00, 0.39),
+    (sx * 0.54,  0.09, 0.42),
+    (sx * 0.49,  0.14, 0.49),
+  ], 0.018, segs=5)
+  for sx in (-1, 1)
+]) | mat("fabric", color="#b0966c", roughness=0.92)
+
+_plain_straps = join([
+  box(0.025, 0.025, 0.56, z0=0.02, at=(sx * 0.495, sy * 0.495, 0.0))
+  for sx in (-1, 1) for sy in (-1, 1)
+]) | mat("steel", color="#2a3038", roughness=0.58, metallic=0.68)
+
+trim = _fish_ropes if mode == "fish" else _plain_straps
+
+assert grounded(slats, 0)
+group("crate_wood", ["inner_core", "slats", "trim"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -2.0, 1.9), look=(0, 0, 0.30), color="#ffc27a", power=190, size=1.0)
+camera((1.85, -2.0, 1.35), (0, 0, 0.30), fov=36)
+render(size=(500, 440), spp=48, ground=true)

@@ -1,0 +1,126 @@
+# Maritime Banks lobster dory — Layer 0 Pass 2 (inner ribs, bilge grate, oarlocks, painter coil, crate bail, rub rail)
+# Bow faces +Y, stern transom at -Y, bottom keel at z = 0
+
+def hull_ring(y, wb, wt, zb, zt, flair=0.0) = [
+  (-wb, y, zb),
+  (-wt, y + flair, zt),
+  ( wt, y + flair, zt),
+  ( wb, y, zb),
+]
+
+_outer_sections = [
+  hull_ring(-1.42, 0.30, 0.48, 0.14, 0.62, -0.10),
+  hull_ring(-0.85, 0.43, 0.64, 0.04, 0.56,  0.00),
+  hull_ring( 0.00, 0.47, 0.68, 0.00, 0.54,  0.00),
+  hull_ring( 0.85, 0.38, 0.58, 0.05, 0.59,  0.00),
+  hull_ring( 1.38, 0.14, 0.30, 0.16, 0.68,  0.08),
+  [(0.0, 1.56, 0.25), (0.0, 1.72, 0.76), (0.0, 1.72, 0.76), (0.0, 1.56, 0.25)],
+]
+
+def inner_ring(y, wb, wt, zb, zt) = [
+  (-wb, y, zb),
+  (-wt, y, zt),
+  ( wt, y, zt),
+  ( wb, y, zb),
+]
+
+_inner_sections = [
+  inner_ring(-1.32, 0.24, 0.41, 0.21, 0.78),
+  inner_ring(-0.80, 0.37, 0.57, 0.11, 0.78),
+  inner_ring( 0.00, 0.41, 0.61, 0.07, 0.78),
+  inner_ring( 0.80, 0.32, 0.51, 0.12, 0.78),
+  inner_ring( 1.28, 0.10, 0.24, 0.23, 0.78),
+  [(0.0, 1.45, 0.30), (0.0, 1.58, 0.78), (0.0, 1.58, 0.78), (0.0, 1.45, 0.30)],
+]
+
+hull_white = loft(_outer_sections)
+  | cut(loft(_inner_sections))
+  | smooth(angle=38)
+  | mat("wood", color="#e4dfd4", roughness=0.58)
+
+# Teal painted gunwale rails, lower rub rail strip & stern transom chafing band
+_port_rail = [(-0.48, -1.50, 0.62), (-0.64, -0.85, 0.56), (-0.68, 0.0, 0.54), (-0.58, 0.85, 0.59), (-0.30, 1.44, 0.68), (0.0, 1.71, 0.76)]
+_stbd_rail = [( 0.48, -1.50, 0.62), ( 0.64, -0.85, 0.56), ( 0.68, 0.0, 0.54), ( 0.58, 0.85, 0.59), ( 0.30, 1.44, 0.68), (0.0, 1.71, 0.76)]
+_port_rub  = [(-0.49, -1.48, 0.53), (-0.64, -0.85, 0.47), (-0.67, 0.0, 0.45), (-0.57, 0.85, 0.50), (-0.30, 1.42, 0.59), (0.0, 1.69, 0.66)]
+_stbd_rub  = [( 0.49, -1.48, 0.53), ( 0.64, -0.85, 0.47), ( 0.67, 0.0, 0.45), ( 0.57, 0.85, 0.50), ( 0.30, 1.42, 0.59), (0.0, 1.69, 0.66)]
+
+gunwale_teal = join([
+  tube(spline(_port_rail, 4), 0.042, segs=8),
+  tube(spline(_stbd_rail, 4), 0.042, segs=8),
+  tube(spline(_port_rub, 3), 0.018, segs=6),
+  tube(spline(_stbd_rub, 3), 0.018, segs=6),
+  tube([(-0.48, -1.50, 0.62), (0.48, -1.50, 0.62)], 0.044, segs=8),
+  box(0.88, 0.07, 0.13, at=(0.0, -1.49, 0.55)),
+]) | mat("wood", color="#2f6b66", roughness=0.68)
+
+# Slatted bilge floorboards, inner bent oak rib frames, bench thwarts & transom chafing board
+def rib_pair(y, wb, wt, zb, zt) = [
+  tube([(-wb, y, zb), (-wt, y, zt)], 0.022, segs=6),
+  tube([( wb, y, zb), ( wt, y, zt)], 0.022, segs=6),
+  box(wb * 2, 0.045, 0.036, at=(0.0, y, zb)),
+]
+
+deck_wood = join([
+  box(0.11, 2.02, 0.034, at=(x, -0.05, 0.145)) for x in (-0.24, -0.08, 0.08, 0.24)
+] + [
+  box(1.06, 0.30, 0.045, at=(0.0, -0.62, 0.39)),
+  box(1.04, 0.30, 0.045, at=(0.0,  0.42, 0.39)),
+  box(0.58, 0.24, 0.045, at=(0.0, -1.22, 0.43)),
+  box(0.32, 0.04, 0.16, at=(0.0, -1.54, 0.54)),
+] + rib_pair(-0.95, 0.31, 0.50, 0.15, 0.53)
+  + rib_pair(-0.32, 0.39, 0.58, 0.10, 0.52)
+  + rib_pair( 0.12, 0.39, 0.58, 0.10, 0.52)
+  + rib_pair( 0.78, 0.31, 0.49, 0.14, 0.56))
+  | mat("wood", color="#9a7b56", roughness=0.78)
+
+# Resting wooden oar shifted to port side, resting flush on both thwarts
+oar = join([
+  tube([(-0.34, -0.92, 0.432), (-0.28, 0.82, 0.432)], 0.021, segs=8),
+  box(0.11, 0.46, 0.020, rot=(0, 0, -3), at=(-0.27, 0.98, 0.432)),
+]) | mat("wood", color="#b99364", roughness=0.72)
+
+# Brass oarlocks, bow mooring cleat/ring & transom drain plug
+brass_hw = join([
+  cyl(0.020, 0.075, z0=0.555, at=(s * 0.675, -0.18, 0.0), segs=8) for s in (-1, 1)
+] + [
+  torus(0.036, 0.010, rot=(0, 90, 0), at=(s * 0.675, -0.18, 0.648), segs=12, rings=6) for s in (-1, 1)
+] + [
+  box(0.18, 0.038, 0.032, at=(0.0, 1.48, 0.695)),
+  cyl(0.020, 0.045, axis=y, at=(0.0, -1.49, 0.25), segs=8),
+]) | mat("brass", color="#b89246", roughness=0.35, metallic=0.88)
+
+# Coiled hemp painter rope resting in bow + bail handle loop on lobster crate
+_painter_pts = [
+  (cos(i * 0.72) * (0.04 + i * 0.008), 0.92 + sin(i * 0.72) * (0.04 + i * 0.008), 0.22 + i * 0.001)
+  for i in range(14)
+]
+ropes = join([
+  tube(_painter_pts, 0.016, segs=6),
+  tube([(-0.06, -0.09, 0.465), (-0.04, -0.09, 0.515), (0.32, -0.09, 0.515), (0.34, -0.09, 0.465)], 0.010, segs=6),
+]) | mat("fabric", color="#b29a70", roughness=0.92)
+
+# Wooden lobster crate starboard midships with slatted lid grate strips
+crate = join([
+  box(0.42, 0.52, 0.30, z0=0.16, at=(0.14, -0.09, 0.0))
+    | cut(box(0.35, 0.45, 0.28, z0=0.22, at=(0.14, -0.09, 0.0))),
+  box(0.42, 0.055, 0.022, at=(0.14, -0.26, 0.46)),
+  box(0.42, 0.055, 0.022, at=(0.14, -0.09, 0.46)),
+  box(0.42, 0.055, 0.022, at=(0.14,  0.08, 0.46)),
+]) | mat("wood", color="#7c5b3e", roughness=0.86)
+
+# Red-and-white float buoy resting beside the stern thwart
+buoy_red = cyl(0.068, 0.16, axis=y, at=(-0.28, -0.92, 0.24), segs=12)
+  | rot(0, 0, 24, origin=(-0.28, -0.92, 0.24))
+  | mat("plastic", color="#b3201c", roughness=0.55)
+buoy_white = cyl(0.064, 0.10, axis=y, at=(-0.23, -0.80, 0.24), segs=12)
+  | rot(0, 0, 24, origin=(-0.23, -0.80, 0.24))
+  | mat("plastic", color="#ebe6dc", roughness=0.55)
+
+assert grounded(hull_white, 0)
+group("lobster_dory", ["hull_white", "gunwale_teal", "deck_wood", "oar", "brass_hw", "ropes", "crate", "buoy_red", "buoy_white"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.15)
+light("area", at=(3.2, -3.0, 3.6), look=(0, 0, 0.35), color="#ffc27a", power=520, size=1.4)
+light("area", at=(-3.4, 2.8, 2.8), look=(0, 0, 0.35), color="#8fb0e8", power=240, size=2.0)
+camera((3.1, -3.2, 2.15), (0, 0.05, 0.32), fov=36)
+render(size=(760, 520), spp=48, ground=true)

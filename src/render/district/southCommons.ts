@@ -20,6 +20,7 @@ import type { TownKit } from '../townKit';
 import {
   createHarbourWaterMaterial,
   enhanceWetGround,
+  enhanceWindFoliage,
   type WorldShaderUniforms,
 } from '../worldShaders';
 import { districtMats } from './archetypes';
@@ -238,60 +239,141 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   // 2. ALLEYWAY PROPS: Dumpsters, Perches, Clotheslines & Sconces
   // ========================================================
   // Crawl-under alley dumpsters
+  const alleyDumpsterFallback = new THREE.Group();
+  root.add(alleyDumpsterFallback);
+  kit.markDynamic(alleyDumpsterFallback);
   for (const ds of ALLEY_DUMPSTERS) {
     const w = ds.maxX - ds.minX;
     const dep = ds.maxZ - ds.minZ;
     const h = ds.maxY - ds.minY;
     const cx = (ds.minX + ds.maxX) / 2;
     const cz = (ds.minZ + ds.maxZ) / 2;
-    addBox(root, w, h, dep, cx, ds.minY + h / 2, cz, dumpsterGreenMat);
+    addBox(alleyDumpsterFallback, w, h, dep, cx, ds.minY + h / 2, cz, dumpsterGreenMat);
     // Hinged dark lid & reinforcement ribs
-    addBox(root, w + 0.06, 0.09, dep + 0.06, cx, ds.maxY + 0.03, cz, dumpsterLidMat);
-    addBox(root, w + 0.04, 0.06, dep + 0.04, cx, ds.minY + 0.18, cz, mats.darkMetal, false);
+    addBox(alleyDumpsterFallback, w + 0.06, 0.09, dep + 0.06, cx, ds.maxY + 0.03, cz, dumpsterLidMat);
+    addBox(alleyDumpsterFallback, w + 0.04, 0.06, dep + 0.04, cx, ds.minY + 0.18, cz, mats.darkMetal, false);
     // Corner casters / legs matching collision solids
     for (const lx of [ds.minX + 0.09, ds.maxX - 0.09]) {
       for (const lz of [ds.minZ + 0.09, ds.maxZ - 0.09]) {
-        addBox(root, 0.12, ds.minY + 0.02, 0.12, lx, (ds.minY + 0.02) / 2, lz, ironMat, false);
+        addBox(alleyDumpsterFallback, 0.12, ds.minY + 0.02, 0.12, lx, (ds.minY + 0.02) / 2, lz, ironMat, false);
       }
     }
     addAO(cx, cz, w + 0.4, dep + 0.4, 0.024, 0.8);
   }
+  void kit.loadBobModel('dumpster_crawl', 'dumpster').then((model) => {
+    if (!model) return;
+    ALLEY_DUMPSTERS.forEach((ds, i) => {
+      const m = model.clone();
+      m.position.set((ds.minX + ds.maxX) / 2, 0, (ds.minZ + ds.maxZ) / 2);
+      if (i % 2 === 1) m.rotation.y = Math.PI;
+      root.add(m);
+    });
+    alleyDumpsterFallback.removeFromParent();
+  });
 
   // Alley crate, milk-crate, pallet stack & pond boulder perches
+  const scCrateFallback = new THREE.Group();
+  root.add(scCrateFallback);
+  kit.markDynamic(scCrateFallback);
+  const crateWoodJobs: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
+  const milkBlueJobs: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
+  const milkRedJobs: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
+  const palletJobs: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
   for (const p of SOUTH_COMMONS_PERCHES) {
     const w = p.maxX - p.minX;
     const dep = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
     if (p.id === 'west-alley-crates') {
-      addBox(root, w, 0.45, dep, cx, 0.225, cz, mats.crate);
-      addBox(root, w * 0.86, 0.4, dep * 0.86, cx + 0.03, 0.65, cz - 0.02, mats.timber);
+      addBox(scCrateFallback, w, 0.45, dep, cx, 0.225, cz, mats.crate);
+      addBox(scCrateFallback, w * 0.86, 0.4, dep * 0.86, cx + 0.03, 0.65, cz - 0.02, mats.timber);
+      crateWoodJobs.push(
+        { x: cx, y: 0, z: cz, sx: w, sy: 0.45 / 0.6, sz: dep },
+        { x: cx + 0.03, y: 0.45, z: cz - 0.02, sx: w * 0.86, sy: 0.4 / 0.6, sz: dep * 0.86 }
+      );
     } else if (p.id === 'diner-alley-milk-crates') {
       const blueCrate = std({ color: 0x355c85, roughness: 0.55 });
       const redCrate = std({ color: 0x8d3a34, roughness: 0.58 });
-      addBox(root, w, 0.41, dep, cx, 0.205, cz, blueCrate);
-      addBox(root, w * 0.92, 0.41, dep * 0.92, cx, 0.615, cz, redCrate);
+      addBox(scCrateFallback, w, 0.41, dep, cx, 0.205, cz, blueCrate);
+      addBox(scCrateFallback, w * 0.92, 0.41, dep * 0.92, cx, 0.615, cz, redCrate);
+      milkBlueJobs.push({ x: cx, y: 0, z: cz, sx: w / 0.64, sy: 0.41 / 0.4, sz: dep / 0.52 });
+      milkRedJobs.push({ x: cx, y: 0.41, z: cz, sx: (w * 0.92) / 0.64, sy: 0.41 / 0.4, sz: (dep * 0.92) / 0.52 });
     } else if (p.id === 'east-alley-pallets') {
       for (let i = 0; i < 4; i++) {
-        addBox(root, w, 0.14, dep, cx, 0.07 + i * 0.18, cz, mats.timber);
+        addBox(scCrateFallback, w, 0.14, dep, cx, 0.07 + i * 0.18, cz, mats.timber);
+        palletJobs.push({ x: cx, y: i * 0.18, z: cz, sx: w / 1.2, sy: 0.14 / 0.16, sz: dep / 1.0 });
       }
     } else if (p.id === 'courtyard-crate') {
-      addBox(root, w, 0.38, dep, cx, 0.19, cz, mats.crate);
-      addBox(root, w * 0.88, 0.34, dep * 0.88, cx, 0.55, cz, mats.timber);
+      addBox(scCrateFallback, w, 0.38, dep, cx, 0.19, cz, mats.crate);
+      addBox(scCrateFallback, w * 0.88, 0.34, dep * 0.88, cx, 0.55, cz, mats.timber);
+      crateWoodJobs.push(
+        { x: cx, y: 0, z: cz, sx: w, sy: 0.38 / 0.6, sz: dep },
+        { x: cx, y: 0.38, z: cz, sx: w * 0.88, sy: 0.34 / 0.6, sz: dep * 0.88 }
+      );
     } else if (p.id === 'pond-boulder') {
+      const boulderFallback = new THREE.Group();
+      root.add(boulderFallback);
+      kit.markDynamic(boulderFallback);
       const rock = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.68, 1)), mossStoneMat);
       rock.position.set(cx, 0.22, cz);
       rock.scale.set(0.95, 0.62, 0.98);
       rock.castShadow = true;
       rock.receiveShadow = true;
-      root.add(rock);
+      boulderFallback.add(rock);
+      void kit.loadBobModel('coastal_boulder_a', 'driftwood_and_boulders').then((model) => {
+        if (!model) return;
+        model.position.set(cx, 0, cz);
+        model.scale.set(w / 1.32, p.maxY / 0.54, dep / 1.12);
+        model.rotation.y = 0.4;
+        root.add(model);
+        boulderFallback.removeFromParent();
+      });
     }
     addAO(cx, cz, w + 0.35, dep + 0.35, 0.023, 0.68);
   }
+  void Promise.all([
+    kit.loadBobModel('crate_wood', 'crate_wood'),
+    kit.loadBobModel('crate_milk_blue', 'crate_milk'),
+    kit.loadBobModel('crate_milk_red', 'crate_milk'),
+    kit.loadBobModel('pallet_wood', 'pallet_wood'),
+  ]).then(([woodCrate, blueMilk, redMilk, pallet]) => {
+    if (!woodCrate || !blueMilk || !redMilk || !pallet) return;
+    for (const c of crateWoodJobs) {
+      const m = woodCrate.clone();
+      m.position.set(c.x, c.y, c.z);
+      m.scale.set(c.sx, c.sy, c.sz);
+      root.add(m);
+    }
+    for (const c of milkBlueJobs) {
+      const m = blueMilk.clone();
+      m.position.set(c.x, c.y, c.z);
+      m.scale.set(c.sx, c.sy, c.sz);
+      root.add(m);
+    }
+    for (const c of milkRedJobs) {
+      const m = redMilk.clone();
+      m.position.set(c.x, c.y, c.z);
+      m.scale.set(c.sx, c.sy, c.sz);
+      root.add(m);
+    }
+    for (const c of palletJobs) {
+      const m = pallet.clone();
+      m.position.set(c.x, c.y, c.z);
+      m.scale.set(c.sx, c.sy, c.sz);
+      root.add(m);
+    }
+    scCrateFallback.removeFromParent();
+  });
 
-  // Overhead swaying clotheslines strung across two narrow alleys (animated with windIntensity)
+  // Overhead swaying clotheslines strung across narrow alleys (animated with windIntensity)
   const clothColors = [0xd6ccb8, 0x6f8ca3, 0xb85f4b, 0x8da18a, 0xd8c38c];
+  const garmentKinds: ('garment_shirt' | 'garment_jeans' | 'garment_sheet')[] = [
+    'garment_shirt',
+    'garment_sheet',
+    'garment_jeans',
+  ];
   const laundryLines: { group: THREE.Group; phase: number }[] = [];
+  const lineSpecs: { group: THREE.Group; fallback: THREE.Group; span: number; pieces: number; seedOffset: number }[] = [];
   for (const [x1, x2, z, y, seedOffset] of [
     [-32.9, -27.1, 24.4, 3.1, 0.3],
     [2.6, 4.4, 24.8, 3.0, 1.4],
@@ -303,6 +385,8 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
     lineGroup.position.set(midX, y, z);
     // Cord
     addBox(lineGroup, span, 0.025, 0.025, 0, 0, 0, mats.darkMetal, false, false);
+    const fallback = new THREE.Group();
+    lineGroup.add(fallback);
     const pieces = Math.max(2, Math.floor(span / 1.1));
     for (let i = 0; i < pieces; i++) {
       const px = -span * 0.38 + (i / Math.max(1, pieces - 1)) * span * 0.76;
@@ -312,12 +396,31 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
       const sheet = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(cw, ch)), cMat);
       sheet.position.set(px, -ch / 2 - 0.02, 0);
       sheet.castShadow = true;
-      lineGroup.add(sheet);
+      fallback.add(sheet);
     }
     root.add(lineGroup);
     kit.markDynamic(lineGroup);
     laundryLines.push({ group: lineGroup, phase: seedOffset });
+    lineSpecs.push({ group: lineGroup, fallback, span, pieces, seedOffset });
   }
+  void Promise.all([
+    kit.loadBobModel('garment_shirt', 'clothesline_garment'),
+    kit.loadBobModel('garment_jeans', 'clothesline_garment'),
+    kit.loadBobModel('garment_sheet', 'clothesline_garment'),
+  ]).then(([shirt, jeans, sheet]) => {
+    if (!shirt || !jeans || !sheet) return;
+    const map = { garment_shirt: shirt, garment_jeans: jeans, garment_sheet: sheet };
+    for (const ls of lineSpecs) {
+      for (let i = 0; i < ls.pieces; i++) {
+        const px = -ls.span * 0.38 + (i / Math.max(1, ls.pieces - 1)) * ls.span * 0.76;
+        const kind = garmentKinds[(i + Math.round(ls.seedOffset * 2)) % garmentKinds.length];
+        const g = map[kind].clone();
+        g.position.set(px, 0, 0);
+        ls.group.add(g);
+      }
+      ls.fallback.removeFromParent();
+    }
+  });
 
   kit.onUpdate((state, time) => {
     const wind = 0.25 + state.windIntensity * 1.4;
@@ -327,18 +430,39 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   });
 
   // Back-lane switched sconces on timber posts (castsLight: false)
-  for (const [id, lx] of [
+  const laneLamps: [string, number][] = [
     ['lamp-lane-1', -28.0],
     ['lamp-lane-2', -15.5],
     ['lamp-lane-3', 3.5],
     ['lamp-lane-4', 22.0],
-  ] as [string, number][]) {
-    addCyl(root, 0.06, 0.08, 3.0, lx, 1.5, 29.05, mats.darkTimber, 6);
-    addBox(root, 0.06, 0.06, 0.42, lx, 2.98, 29.26, ironMat, false);
-    addBox(root, 0.22, 0.05, 0.22, lx, 2.98, 29.42, ironMat, false);
-    addBox(root, 0.16, 0.22, 0.16, lx, 2.84, 29.42, kit.lampBulbMat(id), false, false);
+  ];
+  const laneLampFallback = new THREE.Group();
+  root.add(laneLampFallback);
+  kit.markDynamic(laneLampFallback);
+  for (const [id, lx] of laneLamps) {
+    addCyl(laneLampFallback, 0.06, 0.08, 3.0, lx, 1.5, 29.05, mats.darkTimber, 6);
+    addBox(laneLampFallback, 0.06, 0.06, 0.42, lx, 2.98, 29.26, ironMat, false);
+    addBox(laneLampFallback, 0.22, 0.05, 0.22, lx, 2.98, 29.42, ironMat, false);
+    addBox(laneLampFallback, 0.16, 0.22, 0.16, lx, 2.84, 29.42, kit.lampBulbMat(id), false, false);
     kit.addReflection(lx, 2.8, 29.42, 0xffb866, 0.65, 0.72, id, 1.8);
   }
+  void kit.loadBobModel('lamp_sconce_alley', 'lamp_sconce_alley').then((model) => {
+    if (!model) return;
+    for (const [id, lx] of laneLamps) {
+      const m = model.clone();
+      const bMat = kit.lampBulbMat(id);
+      m.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.name === 'bulb') {
+          child.material = bMat;
+          child.castShadow = false;
+          child.receiveShadow = false;
+        }
+      });
+      m.position.set(lx, 0, 29.05);
+      root.add(m);
+    }
+    laneLampFallback.removeFromParent();
+  });
 
   // ========================================================
   // 3. HARBOUR COMMONS PARK: Paths, Pond, Footbridge, Gazebo & Benches
@@ -373,9 +497,9 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   addBox(root, rimT, rimH, pondD, POND_BASIN.minX - rimT / 2 + 0.08, rimH / 2 - 0.02, pondCz, mossStoneMat);
   addBox(root, rimT, rimH, pondD, POND_BASIN.maxX + rimT / 2 - 0.08, rimH / 2 - 0.02, pondCz, mossStoneMat);
 
-  // Reeds & cattails clustered along the pond corners
+  // Reeds & cattails clustered along the pond corners (swapped to Bob cattail_clump)
   const rand = mulberry32(2026);
-  for (const [rx, rz] of [
+  const reedSpots: [number, number][] = [
     [-21.2, 37.6],
     [-20.6, 38.2],
     [-21.4, 42.8],
@@ -384,18 +508,42 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
     [-8.6, 37.5],
     [-8.4, 42.7],
     [-9.1, 43.1],
-  ] as [number, number][]) {
+  ];
+  const reedFallback = new THREE.Group();
+  root.add(reedFallback);
+  kit.markDynamic(reedFallback);
+  const reedTransforms: { x: number; z: number; rot: number; sc: number }[] = [];
+  for (const [rx, rz] of reedSpots) {
+    reedTransforms.push({ x: rx, z: rz, rot: rand() * Math.PI * 2, sc: 0.92 + rand() * 0.28 });
+    reedTransforms.push({ x: rx + (rand() - 0.5) * 0.48, z: rz + (rand() - 0.5) * 0.48, rot: rand() * Math.PI * 2, sc: 0.72 + rand() * 0.24 });
     for (let i = 0; i < 4; i++) {
       const ox = (rand() - 0.5) * 0.65;
       const oz = (rand() - 0.5) * 0.65;
       const h = 0.55 + rand() * 0.55;
-      const stalk = addCyl(root, 0.015, 0.025, h, rx + ox, h / 2, rz + oz, reedMat, 5, false);
+      const stalk = addCyl(reedFallback, 0.015, 0.025, h, rx + ox, h / 2, rz + oz, reedMat, 5, false);
       stalk.rotation.z = (rand() - 0.5) * 0.16;
       if (i % 2 === 0) {
-        addCyl(root, 0.036, 0.036, 0.16, rx + ox, h - 0.12, rz + oz, cattailMat, 6, false);
+        addCyl(reedFallback, 0.036, 0.036, 0.16, rx + ox, h - 0.12, rz + oz, cattailMat, 6, false);
       }
     }
   }
+  void kit.loadBobModel('cattail_clump', 'garden_flora').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+        enhanceWindFoliage(child.material, worldUniforms, 0.10);
+        child.castShadow = false;
+      }
+    });
+    for (const t of reedTransforms) {
+      const c = model.clone();
+      c.position.set(t.x, 0, t.z);
+      c.rotation.y = t.rot;
+      c.scale.setScalar(t.sc);
+      root.add(c);
+    }
+    reedFallback.removeFromParent();
+  });
 
   // Arched flush timber footbridge across the pond neck (x = -13.0..-10.6)
   const brW = POND_BRIDGE.maxX - POND_BRIDGE.minX;
@@ -454,8 +602,23 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   gzRoof.castShadow = true;
   gzRoof.receiveShadow = true;
   gazeboRoofGroup.add(gzRoof);
-  // Finial cap
-  addCyl(gazeboRoofGroup, 0.06, 0.12, 0.45, gzCx, PARK_GAZEBO.roofY + 2.05, gzCz, gzFade(ironMat), 8, false);
+  // Finial cap (swapped to Bob gazebo_finial synced to park-gazebo-roof fade)
+  const gzFinialFallback = new THREE.Group();
+  gazeboRoofGroup.add(gzFinialFallback);
+  kit.markDynamic(gzFinialFallback);
+  addCyl(gzFinialFallback, 0.06, 0.12, 0.45, gzCx, PARK_GAZEBO.roofY + 2.05, gzCz, gzFade(ironMat), 8, false);
+  void kit.loadBobModel('gazebo_finial', 'gazebo_finial').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = gzFade(child.material);
+        child.castShadow = false;
+      }
+    });
+    model.position.set(gzCx, PARK_GAZEBO.roofY + 1.80, gzCz);
+    gazeboRoofGroup.add(model);
+    gzFinialFallback.removeFromParent();
+  });
   // Hanging warm lantern inside gazebo (castsLight: false)
   addCyl(root, 0.02, 0.02, 0.45, gzCx, PARK_GAZEBO.roofY - 0.22, gzCz, ironMat, 6, false);
   addBox(root, 0.24, 0.3, 0.24, gzCx, PARK_GAZEBO.roofY - 0.45, gzCz, kit.lampBulbMat('lamp-park-gazebo'), false, false);
@@ -465,33 +628,66 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   ]);
 
   // Crawl-under park benches
+  const parkBenchFallback = new THREE.Group();
+  root.add(parkBenchFallback);
+  kit.markDynamic(parkBenchFallback);
   for (const b of PARK_BENCHES) {
     // End iron frames (matching collision legs)
     for (const lx of [b.cx - b.width / 2 + 0.06, b.cx + b.width / 2 - 0.06]) {
-      addBox(root, 0.1, b.minY + 0.04, b.depth, lx, (b.minY + 0.04) / 2, b.cz, ironMat);
-      addBox(root, 0.08, 0.42, 0.08, lx, b.maxY - 0.14, b.cz - b.depth * 0.42, ironMat, false);
+      addBox(parkBenchFallback, 0.1, b.minY + 0.04, b.depth, lx, (b.minY + 0.04) / 2, b.cz, ironMat);
+      addBox(parkBenchFallback, 0.08, 0.42, 0.08, lx, b.maxY - 0.14, b.cz - b.depth * 0.42, ironMat, false);
     }
     // Wood seat slats & backrest above crawl clearance
-    addBox(root, b.width, 0.08, b.depth * 0.88, b.cx, b.minY + 0.04, b.cz + 0.02, benchWoodMat);
-    addBox(root, b.width, 0.28, 0.07, b.cx, b.maxY - 0.11, b.cz - b.depth * 0.4, benchWoodMat);
+    addBox(parkBenchFallback, b.width, 0.08, b.depth * 0.88, b.cx, b.minY + 0.04, b.cz + 0.02, benchWoodMat);
+    addBox(parkBenchFallback, b.width, 0.28, 0.07, b.cx, b.maxY - 0.11, b.cz - b.depth * 0.4, benchWoodMat);
     addAO(b.cx, b.cz, b.width + 0.35, b.depth + 0.35, 0.022, 0.72);
   }
+  void kit.loadBobModel('park_bench', 'park_bench').then((model) => {
+    if (!model) return;
+    for (const b of PARK_BENCHES) {
+      const m = model.clone();
+      m.position.set(b.cx, 0, b.cz);
+      root.add(m);
+    }
+    parkBenchFallback.removeFromParent();
+  });
 
   // Park iron lantern posts (west & pond north edge, castsLight: false)
-  for (const [id, px, pz] of [
+  const parkLamps: [string, number, number][] = [
     ['lamp-park-west', -24.0, 34.4],
     ['lamp-park-pond', -11.8, 35.6],
-  ] as [string, number, number][]) {
-    addCyl(root, 0.15, 0.2, 0.38, px, 0.19, pz, ironMat, 8);
-    addCyl(root, 0.055, 0.075, 3.05, px, 1.55, pz, ironMat, 8);
+  ];
+  const parkLampFallback = new THREE.Group();
+  root.add(parkLampFallback);
+  kit.markDynamic(parkLampFallback);
+  for (const [id, px, pz] of parkLamps) {
+    addCyl(parkLampFallback, 0.15, 0.2, 0.38, px, 0.19, pz, ironMat, 8);
+    addCyl(parkLampFallback, 0.055, 0.075, 3.05, px, 1.55, pz, ironMat, 8);
     const cap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.24, 0.2, 4)), ironMat);
     cap.position.set(px, 3.3, pz);
     cap.rotation.y = Math.PI / 4;
-    root.add(cap);
-    addBox(root, 0.22, 0.3, 0.22, px, 3.08, pz, kit.lampBulbMat(id), false, false);
-    addBox(root, 0.26, 0.04, 0.26, px, 2.91, pz, ironMat, false);
+    parkLampFallback.add(cap);
+    addBox(parkLampFallback, 0.22, 0.3, 0.22, px, 3.08, pz, kit.lampBulbMat(id), false, false);
+    addBox(parkLampFallback, 0.26, 0.04, 0.26, px, 2.91, pz, ironMat, false);
     kit.addReflection(px, 3.0, pz, 0xffc078, 0.65, 0.75, id, 1.9);
   }
+  void kit.loadBobModel('lamp_post_park', 'lamp_post_park').then((model) => {
+    if (!model) return;
+    for (const [id, px, pz] of parkLamps) {
+      const m = model.clone();
+      const bMat = kit.lampBulbMat(id);
+      m.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.name === 'bulb') {
+          child.material = bMat;
+          child.castShadow = false;
+          child.receiveShadow = false;
+        }
+      });
+      m.position.set(px, 0, pz);
+      root.add(m);
+    }
+    parkLampFallback.removeFromParent();
+  });
 
   // ========================================================
   // 4. ENTERABLE VICTORIAN BOTANICAL GREENHOUSE (hollow shell)
@@ -630,48 +826,115 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
     addCyl(ghContents, 0.14, 0.14, 0.1, gx, gh.height - 0.98, 39.0, growBulbMat, 8, false);
   }
 
-  // Potting bench (-Z wall, perch height 0.85)
-  addBox(ghContents, 5.8, 0.09, 1.1, 14.1, 0.805, 35.55, cedarMat);
+  // Potting bench (-Z wall, perch height 0.85, swapped to 3x Bob interior_potting_bench + 2x interior_potting_tools)
+  const ghPottingFallback = new THREE.Group();
+  ghContents.add(ghPottingFallback);
+  kit.markDynamic(ghPottingFallback);
+  addBox(ghPottingFallback, 5.8, 0.09, 1.1, 14.1, 0.805, 35.55, cedarMat);
   for (const lx of [11.35, 14.1, 16.85]) {
-    addBox(ghContents, 0.1, 0.78, 0.96, lx, 0.39, 35.55, mats.darkTimber);
+    addBox(ghPottingFallback, 0.1, 0.78, 0.96, lx, 0.39, 35.55, mats.darkTimber);
   }
   for (let i = 0; i < 6; i++) {
     const px = 11.7 + i * 0.82;
-    addCyl(ghContents, 0.14, 0.1, 0.22, px, 0.96, 35.42 + (i % 2) * 0.18, mats.terracotta, 8, false);
-    addCyl(ghContents, 0.18, 0.08, 0.24, px, 1.16, 35.42 + (i % 2) * 0.18, mats.bush, 7, false);
+    addCyl(ghPottingFallback, 0.14, 0.1, 0.22, px, 0.96, 35.42 + (i % 2) * 0.18, mats.terracotta, 8, false);
+    addCyl(ghPottingFallback, 0.18, 0.08, 0.24, px, 1.16, 35.42 + (i % 2) * 0.18, mats.bush, 7, false);
   }
+  void Promise.all([
+    kit.loadBobModel('interior_potting_bench', 'interior_potting_bench'),
+    kit.loadBobModel('interior_potting_tools', 'interior_potting_tools'),
+  ]).then(([benchModel, toolsModel]) => {
+    if (!benchModel) return;
+    for (const bx of [12.17, 14.1, 16.03]) {
+      const b = benchModel.clone(true);
+      b.position.set(bx, 0, 35.55);
+      ghContents.add(b);
+    }
+    if (toolsModel) {
+      for (const tx of [11.95, 16.25]) {
+        const t = toolsModel.clone(true);
+        t.position.set(tx, 0.85, 35.42);
+        ghContents.add(t);
+      }
+    }
+    ghPottingFallback.removeFromParent();
+  });
 
-  // Seedling table (-X wall, perch height 0.78)
-  addBox(ghContents, 1.1, 0.09, 4.8, 11.05, 0.735, 39.4, cedarMat);
+  // Seedling table (-X wall, perch height 0.78, swapped to 3x Bob interior_seedling_table)
+  const ghSeedlingFallback = new THREE.Group();
+  ghContents.add(ghSeedlingFallback);
+  kit.markDynamic(ghSeedlingFallback);
+  addBox(ghSeedlingFallback, 1.1, 0.09, 4.8, 11.05, 0.735, 39.4, cedarMat);
   for (const lz of [37.2, 39.4, 41.6]) {
-    addBox(ghContents, 0.96, 0.71, 0.1, 11.05, 0.355, lz, mats.darkTimber);
+    addBox(ghSeedlingFallback, 0.96, 0.71, 0.1, 11.05, 0.355, lz, mats.darkTimber);
   }
   for (let i = 0; i < 4; i++) {
     const tz = 37.6 + i * 1.18;
-    addBox(ghContents, 0.65, 0.09, 0.82, 11.02, 0.82, tz, mats.terracotta, false);
-    addBox(ghContents, 0.56, 0.12, 0.72, 11.02, 0.9, tz, willowMat, false);
+    addBox(ghSeedlingFallback, 0.65, 0.09, 0.82, 11.02, 0.82, tz, mats.terracotta, false);
+    addBox(ghSeedlingFallback, 0.56, 0.12, 0.72, 11.02, 0.9, tz, willowMat, false);
   }
+  void kit.loadBobModel('interior_seedling_table', 'interior_seedling_table').then((model) => {
+    if (!model) return;
+    for (const tz of [37.8, 39.4, 41.0]) {
+      const t = model.clone(true);
+      t.position.set(11.05, 0, tz);
+      ghContents.add(t);
+    }
+    ghSeedlingFallback.removeFromParent();
+  });
 
-  // Central stone-edged fern planter (perch height 0.58)
-  addBox(ghContents, 3.7, 0.54, 2.0, 16.35, 0.27, 39.4, mossStoneMat);
-  addBox(ghContents, 3.38, 0.08, 1.68, 16.35, 0.54, 39.4, mats.soil, false);
-  for (const [fx, fz, fs] of [
+  // Central stone-edged fern planter (perch height 0.58, swapped to Bob interior_planter_bed; ferns stay Wave 5 fern_clump)
+  const ghPlanterFallback = new THREE.Group();
+  ghContents.add(ghPlanterFallback);
+  kit.markDynamic(ghPlanterFallback);
+  addBox(ghPlanterFallback, 3.7, 0.54, 2.0, 16.35, 0.27, 39.4, mossStoneMat);
+  addBox(ghPlanterFallback, 3.38, 0.08, 1.68, 16.35, 0.54, 39.4, mats.soil, false);
+  void kit.loadBobModel('interior_planter_bed', 'interior_planter_bed').then((model) => {
+    if (!model) return;
+    model.position.set(16.35, 0, 39.4);
+    ghContents.add(model);
+    ghPlanterFallback.removeFromParent();
+  });
+  const ghFernSpots: [number, number, number][] = [
     [15.2, 39.1, 0.45],
     [16.3, 39.5, 0.55],
     [17.4, 39.2, 0.48],
     [15.7, 39.9, 0.38],
     [17.0, 38.9, 0.4],
-  ] as [number, number, number][]) {
+  ];
+  const ghFernFallback = new THREE.Group();
+  ghContents.add(ghFernFallback);
+  kit.markDynamic(ghFernFallback);
+  for (const [fx, fz, fs] of ghFernSpots) {
     const fern = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(fs, 0)), fx > 16.2 ? willowMat : mats.bush);
     fern.position.set(fx, 0.72, fz);
     fern.scale.set(1.15, 0.58, 1.0);
-    ghContents.add(fern);
+    ghFernFallback.add(fern);
   }
+  void kit.loadBobModel('fern_clump', 'fern_and_grass_tuft').then((model) => {
+    if (!model) return;
+    ghFernSpots.forEach(([fx, fz, fs], i) => {
+      const f = model.clone();
+      f.position.set(fx, 0.56, fz);
+      f.rotation.y = i * 1.4;
+      f.scale.setScalar(fs * 2.1);
+      ghContents.add(f);
+    });
+    ghFernFallback.removeFromParent();
+  });
 
-  // Day 2+ warm Cedar Cot / woven cat bed at (19.6, 36.2)
-  addBox(ghContents, 1.15, 0.16, 0.88, 19.6, 0.08, 36.2, cedarMat);
+  // Day 2+ warm Cedar Cot / woven cat bed at (19.6, 36.2) (swapped to Bob bed_cedar_cot)
+  const cotFallback = new THREE.Group();
+  ghContents.add(cotFallback);
+  kit.markDynamic(cotFallback);
+  addBox(cotFallback, 1.15, 0.16, 0.88, 19.6, 0.08, 36.2, cedarMat);
   const quiltMat = std({ color: 0xa64e3b, roughness: 0.9 });
-  addBox(ghContents, 0.98, 0.1, 0.72, 19.6, 0.19, 36.2, quiltMat, false);
+  addBox(cotFallback, 0.98, 0.1, 0.72, 19.6, 0.19, 36.2, quiltMat, false);
+  void kit.loadBobModel('bed_cedar_cot', 'bed_pallet_quilt').then((model) => {
+    if (!model) return;
+    model.position.set(19.6, 0, 36.2);
+    ghContents.add(model);
+    cotFallback.removeFromParent();
+  });
 
   // Subtle instanced condensation/mist motes floating inside the greenhouse
   const moteCount = 18;
@@ -746,11 +1009,14 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   // ========================================================
   // 5. FOLIAGE: Weeping Willow, Autumn Maples, Framing Spruces & Fallen Leaves
   // ========================================================
-  // Weeping willow framing the NW corner of the pond
+  // Weeping willow framing the NW corner of the pond (swapped to Bob weeping_willow)
   {
     const wx = -23.6;
     const wz = 36.2;
-    addCyl(root, 0.28, 0.42, 3.6, wx, 1.8, wz, mats.darkTimber, 8);
+    const willowFallback = new THREE.Group();
+    root.add(willowFallback);
+    kit.markDynamic(willowFallback);
+    addCyl(willowFallback, 0.28, 0.42, 3.6, wx, 1.8, wz, mats.darkTimber, 8);
     const canopyPositions: [number, number, number, number][] = [
       [0, 3.9, 0, 1.75],
       [-1.0, 3.4, 0.6, 1.25],
@@ -762,26 +1028,44 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
       puff.position.set(wx + ox, oy, wz + oz);
       puff.scale.set(1.1, 0.72, 1.1);
       puff.castShadow = true;
-      root.add(puff);
+      willowFallback.add(puff);
     }
     // Drooping willow frond curtains
     for (let i = 0; i < 8; i++) {
       const ang = (i / 8) * Math.PI * 2;
       const fx = wx + Math.cos(ang) * 1.45;
       const fz = wz + Math.sin(ang) * 1.45;
-      addBox(root, 0.22, 1.9, 0.22, fx, 2.25, fz, willowDarkMat, false);
+      addBox(willowFallback, 0.22, 1.9, 0.22, fx, 2.25, fz, willowDarkMat, false);
     }
+    void kit.loadBobModel('weeping_willow', 'weeping_willow').then((model) => {
+      if (!model) return;
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+          if (child.name !== 'trunk') {
+            enhanceWindFoliage(child.material, worldUniforms, child.name === 'canopy' ? 0.12 : 0.18);
+          }
+          child.castShadow = child.name !== 'fronds_inner';
+        }
+      });
+      model.position.set(wx, 0, wz);
+      root.add(model);
+      willowFallback.removeFromParent();
+    });
   }
 
-  // Autumn maples (east trio repositioned to frame the Community Garden & Shed)
-  for (const [mx, mz, h, russet] of [
+  // Autumn maples (east trio repositioned to frame the Community Garden & Shed; swapped to Bob maple_gold/russet)
+  const mapleSpots: [number, number, number, boolean][] = [
     [-29.2, 42.5, 5.4, false],
     [-4.2, 46.8, 5.0, true],
     [27.2, 44.5, 5.5, false],
     [38.6, 45.2, 5.2, true],
     [42.5, 36.2, 4.9, false],
-  ] as [number, number, number, boolean][]) {
-    addCyl(root, 0.16, 0.24, h * 0.52, mx, h * 0.26, mz, mats.darkTimber, 7);
+  ];
+  const mapleFallback = new THREE.Group();
+  root.add(mapleFallback);
+  kit.markDynamic(mapleFallback);
+  for (const [mx, mz, h, russet] of mapleSpots) {
+    addCyl(mapleFallback, 0.16, 0.24, h * 0.52, mx, h * 0.26, mz, mats.darkTimber, 7);
     const leafMat = russet ? mapleRussetMat : mapleGoldMat;
     for (const [ox, oy, oz, r] of [
       [0, h * 0.62, 0, 1.35],
@@ -792,9 +1076,32 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
       crown.position.set(mx + ox, oy, mz + oz);
       crown.scale.set(1.05, 0.85, 1.05);
       crown.castShadow = true;
-      root.add(crown);
+      mapleFallback.add(crown);
     }
   }
+  void Promise.all([
+    kit.loadBobModel('maple_gold', 'maple_tree'),
+    kit.loadBobModel('maple_russet', 'maple_tree'),
+  ]).then(([goldModel, russetModel]) => {
+    if (!goldModel || !russetModel) return;
+    for (const template of [goldModel, russetModel]) {
+      template.traverse((child) => {
+        if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+          if (child.name !== 'trunk') {
+            enhanceWindFoliage(child.material, worldUniforms, 0.13);
+          }
+        }
+      });
+    }
+    mapleSpots.forEach(([mx, mz, h, russet], i) => {
+      const tree = (russet ? russetModel : goldModel).clone();
+      tree.position.set(mx, 0, mz);
+      tree.rotation.y = (i * 2.1 + mx * 0.5) % (Math.PI * 2);
+      tree.scale.setScalar(h / 5.2);
+      root.add(tree);
+    });
+    mapleFallback.removeFromParent();
+  });
 
   // Framing spruces along the south park edge (replaces the 6 spruces removed from z = 30.4..31.2)
   for (const [sx, sz, h] of [
@@ -867,6 +1174,12 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   // Two raised cedar garden bed perches (match SOUTH_COMMONS_PERCHES)
   const pumpkinMat = std({ color: 0xc96523, roughness: 0.65 });
   const kaleMat = std({ color: 0x3b6043, roughness: 0.88 });
+  // Late-autumn kale puffs & small pumpkins (swapped to Bob garden_kale & garden_pumpkin)
+  const gardenFallback = new THREE.Group();
+  root.add(gardenFallback);
+  kit.markDynamic(gardenFallback);
+  const kaleSpots: { x: number; y: number; z: number; rot: number; sc: number }[] = [];
+  const pumpkinSpots: { x: number; y: number; z: number; rot: number; sc: number }[] = [];
   for (const bed of SOUTH_COMMONS_PERCHES.filter((q) => q.id.startsWith('garden-bed-'))) {
     const bw = bed.maxX - bed.minX;
     const bd = bed.maxZ - bed.minZ;
@@ -880,21 +1193,123 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
         addBox(root, 0.16, bed.maxY + 0.08, 0.16, px, (bed.maxY + 0.08) / 2, pz, mats.darkTimber, false);
       }
     }
-    // Late-autumn kale puffs & small pumpkins
     for (let i = 0; i < 4; i++) {
       const kx = bed.minX + 0.65 + i * 0.82;
       const kz = bcz + (i % 2 === 0 ? -0.22 : 0.22);
+      kaleSpots.push({ x: kx, y: bed.maxY + 0.03, z: kz, rot: i * 1.6 + bcx, sc: 0.92 + (i % 2) * 0.18 });
       const kale = new THREE.Mesh(trackGeo(new THREE.IcosahedronGeometry(0.24, 0)), kaleMat);
       kale.position.set(kx, bed.maxY + 0.12, kz);
       kale.scale.set(1.15, 0.62, 1.0);
-      root.add(kale);
+      gardenFallback.add(kale);
     }
+    pumpkinSpots.push({ x: bcx + 0.85, y: bed.maxY + 0.03, z: bcz - 0.1, rot: bcx * 0.4, sc: 0.95 });
+    pumpkinSpots.push({ x: bcx - 0.95, y: bed.maxY + 0.03, z: bcz + 0.24, rot: bcz * 0.8, sc: 0.72 });
     const pump = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 8, 6)), pumpkinMat);
     pump.position.set(bcx + 0.85, bed.maxY + 0.12, bcz - 0.1);
     pump.scale.set(1.15, 0.72, 1.15);
-    root.add(pump);
+    gardenFallback.add(pump);
     addAO(bcx, bcz, bw + 0.4, bd + 0.4, 0.022, 0.68);
   }
+  void Promise.all([
+    kit.loadBobModel('garden_kale', 'garden_flora'),
+    kit.loadBobModel('garden_pumpkin', 'garden_flora'),
+  ]).then(([kaleModel, pumpModel]) => {
+    if (!kaleModel || !pumpModel) return;
+    for (const k of kaleSpots) {
+      const m = kaleModel.clone();
+      m.position.set(k.x, k.y, k.z);
+      m.rotation.y = k.rot;
+      m.scale.setScalar(k.sc);
+      root.add(m);
+    }
+    for (const p of pumpkinSpots) {
+      const m = pumpModel.clone();
+      m.position.set(p.x, p.y, p.z);
+      m.rotation.y = p.rot;
+      m.scale.setScalar(p.sc);
+      root.add(m);
+    }
+    gardenFallback.removeFromParent();
+  });
+
+  // Layer 5 optional park, shore & courtyard immersion (detailGroup, tier !== 'low')
+  void kit.loadBobModel('coastal_boulder_b', 'driftwood_and_boulders').then((model) => {
+    if (!model) return;
+    const b1 = model.clone();
+    b1.position.set(-7.6, 0, 44.3);
+    b1.rotation.y = 0.8;
+    b1.scale.setScalar(0.85);
+    const b2 = model.clone();
+    b2.position.set(-40.2, 0, 38.4);
+    b2.rotation.y = -0.6;
+    b2.scale.setScalar(0.75);
+    kit.detailGroup.add(b1, b2);
+  });
+  void kit.loadBobModel('driftwood_log', 'driftwood_and_boulders').then((model) => {
+    if (!model) return;
+    model.position.set(-10.2, 0, 44.6);
+    model.rotation.y = -0.32;
+    model.scale.setScalar(0.95);
+    kit.detailGroup.add(model);
+  });
+  void kit.loadBobModel('mushroom_ring', 'mushroom_ring').then((model) => {
+    if (!model) return;
+    const spots: [number, number, number][] = [
+      [-24.2, 35.6, 1.15],
+      [34.6, 39.2, 1.0],
+      [5.05, 27.9, 0.92],
+    ];
+    for (const [mx, mz, ms] of spots) {
+      const m = model.clone();
+      m.position.set(mx, 0, mz);
+      m.rotation.y = mx * 0.7;
+      m.scale.setScalar(ms);
+      kit.detailGroup.add(m);
+    }
+  });
+  const parkFerns: [number, number, number][] = [
+    [-24.5, 36.6, 0.95], [-22.8, 37.2, 0.85], [-24.1, 43.2, 1.0], [-7.6, 36.4, 0.9],
+    [-6.0, 41.4, 0.82], [-0.2, 41.6, 0.88], [8.8, 35.0, 0.92], [8.6, 43.2, 0.9],
+    [25.2, 43.6, 0.96], [34.2, 35.5, 0.88], [-40.4, 42.6, 0.95],
+  ];
+  void kit.loadBobModel('fern_clump', 'fern_and_grass_tuft').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+        enhanceWindFoliage(child.material, worldUniforms, 0.05);
+        child.castShadow = false;
+      }
+    });
+    parkFerns.forEach(([fx, fz, fs], i) => {
+      const f = model.clone();
+      f.position.set(fx, 0, fz);
+      f.rotation.y = (i * 1.9 + fx) % (Math.PI * 2);
+      f.scale.setScalar(fs);
+      kit.detailGroup.add(f);
+    });
+  });
+  const parkGrass: [number, number, number][] = [
+    [-25.9, 34.9, 1.0], [-22.9, 43.6, 1.05], [-16.0, 45.6, 0.92], [-13.2, 44.2, 0.95],
+    [-8.2, 44.0, 1.0], [-6.1, 36.8, 0.88], [-0.1, 36.6, 0.9], [9.4, 44.0, 1.0],
+    [26.6, 39.2, 0.9], [31.9, 36.2, 0.95], [31.8, 41.6, 0.95], [39.9, 39.2, 1.0],
+    [-39.8, 40.6, 0.92], [-34.2, 41.8, 0.88],
+  ];
+  void kit.loadBobModel('grass_tuft', 'fern_and_grass_tuft').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
+        enhanceWindFoliage(child.material, worldUniforms, 0.06);
+        child.castShadow = false;
+      }
+    });
+    parkGrass.forEach(([gx, gz, gs], i) => {
+      const g = model.clone();
+      g.position.set(gx, 0, gz);
+      g.rotation.y = (i * 2.2 + gz) % (Math.PI * 2);
+      g.scale.setScalar(gs);
+      kit.detailGroup.add(g);
+    });
+  });
 
   // Garden Tool Shed (occluder-fade shell so the cat beneath the lean-to stays readable)
   {
@@ -937,6 +1352,13 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
     addBox(root, 0.24, 0.04, 0.24, 34.4, 2.47, 37.6, ironMat, false);
     // Rain barrel beside the shed SE corner
     kit.addBarrel(sh.maxX + 0.48, sh.maxZ - 0.4, 0);
+    // Optional Layer 1 garden dressing: wheelbarrow tucked beside the shed east wall
+    void kit.loadBobModel('wheelbarrow', 'wheelbarrow').then((model) => {
+      if (!model) return;
+      model.position.set(sh.maxX + 0.65, 0, sh.minZ + 1.4);
+      model.rotation.y = -0.62;
+      kit.detailGroup.add(model);
+    });
 
     kit.registerOccluderFade('garden-shed', shedGroup, [
       { minX: lt.minX, maxX: sh.maxX, minY: 0, maxY: sh.height + 1.15, minZ: sh.minZ, maxZ: sh.maxZ },
@@ -954,14 +1376,43 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   kit.addBarrel(27.5, 26.2, 0);
 
   // Weathered timber park noticeboard beside the north pond entrance (-14.2, 33.9)
-  addBox(root, 0.1, 1.65, 0.1, -14.75, 0.825, 33.9, mats.darkTimber);
-  addBox(root, 0.1, 1.65, 0.1, -13.65, 0.825, 33.9, mats.darkTimber);
-  addBox(root, 1.32, 0.82, 0.12, -14.2, 1.28, 33.9, cedarMat);
+  const nbFallback = new THREE.Group();
+  root.add(nbFallback);
+  kit.markDynamic(nbFallback);
+  addBox(nbFallback, 0.1, 1.65, 0.1, -14.75, 0.825, 33.9, mats.darkTimber);
+  addBox(nbFallback, 0.1, 1.65, 0.1, -13.65, 0.825, 33.9, mats.darkTimber);
+  addBox(nbFallback, 1.32, 0.82, 0.12, -14.2, 1.28, 33.9, cedarMat);
   const paperMat = std({ color: 0xe6dcc2, roughness: 0.92 });
-  addBox(root, 0.38, 0.44, 0.02, -14.48, 1.3, 33.97, paperMat, false);
-  addBox(root, 0.32, 0.32, 0.02, -13.94, 1.26, 33.97, paperMat, false);
-  const nbRoof = addBox(root, 1.48, 0.1, 0.42, -14.2, 1.76, 33.9, mats.shingle);
+  addBox(nbFallback, 0.38, 0.44, 0.02, -14.48, 1.3, 33.97, paperMat, false);
+  addBox(nbFallback, 0.32, 0.32, 0.02, -13.94, 1.26, 33.97, paperMat, false);
+  const nbRoof = addBox(nbFallback, 1.48, 0.1, 0.42, -14.2, 1.76, 33.9, mats.shingle);
   nbRoof.rotation.x = 0.2;
+  void kit.loadBobModel('noticeboard', 'noticeboard').then((model) => {
+    if (!model) return;
+    model.position.set(-14.2, 0, 33.9);
+    root.add(model);
+    nbFallback.removeFromParent();
+  });
+  void kit.loadBobModel('street_trash_can', 'street_trash_can').then((model) => {
+    if (!model) return;
+    const t1 = model.clone();
+    t1.position.set(-15.5, 0, 33.9);
+    const t2 = model.clone();
+    t2.position.set(7.6, 0, 36.2);
+    kit.detailGroup.add(t1, t2);
+  });
+  void kit.loadBobModel('birdhouse', 'birdhouse').then((model) => {
+    if (!model) return;
+    model.position.set(33.2, 0, 35.8);
+    model.rotation.y = -0.8;
+    kit.detailGroup.add(model);
+  });
+  void kit.loadBobModel('adirondack_chair_yellow', 'adirondack_chair').then((model) => {
+    if (!model) return;
+    model.position.set(-2.0, 0, 42.6);
+    model.rotation.y = -2.6;
+    kit.detailGroup.add(model);
+  });
 
   // Alleyway steam / vent wisps (one soft-radial additive InstancedMesh)
   const softDotTex = makeSoftDotTexture(kit);
@@ -1026,18 +1477,25 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
   const rowboat = new THREE.Group();
   rowboat.position.set(-18.6, 0.06, 38.4);
   rowboat.rotation.y = 0.42;
-  addBox(rowboat, 1.05, 0.16, 2.1, 0, 0.08, 0, mats.timber);
-  addBox(rowboat, 0.12, 0.26, 2.0, -0.5, 0.2, 0, cedarMat, false);
-  addBox(rowboat, 0.12, 0.26, 2.0, 0.5, 0.2, 0, cedarMat, false);
-  addBox(rowboat, 1.06, 0.26, 0.14, 0, 0.2, -0.98, cedarMat, false);
-  addBox(rowboat, 1.06, 0.26, 0.14, 0, 0.2, 0.98, cedarMat, false);
+  const rowboatFallback = new THREE.Group();
+  rowboat.add(rowboatFallback);
+  addBox(rowboatFallback, 1.05, 0.16, 2.1, 0, 0.08, 0, mats.timber);
+  addBox(rowboatFallback, 0.12, 0.26, 2.0, -0.5, 0.2, 0, cedarMat, false);
+  addBox(rowboatFallback, 0.12, 0.26, 2.0, 0.5, 0.2, 0, cedarMat, false);
+  addBox(rowboatFallback, 1.06, 0.26, 0.14, 0, 0.2, -0.98, cedarMat, false);
+  addBox(rowboatFallback, 1.06, 0.26, 0.14, 0, 0.2, 0.98, cedarMat, false);
   // Bench thwarts & resting oar
-  addBox(rowboat, 0.96, 0.06, 0.28, 0, 0.24, -0.35, benchWoodMat, false);
-  addBox(rowboat, 0.96, 0.06, 0.28, 0, 0.24, 0.4, benchWoodMat, false);
-  const oar = addBox(rowboat, 0.06, 0.05, 1.65, 0.24, 0.28, 0.05, mats.crate, false);
+  addBox(rowboatFallback, 0.96, 0.06, 0.28, 0, 0.24, -0.35, benchWoodMat, false);
+  addBox(rowboatFallback, 0.96, 0.06, 0.28, 0, 0.24, 0.4, benchWoodMat, false);
+  const oar = addBox(rowboatFallback, 0.06, 0.05, 1.65, 0.24, 0.28, 0.05, mats.crate, false);
   oar.rotation.y = 0.12;
   root.add(rowboat);
   kit.markDynamic(rowboat);
+  void kit.loadBobModel('pond_rowboat', 'pond_rowboat').then((model) => {
+    if (!model) return;
+    rowboatFallback.removeFromParent();
+    rowboat.add(model);
+  });
 
   // Dusk lantern moths / fireflies orbiting the 3 park lamps (fade out in heavy rain)
   const mothCount = 12;
@@ -1097,16 +1555,26 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
     }
     addAO(pcx, pcz, pw + 0.35, pd + 0.35, 0.022, 0.72);
 
-    // Tiered stone fountain reusing the animated harbour water shader
+    // Tiered stone fountain reusing the animated harbour water shader (swapped to Bob courtyard_fountain)
     const fc = COURTYARD_FOUNTAIN;
-    addCyl(root, fc.r + 0.06, fc.r + 0.12, 0.42, fc.cx, 0.21, fc.cz, mossStoneMat, 14);
+    const fountainFallback = new THREE.Group();
+    root.add(fountainFallback);
+    kit.markDynamic(fountainFallback);
+    addCyl(fountainFallback, fc.r + 0.06, fc.r + 0.12, 0.42, fc.cx, 0.21, fc.cz, mossStoneMat, 14);
+    addCyl(fountainFallback, 0.14, 0.2, 0.68, fc.cx, 0.46, fc.cz, mats.coping, 10);
+    addCyl(fountainFallback, 0.36, 0.16, 0.16, fc.cx, 0.78, fc.cz, mats.coping, 12);
+    addCyl(fountainFallback, 0.05, 0.11, 0.28, fc.cx, 0.96, fc.cz, mats.coping, 8);
     const fWater = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(fc.r - 0.08, 14)), pondWaterMat);
     fWater.rotation.x = -Math.PI / 2;
     fWater.position.set(fc.cx, 0.43, fc.cz);
     root.add(fWater);
-    addCyl(root, 0.14, 0.2, 0.68, fc.cx, 0.46, fc.cz, mats.coping, 10);
-    addCyl(root, 0.36, 0.16, 0.16, fc.cx, 0.78, fc.cz, mats.coping, 12);
-    addCyl(root, 0.05, 0.11, 0.28, fc.cx, 0.96, fc.cz, mats.coping, 8);
+    kit.markDynamic(fWater);
+    void kit.loadBobModel('courtyard_fountain', 'courtyard_fountain').then((model) => {
+      if (!model) return;
+      model.position.set(fc.cx, 0, fc.cz);
+      root.add(model);
+      fountainFallback.removeFromParent();
+    });
     addAO(fc.cx, fc.cz, fc.r * 2.5, fc.r * 2.5, 0.022, 0.65);
 
     // Watchman's Stone Alcove (permanent stone walls/pillars + occluder-fade slate roof)
@@ -1118,6 +1586,36 @@ export function buildSouthCommons(kit: TownKit, worldUniforms: WorldShaderUnifor
     addBox(root, aw, al.roofY, 0.35, acx, al.roofY / 2, al.maxZ - 0.175, mossStoneMat);
     addBox(root, 0.3, al.roofY, 0.3, -38.35, al.roofY / 2, 42.0, mossStoneMat);
     addBox(root, 0.3, al.roofY, 0.3, -34.65, al.roofY / 2, 42.0, mossStoneMat);
+    void kit.loadBobModel('stone_alcove_cap', 'stone_alcove_cap').then((model) => {
+      if (!model) return;
+      const c1 = model.clone();
+      c1.position.set(-38.35, al.roofY, 42.0);
+      c1.rotation.y = Math.PI;
+      const c2 = model.clone();
+      c2.position.set(-34.65, al.roofY, 42.0);
+      c2.rotation.y = Math.PI;
+      kit.detailGroup.add(c1, c2);
+    });
+    // Optional Layer 7 alley micro-clutter (non-blocking, detailGroup)
+    void kit.loadBobModel('alley_trash_can', 'alley_trash_can').then((model) => {
+      if (!model) return;
+      const t1 = model.clone();
+      t1.position.set(-32.55, 0, 26.85);
+      const t2 = model.clone();
+      t2.position.set(-11.35, 0, 27.4);
+      t2.rotation.y = 0.6;
+      kit.detailGroup.add(t1, t2);
+    });
+    void kit.loadBobModel('alley_boxes', 'alley_boxes').then((model) => {
+      if (!model) return;
+      const b1 = model.clone();
+      b1.position.set(-27.45, 0, 26.25);
+      b1.rotation.y = -0.15;
+      const b2 = model.clone();
+      b2.position.set(27.45, 0, 26.2);
+      b2.rotation.y = 0.25;
+      kit.detailGroup.add(b1, b2);
+    });
     // Low dry timber bench tucked flush against the stone back wall
     addBox(root, 2.2, 0.08, 0.48, acx, 0.44, al.maxZ - 0.62, benchWoodMat);
     addBox(root, 0.12, 0.42, 0.42, acx - 0.95, 0.21, al.maxZ - 0.62, ironMat);

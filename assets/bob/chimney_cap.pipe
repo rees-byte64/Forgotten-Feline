@@ -1,0 +1,29 @@
+# Corbelled chimney cap with twin terracotta flues & spark hood — Layer 7
+# Sits atop brick chimneys (0.75 x 0.75 m) across all gable houses!
+
+crown_stone = join([
+  box(0.92, 0.92, 0.10, z0=0.0) | bevel(vertical, 0.03, segs=1),
+  box(0.84, 0.84, 0.07, z0=0.08),
+]) | mat("stone", color="#8c8f8a", roughness=0.86)
+
+flue_tiles = join([
+  box(0.24, 0.24, 0.26, z0=0.14, at=(sx * 0.18, 0.0, 0.0)) for sx in (-1, 1)
+] + [
+  box(0.28, 0.28, 0.045, z0=0.38, at=(sx * 0.18, 0.0, 0.0)) for sx in (-1, 1)
+]) | mat("brick", color="#a65236", roughness=0.82)
+
+spark_hood = join([
+  box(0.032, 0.032, 0.22, at=(sx * 0.32, sy * 0.14, 0.46))
+  for sx in (-1, 1) for sy in (-1, 1)
+] + [
+  box(0.76, 0.40, 0.04, rot=(14, 0, 0), at=(0.0, -0.11, 0.56)),
+  box(0.76, 0.40, 0.04, rot=(-14, 0, 0), at=(0.0,  0.11, 0.56)),
+]) | mat("steel", color="#23282f", roughness=0.48, metallic=0.76)
+
+assert grounded(crown_stone, 0)
+group("chimney_cap", ["crown_stone", "flue_tiles", "spark_hood"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -2.0, 1.9), look=(0, 0, 0.32), color="#ffc27a", power=190, size=1.0)
+camera((1.8, -1.9, 1.25), (0, 0, 0.30), fov=36)
+render(size=(500, 420), spp=48, ground=true)

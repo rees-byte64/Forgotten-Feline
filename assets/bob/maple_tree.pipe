@@ -1,0 +1,66 @@
+# Coastal Nova Scotia Autumn Maple Tree — Layer 5 (variant: "gold" | "russet")
+# Height ~5.2 m, asymmetric leaning bark trunk, mossy root knees, forked limbs & 2-tone crown puffs
+variant = "gold"
+
+_c_top = "#c8822e" if variant == "gold" else "#a24328"
+_c_low = "#96541e" if variant == "gold" else "#74291c"
+_c_hi  = "#dfa03c" if variant == "gold" else "#c25c30"
+
+trunk = join([
+  # Leaning slightly crooked main trunk
+  tube([(0.0, 0.0, -0.02), (0.04, -0.03, 0.9), (0.08, 0.04, 1.85), (0.02, 0.06, 2.75)],
+       [0.24, 0.19, 0.15, 0.12], segs=7),
+  # 4 flared root buttresses gripping ground cleanly
+  tube([(0.0, 0.0, 0.42), (0.20, 0.14, 0.12), (0.38, 0.28, -0.01)], [0.10, 0.075, 0.045], segs=5),
+  tube([(0.0, 0.0, 0.42), (-0.22, 0.10, 0.11), (-0.36, 0.19, -0.01)], [0.095, 0.07, 0.04], segs=5),
+  tube([(0.0, 0.0, 0.40), (-0.08, -0.22, 0.12), (-0.16, -0.40, -0.01)], [0.095, 0.07, 0.04], segs=5),
+  tube([(0.0, 0.0, 0.36), (0.18, -0.16, 0.10), (0.32, -0.30, -0.01)], [0.085, 0.06, 0.035], segs=5),
+  # Bark knot bump on lower trunk
+  icosphere(0.09, 0) | scale(1.2, 0.9, 1.4) | move(0.16, -0.05, 1.28),
+  # Forked primary limbs reaching into outer canopy puffs
+  tube([(0.03, 0.04, 2.45), (0.48, 0.26, 2.95), (0.86, 0.46, 3.32)], [0.10, 0.07, 0.045], segs=5),
+  tube([(0.04, 0.03, 2.38), (-0.52, 0.28, 2.86), (-0.88, 0.50, 3.24)], [0.095, 0.068, 0.042], segs=5),
+  tube([(0.02, 0.02, 2.52), (0.28, -0.52, 2.96), (0.52, -0.84, 3.38)], [0.09, 0.065, 0.04], segs=5),
+  tube([(0.01, 0.05, 2.60), (-0.34, -0.44, 3.12), (-0.64, -0.68, 3.55)], [0.085, 0.06, 0.038], segs=5),
+  tube([(0.02, 0.06, 2.70), (0.04, 0.08, 3.35), (0.08, 0.04, 3.92)], [0.10, 0.068, 0.04], segs=5),
+]) | flat() | align_z0(0) | mat("wood", color="#3f3126", roughness=0.92)
+
+def puff(x, y, z, r, sx, sy, sz, rz) =
+  icosphere(r, 1) | scale(sx, sy, sz) | rot(0, 0, rz) | move(x, y, z)
+
+def sprig(x, y, z, r, sx, sy, sz, rx, rz) =
+  icosphere(r, 0) | scale(sx, sy, sz) | rot(rx, 0, rz) | move(x, y, z)
+
+canopy_low = join([
+  puff(-0.78,  0.44, 3.24, 0.78, 1.15, 1.05, 0.72, 22),
+  puff( 0.80,  0.42, 3.34, 0.76, 1.12, 1.04, 0.70, 115),
+  puff( 0.46, -0.78, 3.38, 0.74, 1.10, 1.02, 0.72, 68),
+  puff(-0.56, -0.62, 3.48, 0.72, 1.08, 1.05, 0.68, 150),
+  sprig(-1.26,  0.66, 3.06, 0.36, 1.25, 0.90, 0.62, 14, 35),
+  sprig( 1.28,  0.54, 3.16, 0.34, 1.20, 0.92, 0.60, -12, 110),
+]) | flat() | mat("leaf", color=_c_low, roughness=0.86)
+
+canopy_top = join([
+  puff( 0.04,  0.04, 3.92, 0.98, 1.18, 1.12, 0.82, 14),
+  puff(-0.42,  0.22, 4.12, 0.66, 1.12, 1.02, 0.76, 78),
+  puff( 0.48, -0.18, 4.08, 0.64, 1.10, 1.06, 0.74, 140),
+  puff( 0.08,  0.14, 4.58, 0.62, 1.12, 1.04, 0.72, 45),
+  sprig(-0.82, -0.24, 4.18, 0.34, 1.22, 0.88, 0.65, 18, 60),
+  sprig( 0.76,  0.34, 4.12, 0.32, 1.18, 0.90, 0.62, -16, 150),
+]) | flat() | mat("leaf", color=_c_top, roughness=0.83)
+
+canopy_hi = join([
+  puff( 0.16, -0.28, 4.72, 0.42, 1.15, 0.96, 0.64, 30),
+  sprig( 0.86, -0.68, 3.68, 0.34, 1.18, 0.86, 0.58, 16, 95),
+  sprig(-0.66,  0.76, 3.66, 0.34, 1.18, 0.88, 0.60, -14, 22),
+  sprig(-0.18,  0.48, 4.62, 0.32, 1.15, 0.90, 0.58, 12, 125),
+]) | flat() | mat("leaf", color=_c_hi, roughness=0.80)
+
+assert grounded(trunk, 0)
+group("maple_tree", ["trunk", "canopy_low", "canopy_top", "canopy_hi"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(4.8, -5.2, 6.2), look=(0, 0, 2.8), color="#ffc27a", power=1250, size=3.0)
+light("area", at=(-4.5, 3.8, 5.2), look=(0, 0, 2.8), color="#a3b8e6", power=720, size=3.5)
+camera((5.2, -5.6, 3.8), (0, 0, 2.65), fov=40)
+render(size=(560, 560), spp=48, ground=true)
