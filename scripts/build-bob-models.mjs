@@ -46,11 +46,47 @@ function readGlbStats(filePath) {
 }
 
 const args = process.argv.slice(2);
-const filterNames = new Set(args.filter((a) => !a.startsWith('--')));
-const renderDirIdx = args.indexOf('--render-dir');
-const renderDir = renderDirIdx >= 0 ? path.resolve(args[renderDirIdx + 1]) : null;
-const sppIdx = args.indexOf('--spp');
-const spp = sppIdx >= 0 ? Number(args[sppIdx + 1]) : 48;
+const filterNames = new Set();
+let renderDir = null;
+let spp = 48;
+let positionalOnly = false;
+
+for (let i = 0; i < args.length; i++) {
+  const arg = args[i];
+  if (positionalOnly) {
+    filterNames.add(arg);
+    continue;
+  }
+  if (arg === '--') {
+    positionalOnly = true;
+    continue;
+  }
+  if (arg === '--render-dir' || arg.startsWith('--render-dir=')) {
+    const val = arg === '--render-dir' ? args[++i] : arg.slice('--render-dir='.length);
+    if (!val || val.startsWith('--')) {
+      console.error('Missing value for --render-dir');
+      process.exit(1);
+    }
+    renderDir = path.resolve(val);
+    continue;
+  }
+  if (arg === '--spp' || arg.startsWith('--spp=')) {
+    const raw = arg === '--spp' ? args[++i] : arg.slice('--spp='.length);
+    const parsed = Number(raw);
+    if (!raw || raw.startsWith('--') || !Number.isFinite(parsed) || parsed <= 0) {
+      console.error(`Invalid value for --spp: ${raw ?? ''}`);
+      process.exit(1);
+    }
+    spp = parsed;
+    continue;
+  }
+  if (arg.startsWith('--')) {
+    console.error(`Unknown option: ${arg}`);
+    process.exit(1);
+  }
+  filterNames.add(arg);
+}
+
 if (renderDir) fs.mkdirSync(renderDir, { recursive: true });
 fs.mkdirSync(outDir, { recursive: true });
 
