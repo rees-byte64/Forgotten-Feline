@@ -1,0 +1,27 @@
+# Stacked & Leaning Spare Rubber Tyres — Layer 6 Old Garage
+# Footprint: ~0.95 x 0.72 x 0.64 m
+
+def tyre_shell(r_maj, r_min) =
+  torus(r_maj, r_min, segs=18, rings=8)
+
+tyres_rubber = join([
+  # Two flat stacked spare tyres
+  tyre_shell(0.24, 0.095) | move(0.0, 0.0, 0.095),
+  tyre_shell(0.24, 0.095) | move(0.02, -0.02, 0.275),
+  # Third spare tyre leaning upright against the +X side of the stack
+  tyre_shell(0.24, 0.095) | rot(0, 72, 0) | move(0.45, 0.0, 0.348),
+]) | align_z0(0) | mat("rubber", color="#1b1d22", roughness=0.88)
+
+hubs_steel = join([
+  cyl(0.16, 0.12, segs=12) | move(0.0, 0.0, 0.095),
+  cyl(0.16, 0.12, segs=12) | move(0.02, -0.02, 0.275),
+  cyl(0.16, 0.12, segs=12) | rot(0, 72, 0) | move(0.45, 0.0, 0.348),
+]) | mat("steel", color="#6a7078", roughness=0.44, metallic=0.68)
+
+assert grounded(tyres_rubber, 0)
+group("bay_tyre_stack", ["tyres_rubber", "hubs_steel"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, -1.7, 1.6), look=(0.12, 0, 0.28), color="#ffc27a", power=150, size=1.0)
+camera((1.35, -1.55, 0.92), (0.14, 0, 0.26), fov=36)
+render(size=(440, 380), spp=48, ground=true)

@@ -1,0 +1,36 @@
+# Stacked split firewood rack with draped teal tarp & chopping stump — Layer 7
+# Replaces Red House back woodpile in southRow.ts at (5.8, 0, 27.9) (~1.65 x 0.90 x 0.85 m)
+
+rack_wood = join([
+  # Ground skids & side upright posts
+  box(1.48, 0.08, 0.06, z0=0.0, at=(0.0, sy, 0.0)) for sy in (-0.32, 0.32)
+] + [
+  box(0.06, 0.06, 0.72, z0=0.0, at=(sx * 0.72, sy, 0.0))
+  for sx in (-1, 1) for sy in (-0.32, 0.32)
+] + [
+  # Side chopping stump
+  cyl(0.18, 0.42, z0=0.0, at=(1.06, 0.0, 0.0), segs=10),
+]) | mat("wood", color="#4e3826", roughness=0.92)
+
+split_logs = join([
+  cyl(0.105, 0.72, axis=y, at=(-0.56 + i * 0.22, 0.0, 0.16), segs=7) for i in range(6)
+] + [
+  cyl(0.102, 0.70, axis=y, at=(-0.45 + i * 0.22, 0.0, 0.34), segs=7) for i in range(5)
+] + [
+  cyl(0.098, 0.68, axis=y, at=(-0.34 + i * 0.22, 0.0, 0.51), segs=7) for i in range(4)
+] + [
+  cyl(0.095, 0.68, axis=y, at=(-0.22 + i * 0.22, 0.0, 0.67), segs=7) for i in range(3)
+]) | mat("wood", color="#8c6844", roughness=0.88)
+
+tarp = join([
+  box(0.96, 0.78, 0.036, rot=(0, 3, 0), at=(-0.18, 0.0, 0.785)),
+  box(0.30, 0.78, 0.036, rot=(0, 52, 0), at=(-0.62, 0.0, 0.635)),
+]) | mat("fabric", color="#2f666c", roughness=0.72)
+
+assert grounded(rack_wood, 0)
+group("woodpile", ["rack_wood", "split_logs", "tarp"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.2, -2.4, 2.3), look=(0.1, 0, 0.4), color="#ffc27a", power=240, size=1.1)
+camera((2.3, -2.5, 1.55), (0.08, 0, 0.38), fov=36)
+render(size=(560, 420), spp=48, ground=true)

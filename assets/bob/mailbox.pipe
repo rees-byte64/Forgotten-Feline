@@ -1,0 +1,35 @@
+# Classic rural Maritime mailbox on chamfered timber post — Layer 3
+# Replaces Saltbox mailbox in civicEast.ts at (26.75, 0, 8.6) (~1.26 m tall)
+
+timber_post = join([
+  box(0.11, 0.11, 1.04, z0=0.0) | bevel(vertical, 0.015, segs=1),
+  box(0.16, 0.16, 0.05, z0=0.0),
+  # Horizontal mounting board
+  box(0.18, 0.46, 0.045, z0=1.01),
+]) | mat("wood", color="#6d503a", roughness=0.86)
+
+iron_brace = join([
+  box(0.03, 0.30, 0.03, rot=(45, 0, 0), at=(0.0, 0.13, 0.90)),
+  box(0.03, 0.30, 0.03, rot=(-45, 0, 0), at=(0.0, -0.13, 0.90)),
+]) | mat("steel", color="#23282f", roughness=0.50, metallic=0.72)
+
+mailbox_body = join([
+  box(0.24, 0.48, 0.16, z0=1.04),
+  cyl(0.12, 0.48, axis=y, at=(0.0, 0.0, 1.20), segs=14) | smooth(angle=38),
+  # Front hinged door rim facing -Y (glTF +Z)
+  box(0.255, 0.03, 0.16, at=(0.0, -0.245, 1.12)),
+  cyl(0.126, 0.03, axis=y, at=(0.0, -0.245, 1.20), segs=14),
+]) | mat("metal", color="#2f3a4a", roughness=0.38, metallic=0.58)
+
+red_flag = join([
+  box(0.024, 0.025, 0.20, at=(0.118, -0.10, 1.24)),
+  box(0.024, 0.095, 0.065, at=(0.118, -0.06, 1.31)),
+]) | mat("plastic", color="#c82a26", roughness=0.45)
+
+assert grounded(timber_post, 0)
+group("mailbox", ["timber_post", "iron_brace", "mailbox_body", "red_flag"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, -1.6, 1.9), look=(0, 0, 0.85), color="#ffc27a", power=170, size=0.9)
+camera((1.4, -1.5, 1.35), (0, 0, 0.78), fov=36)
+render(size=(440, 540), spp=48, ground=true)

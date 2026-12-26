@@ -1,0 +1,77 @@
+# Weeping Willow framing NW corner of Harbour Commons Pond — Layer 5
+# Height ~5.3 m, leaning gnarled trunk, split roots, arching boughs & varied-length hanging frond curtains
+
+trunk = join([
+  # Leaning gnarled trunk arching gently toward the pond (+X, -Y in Bob = +X, +Z in glTF)
+  tube([(0.0, 0.0, -0.02), (0.14, -0.08, 1.05), (0.34, -0.18, 2.15), (0.42, -0.20, 3.15)],
+       [0.34, 0.27, 0.22, 0.16], segs=8),
+  # Split buttress roots dipping toward pond bank
+  tube([(0.0, 0.0, 0.52), (-0.28, 0.18, 0.16), (-0.58, 0.36, -0.01)], [0.14, 0.095, 0.05], segs=5),
+  tube([(0.0, 0.0, 0.50), (0.36, 0.24, 0.15), (0.64, 0.44, -0.01)], [0.13, 0.09, 0.048], segs=5),
+  tube([(0.0, 0.0, 0.48), (-0.18, -0.32, 0.14), (-0.36, -0.60, -0.01)], [0.13, 0.09, 0.048], segs=5),
+  tube([(0.0, 0.0, 0.46), (0.28, -0.28, 0.13), (0.58, -0.52, -0.01)], [0.12, 0.085, 0.045], segs=5),
+  # 5 sweeping arch boughs radiating outward
+  tube([(0.38, -0.18, 2.85), (1.12, -0.42, 3.45), (1.72, -0.58, 3.22)], [0.12, 0.08, 0.048], segs=5),
+  tube([(0.36, -0.16, 2.82), (0.98, 0.62, 3.38), (1.42, 1.12, 3.15)], [0.11, 0.075, 0.045], segs=5),
+  tube([(0.34, -0.18, 2.90), (-0.38, 0.66, 3.42), (-0.88, 1.08, 3.18)], [0.11, 0.072, 0.045], segs=5),
+  tube([(0.34, -0.20, 2.88), (-0.54, -0.52, 3.36), (-1.12, -0.78, 3.10)], [0.11, 0.072, 0.042], segs=5),
+  tube([(0.38, -0.20, 2.95), (0.36, -1.04, 3.40), (0.48, -1.48, 3.12)], [0.105, 0.07, 0.042], segs=5),
+]) | flat() | align_z0(0) | mat("wood", color="#3b3126", roughness=0.92)
+
+def wpuff(x, y, z, r, sx, sy, sz, rz) =
+  icosphere(r, 1) | scale(sx, sy, sz) | rot(0, 0, rz) | move(x, y, z)
+
+canopy = join([
+  wpuff( 0.42, -0.20, 4.02, 1.32, 1.24, 1.18, 0.72, 12),
+  wpuff( 1.26, -0.32, 3.62, 0.92, 1.18, 1.08, 0.68, 65),
+  wpuff( 0.92,  0.72, 3.58, 0.88, 1.15, 1.06, 0.66, 130),
+  wpuff(-0.48,  0.66, 3.52, 0.88, 1.16, 1.04, 0.66, 38),
+  wpuff(-0.68, -0.56, 3.48, 0.86, 1.14, 1.04, 0.66, 110),
+  wpuff( 0.44, -1.08, 3.48, 0.84, 1.12, 1.04, 0.64, 165),
+  wpuff( 0.48, -0.18, 4.62, 0.84, 1.18, 1.12, 0.66, 48),
+]) | flat() | mat("leaf", color="#4e6e4a", roughness=0.86)
+
+# 19 varied-length tapered watertight hanging frond curtains ringing the crown edge
+def frond(a_deg, rad, top_z, length, w, sway) =
+  cone(w, w * 0.24, length, segs=4)
+    | scale(1.45, 0.32, 1.0)
+    | rot(180 + sway, 0, a_deg + 90)
+    | move(0.42 + rad * cos(radians(a_deg)), -0.20 + rad * sin(radians(a_deg)), top_z - length * 0.5)
+
+_outer_specs = [
+  (  0, 1.48, 3.48, 2.35, 0.24,  4),
+  ( 28, 1.44, 3.44, 1.95, 0.22, -3),
+  ( 54, 1.42, 3.48, 2.25, 0.24,  5),
+  ( 82, 1.38, 3.40, 1.75, 0.21, -2),
+  (108, 1.42, 3.45, 2.15, 0.23,  4),
+  (136, 1.40, 3.42, 2.40, 0.24, -4),
+  (164, 1.36, 3.38, 1.85, 0.22,  3),
+  (192, 1.42, 3.40, 2.20, 0.24, -3),
+  (218, 1.44, 3.42, 2.00, 0.22,  4),
+  (246, 1.42, 3.44, 2.32, 0.24, -4),
+  (272, 1.40, 3.46, 1.88, 0.21,  3),
+  (300, 1.46, 3.44, 2.28, 0.24, -3),
+  (326, 1.48, 3.42, 1.92, 0.22,  4),
+  (348, 1.32, 3.38, 2.45, 0.23, -2),
+]
+fronds_outer = join([frond(a, r, tz, l, w, s) for (a, r, tz, l, w, s) in _outer_specs])
+  | flat() | mat("leaf", color="#3a5638", roughness=0.88)
+
+_inner_specs = [
+  (-20, 0.94, 3.44, 1.72, 0.19,  2),
+  ( 42, 0.92, 3.42, 1.62, 0.18, -2),
+  (122, 0.94, 3.44, 1.78, 0.19,  2),
+  (204, 0.92, 3.42, 1.65, 0.18, -2),
+  (274, 0.94, 3.44, 1.70, 0.19,  2),
+]
+fronds_inner = join([frond(a, r, tz, l, w, s) for (a, r, tz, l, w, s) in _inner_specs])
+  | flat() | mat("leaf", color="#608050", roughness=0.85)
+
+assert grounded(trunk, 0)
+group("weeping_willow", ["trunk", "canopy", "fronds_outer", "fronds_inner"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(5.6, -5.8, 6.4), look=(0.2, -0.1, 2.6), color="#ffc27a", power=1500, size=3.4)
+light("area", at=(-5.0, 4.2, 5.2), look=(0.2, -0.1, 2.6), color="#a3b8e6", power=850, size=3.8)
+camera((5.8, -6.2, 3.8), (0.2, -0.1, 2.5), fov=40)
+render(size=(560, 560), spp=48, ground=true)

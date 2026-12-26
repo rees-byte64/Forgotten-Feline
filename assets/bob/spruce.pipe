@@ -1,0 +1,69 @@
+# Coastal Nova Scotia Spruce Tree — Layer 5 (variant: "tall" | "mid")
+# Tall ~7.4 m, Mid ~5.6 m. Flared roots, dead lower stubs, scalloped star-profile bough tiers & pinecones
+variant = "tall"
+
+_h = 7.4 if variant == "tall" else 5.6
+_sc = _h / 7.4
+
+def star_pts(n, r_out, r_in, twist) =
+  [((r_out if i % 2 == 0 else r_in) * cos(radians(twist + i * 360.0 / (n * 2))),
+    (r_out if i % 2 == 0 else r_in) * sin(radians(twist + i * 360.0 / (n * 2))))
+   for i in range(n * 2)]
+
+def tier(z0, ht, r_out, r_in, n, twist) =
+  loft([
+    (z0, star_pts(n, r_out, r_in, twist)),
+    (z0 + ht * 0.34, star_pts(n, r_out * 0.72, r_in * 0.78, twist + 4)),
+    (z0 + ht, star_pts(n, r_out * 0.14, r_in * 0.16, twist + 8)),
+  ])
+
+trunk = join([
+  tube([(0.0, 0.0, -0.02), (0.04 * _sc, -0.03 * _sc, 1.8 * _sc), (-0.03 * _sc, 0.04 * _sc, 4.2 * _sc), (0.0, 0.0, 6.2 * _sc)],
+       [0.24 * _sc, 0.18 * _sc, 0.11 * _sc, 0.04 * _sc], segs=7),
+  # 4 flared root buttresses gripping ground cleanly
+  tube([(0.0, 0.0, 0.42 * _sc), (0.24 * _sc, 0.16 * _sc, 0.12 * _sc), (0.42 * _sc, 0.28 * _sc, -0.01)],
+       [0.095 * _sc, 0.068 * _sc, 0.038 * _sc], segs=5),
+  tube([(0.0, 0.0, 0.40 * _sc), (-0.24 * _sc, 0.18 * _sc, 0.11 * _sc), (-0.42 * _sc, 0.30 * _sc, -0.01)],
+       [0.092 * _sc, 0.065 * _sc, 0.036 * _sc], segs=5),
+  tube([(0.0, 0.0, 0.38 * _sc), (-0.12 * _sc, -0.26 * _sc, 0.11 * _sc), (-0.22 * _sc, -0.44 * _sc, -0.01)],
+       [0.090 * _sc, 0.064 * _sc, 0.036 * _sc], segs=5),
+  tube([(0.0, 0.0, 0.36 * _sc), (0.22 * _sc, -0.20 * _sc, 0.10 * _sc), (0.38 * _sc, -0.34 * _sc, -0.01)],
+       [0.088 * _sc, 0.062 * _sc, 0.034 * _sc], segs=5),
+  # 3 dead lower branch stubs below foliage skirt
+  tube([(0.02 * _sc, 0.0, 1.05 * _sc), (0.48 * _sc, 0.22 * _sc, 0.90 * _sc)], [0.042 * _sc, 0.016 * _sc], segs=4),
+  tube([(-0.02 * _sc, 0.0, 1.28 * _sc), (-0.44 * _sc, -0.26 * _sc, 1.12 * _sc)], [0.038 * _sc, 0.014 * _sc], segs=4),
+  tube([(0.0, 0.02 * _sc, 1.52 * _sc), (0.14 * _sc, -0.48 * _sc, 1.38 * _sc)], [0.036 * _sc, 0.014 * _sc], segs=4),
+]) | flat() | align_z0(0) | mat("wood", color="#3a2d22", roughness=0.92)
+
+boughs_dark = join([
+  tier(1.42 * _sc, 1.95 * _sc, 2.02 * _sc, 1.16 * _sc, 6, 0),
+  tier(3.15 * _sc, 1.78 * _sc, 1.44 * _sc, 0.84 * _sc, 6, 30),
+  tier(4.80 * _sc, 1.48 * _sc, 0.88 * _sc, 0.52 * _sc, 5, 18),
+]) | flat() | mat("leaf", color="#182c26", roughness=0.92)
+
+boughs_mid = join([
+  tier(2.28 * _sc, 1.88 * _sc, 1.72 * _sc, 0.98 * _sc, 6, 18),
+  tier(4.02 * _sc, 1.65 * _sc, 1.16 * _sc, 0.68 * _sc, 5, 42),
+  tier(5.62 * _sc, 1.82 * _sc, 0.62 * _sc, 0.36 * _sc, 5, 8),
+]) | flat() | mat("leaf", color="#234236", roughness=0.88)
+
+# 4 tiny brown pinecones tucked cleanly into lower/mid bough undersides
+_cone_pts = [
+  ( 0.68 * _sc,  0.38 * _sc, 2.34 * _sc),
+  (-0.62 * _sc, -0.44 * _sc, 2.38 * _sc),
+  ( 0.44 * _sc, -0.50 * _sc, 3.68 * _sc),
+  (-0.40 * _sc,  0.44 * _sc, 4.18 * _sc),
+]
+pinecones = join([
+  cone(0.055 * _sc, 0.024 * _sc, 0.14 * _sc, segs=5) | rot(180, 0, 0) | move(px, py, pz)
+  for (px, py, pz) in _cone_pts
+]) | flat() | mat("wood", color="#6a452b", roughness=0.86)
+
+assert grounded(trunk, 0)
+group("spruce", ["trunk", "boughs_dark", "boughs_mid", "pinecones"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(6.2, -6.5, 7.6), look=(0, 0, _h * 0.45), color="#ffc27a", power=1900, size=3.8)
+light("area", at=(-5.5, 4.8, 6.2), look=(0, 0, _h * 0.45), color="#a3b8e6", power=980, size=4.2)
+camera((8.6, -9.2, _h * 0.50), (0, 0, _h * 0.48), fov=42)
+render(size=(480, 620), spp=48, ground=true)

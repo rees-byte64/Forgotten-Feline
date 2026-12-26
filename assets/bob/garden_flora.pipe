@@ -1,0 +1,76 @@
+# Community Garden & Pond Edge Flora — Layer 5 (kind: "cattails" | "kale" | "pumpkin")
+kind = "cattails"
+
+# --- Cattails & pond reeds clump ---
+_reed_stalks = join([
+  tube([(0.00, 0.00, -0.01), (0.04, 0.02, 0.48), (0.12, 0.05, 0.96)], [0.018, 0.012], segs=4),
+  tube([(-0.08, 0.04, -0.01), (-0.14, 0.09, 0.42), (-0.22, 0.14, 0.84)], [0.016, 0.011], segs=4),
+  tube([(0.09, -0.06, -0.01), (0.18, -0.10, 0.44), (0.28, -0.14, 0.78)], [0.016, 0.010], segs=4),
+  tube([(-0.04, -0.08, -0.01), (-0.08, -0.18, 0.36), (-0.14, -0.26, 0.66)], [0.015, 0.009], segs=4),
+  # Bent arching blade leaves
+  tube([(0.03, 0.02, 0.10), (0.18, 0.14, 0.42), (0.36, 0.24, 0.56)], [0.018, 0.006], segs=4),
+  tube([(-0.05, -0.02, 0.12), (-0.24, -0.10, 0.38), (-0.38, -0.12, 0.48)], [0.018, 0.006], segs=4),
+  tube([(0.02, -0.06, 0.10), (0.10, -0.26, 0.36), (0.18, -0.40, 0.42)], [0.016, 0.006], segs=4),
+]) | flat() | align_z0(0) | mat("leaf", color="#566b43", roughness=0.86)
+
+_cattail_heads = join([
+  cyl(0.036, 0.19, segs=7) | rot(0, 8, 22) | move(0.10, 0.04, 0.82),
+  cyl(0.033, 0.16, segs=7) | rot(0, -10, -32) | move(-0.19, 0.12, 0.72),
+  # Bent tawny seed plume tips aligned coaxially above heads
+  cyl(0.015, 0.09, segs=5) | rot(0, 8, 22) | move(0.118, 0.047, 0.945),
+  cyl(0.013, 0.08, segs=5) | rot(0, -10, -32) | move(-0.205, 0.130, 0.825),
+]) | flat() | mat("wood", color="#4e3222", roughness=0.92)
+
+# --- Rosette Garden Kale ---
+def k_leaf(a_deg, tilt, sc) =
+  icosphere(0.13, 0)
+    | scale(1.42 * sc, 0.88 * sc, 0.24 * sc)
+    | rot(0, -tilt, a_deg)
+    | move(0.10 * sc * cos(radians(a_deg)), 0.10 * sc * sin(radians(a_deg)), 0.09 + 0.04 * sc)
+
+_kale_outer = join([
+  k_leaf(  0, 26, 1.10),
+  k_leaf( 62, 22, 1.05),
+  k_leaf(124, 28, 1.08),
+  k_leaf(186, 24, 1.02),
+  k_leaf(248, 26, 1.06),
+  k_leaf(308, 22, 1.00),
+]) | flat() | align_z0(0) | mat("leaf", color="#33543b", roughness=0.88)
+
+_kale_inner = join([
+  k_leaf( 30, 48, 0.76),
+  k_leaf(118, 52, 0.74),
+  k_leaf(208, 46, 0.78),
+  k_leaf(298, 50, 0.72),
+  icosphere(0.075, 0) | scale(1.0, 1.0, 0.85) | move(0.0, 0.0, 0.12),
+]) | flat() | mat("leaf", color="#487552", roughness=0.84)
+
+# --- Ribbed Autumn Garden Pumpkin ---
+def p_lobe(a_deg) =
+  icosphere(0.135, 1)
+    | scale(1.05, 0.68, 0.82)
+    | rot(0, 0, a_deg)
+    | move(0.072 * cos(radians(a_deg)), 0.072 * sin(radians(a_deg)), 0.11)
+
+_pump_body = join([p_lobe(a) for a in (0, 45, 90, 135, 180, 225, 270, 315)])
+  | flat() | align_z0(0) | mat("clay", color="#c96523", roughness=0.62)
+
+_pump_stem = join([
+  tube([(0.0, 0.0, 0.18), (0.015, 0.01, 0.27), (0.055, -0.02, 0.31)], [0.028, 0.016], segs=5),
+  icosphere(0.055, 0) | scale(1.4, 0.9, 0.30) | rot(18, -12, 42) | move(-0.06, 0.05, 0.215),
+]) | flat() | mat("leaf", color="#3f5d32", roughness=0.86)
+
+_kale_or_pump_a = _kale_outer if kind == "kale" else _pump_body
+_kale_or_pump_b = _kale_inner if kind == "kale" else _pump_stem
+flora_base = _reed_stalks if kind == "cattails" else _kale_or_pump_a
+flora_accent = _cattail_heads if kind == "cattails" else _kale_or_pump_b
+
+assert grounded(flora_base, 0)
+group("garden_flora", ["flora_base", "flora_accent"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+_cam_d = 1.25 if kind == "cattails" else 0.72
+_tgt_z = 0.45 if kind == "cattails" else 0.12
+light("area", at=(_cam_d * 1.1, -_cam_d * 1.2, _cam_d * 1.3), look=(0, 0, _tgt_z), color="#ffc27a", power=110 if kind == "cattails" else 48, size=0.8)
+camera((_cam_d * 1.05, -_cam_d * 1.15, _tgt_z + _cam_d * 0.45), (0, 0, _tgt_z), fov=38)
+render(size=(420, 420), spp=48, ground=true)

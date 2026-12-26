@@ -1,0 +1,21 @@
+# Forklift-entry wooden shipping pallet — Layer 3
+# 1.20 x 1.00 x 0.16 m (stackable cleanly at east-alley-pallets)
+
+pallet = join([
+  # 3 longitudinal stringer runners with notched gaps
+  box(1.20, 0.09, 0.10, z0=0.03, at=(0.0, sy, 0.0)) for sy in (-0.43, 0.0, 0.43)
+] + [
+  # 3 bottom skid boards
+  box(0.14, 1.00, 0.032, z0=0.0, at=(sx, 0.0, 0.0)) for sx in (-0.51, 0.0, 0.51)
+] + [
+  # 6 spaced top deck planks
+  box(0.15, 1.00, 0.032, z0=0.128, at=(-0.50 + i * 0.20, 0.0, 0.0)) for i in range(6)
+]) | mat("wood", color="#7e6142", roughness=0.88)
+
+assert grounded(pallet, 0)
+group("pallet_wood", ["pallet"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -2.0, 1.6), look=(0, 0, 0.08), color="#ffc27a", power=150, size=1.0)
+camera((1.85, -1.95, 1.15), (0, 0, 0.08), fov=36)
+render(size=(500, 380), spp=48, ground=true)

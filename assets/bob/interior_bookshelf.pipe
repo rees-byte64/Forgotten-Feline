@@ -1,0 +1,56 @@
+# Coastal Parlor Bookshelf — Layer 6 Domestic Kitchen/Parlor
+# Footprint: 0.42 x 1.35 x 1.60 m, open front faces +X
+
+frame_oak = join([
+  # Back panel (-X) + two side cheeks (±Y)
+  box(0.04, 1.35, 1.60, z0=0.0, at=(-0.19, 0.0, 0.0)),
+  box(0.42, 0.04, 1.60, z0=0.0, at=(0.0, -0.655, 0.0)),
+  box(0.42, 0.04, 1.60, z0=0.0, at=(0.0,  0.655, 0.0)),
+  # Moulded top cornice + 4 shelves
+  box(0.45, 1.40, 0.055, z0=1.55, at=(0.015, 0.0, 0.0)),
+] + [
+  box(0.39, 1.29, 0.032, z0=0.04 + r * 0.37, at=(0.0, 0.0, 0.0)) for r in range(4)
+] + [
+  # Ship-in-a-bottle wooden cradle on top
+  box(0.11, 0.28, 0.05, z0=1.60, at=(0.0, -0.24, 0.0)),
+]) | mat("wood", color="#3f2d20", roughness=0.76)
+
+books_crimson = join([
+  box(0.24, 0.06, 0.24, z0=0.07, at=(0.02, -0.50, 0.0)),
+  box(0.23, 0.055, 0.26, z0=0.07, at=(0.02, -0.34, 0.0)),
+  box(0.25, 0.065, 0.22, z0=0.44, at=(0.02, -0.10, 0.0)),
+  box(0.24, 0.058, 0.25, rot=(14, 0, 0), at=(0.02, 0.42, 0.56)),
+  box(0.24, 0.062, 0.24, z0=0.81, at=(0.02, -0.42, 0.0)),
+  box(0.23, 0.055, 0.22, z0=1.18, at=(0.02, 0.14, 0.0)),
+  box(0.24, 0.060, 0.25, z0=1.18, at=(0.02, 0.34, 0.0)),
+]) | mat("fabric", color="#7a2f2f", roughness=0.86)
+
+books_navy = join([
+  box(0.24, 0.065, 0.26, z0=0.07, at=(0.02, -0.18, 0.0)),
+  box(0.24, 0.060, 0.22, z0=0.07, at=(0.02,  0.18, 0.0)),
+  box(0.23, 0.058, 0.25, z0=0.44, at=(0.02, -0.48, 0.0)),
+  box(0.25, 0.064, 0.24, z0=0.44, at=(0.02,  0.14, 0.0)),
+  box(0.24, 0.055, 0.23, z0=0.81, at=(0.02, -0.16, 0.0)),
+  box(0.24, 0.065, 0.26, z0=0.81, at=(0.02,  0.22, 0.0)),
+  box(0.23, 0.058, 0.24, z0=1.18, at=(0.02, -0.36, 0.0)),
+]) | mat("fabric", color="#2f4a6b", roughness=0.86)
+
+paper_and_glass = join([
+  # Ochre/cream books + tied mail stack on top
+  box(0.24, 0.06, 0.23, z0=0.07, at=(0.02, 0.36, 0.0)),
+  box(0.23, 0.055, 0.25, z0=0.44, at=(0.02, -0.26, 0.0)),
+  box(0.24, 0.060, 0.22, z0=0.81, at=(0.02, 0.06, 0.0)),
+  box(0.23, 0.062, 0.24, z0=1.18, at=(0.02, -0.10, 0.0)),
+  # Mail stack on top
+  box(0.18, 0.24, 0.07, z0=1.60, at=(0.02, 0.32, 0.0)),
+  # Miniature glass bottle lying on cradle
+  cyl(0.048, 0.22, axis=y, at=(0.0, -0.24, 1.685), segs=10),
+]) | mat("ceramic", color="#cfc6b4", roughness=0.48)
+
+assert grounded(frame_oak, 0)
+group("interior_bookshelf", ["frame_oak", "books_crimson", "books_navy", "paper_and_glass"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.0, -1.6, 1.9), look=(0, 0, 0.85), color="#ffc27a", power=220, size=1.1)
+camera((2.05, -1.55, 1.25), (0, 0, 0.85), fov=38)
+render(size=(440, 500), spp=48, ground=true)

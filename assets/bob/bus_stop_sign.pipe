@@ -1,0 +1,28 @@
+# Lollipop harbour bus-stop disc sign on flanged steel post — Layer 3
+# Upgrades the bare cylinder + box bus sign east of the Bus Shelter in southRow.ts (~2.68 m tall)
+
+post_iron = join([
+  cyl(0.10, 0.05, z0=0.0, segs=8),
+  cyl(0.036, 2.52, z0=0.03, segs=8),
+  # Pipe mounting clamp collars
+  box(0.08, 0.09, 0.05, at=(0.0, 0.0, 2.24)),
+  box(0.08, 0.09, 0.05, at=(0.0, 0.0, 2.48)),
+]) | mat("steel", color="#232930", roughness=0.45, metallic=0.76)
+
+disc_green = cyl(0.24, 0.04, axis=y, at=(0.0, -0.045, 2.40), segs=16)
+  | mat("metal", color="#236b3e", roughness=0.38, metallic=0.28)
+
+disc_rim = pipe(0.245, 0.215, 0.048, rot=(90, 0, 0), at=(0.0, -0.045, 2.40), segs=16)
+  | mat("plastic", color="#f0ece0", roughness=0.42)
+
+# Small route schedule plate mounted cleanly on front face (-Y) of post
+route_plate = box(0.22, 0.032, 0.30, at=(0.0, -0.048, 1.65))
+  | mat("plastic", color="#e6dfc8", roughness=0.55)
+
+assert grounded(post_iron, 0)
+group("bus_stop_sign", ["post_iron", "disc_green", "disc_rim", "route_plate"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.6, -2.8, 3.2), look=(0, 0, 1.4), color="#ffc27a", power=340, size=1.3)
+camera((2.8, -3.1, 2.0), (0, 0, 1.38), fov=42)
+render(size=(400, 560), spp=48, ground=true)

@@ -82,17 +82,35 @@ export function buildWharf(kit: TownKit): void {
   addBox(root, 0.16, 0.18, 0.16, 11.8, C.roofY - 0.22, -17.5, bulbMat, false, false);
 
   // Stacked fish crates (perch solid: x 16.2..17.2, z -21.2..-20.0, y 0..0.72)
-  addBox(root, 1.0, 0.42, 1.2, 16.7, 0.21, -20.6, mats.timber);
-  addBox(root, 0.92, 0.3, 1.12, 16.7, 0.57, -20.6, d.paintedBlock);
+  const fishCrateFallback = new THREE.Group();
+  root.add(fishCrateFallback);
+  kit.markDynamic(fishCrateFallback);
+  addBox(fishCrateFallback, 1.0, 0.42, 1.2, 16.7, 0.21, -20.6, mats.timber);
+  addBox(fishCrateFallback, 0.92, 0.3, 1.12, 16.7, 0.57, -20.6, d.paintedBlock);
+  void kit.loadBobModel('crate_fish', 'crate_wood').then((model) => {
+    if (!model) return;
+    const bot = model.clone();
+    bot.position.set(16.7, 0, -20.6);
+    bot.scale.set(1.0, 0.42 / 0.6, 1.2);
+    const top = model.clone();
+    top.position.set(16.7, 0.42, -20.6);
+    top.scale.set(0.92, 0.3 / 0.6, 1.12);
+    root.add(bot, top);
+    fishCrateFallback.removeFromParent();
+  });
   kit.addAO(16.7, -20.6, 1.4, 1.6, 0.025, 0.65);
 
-  // Mooring bollards along the wharf edge
-  for (const [bx, bz] of [
-    [6.7, -23.5],
-    [17.3, -23.5],
-    [17.3, -17.6],
-  ] as [number, number][]) {
-    addCyl(root, 0.12, 0.15, 0.42, bx, 0.21, bz, mats.darkMetal, 8);
+  // Mooring bollards along the wharf edge (fallback swapped to Bob cast-iron bollards)
+  const bollardFallback = new THREE.Group();
+  root.add(bollardFallback);
+  kit.markDynamic(bollardFallback);
+  const wharfBollards: [number, number, boolean][] = [
+    [6.7, -23.5, true],
+    [17.3, -23.5, true],
+    [17.3, -17.6, false],
+  ];
+  for (const [bx, bz] of wharfBollards) {
+    addCyl(bollardFallback, 0.12, 0.15, 0.42, bx, 0.21, bz, mats.darkMetal, 8);
   }
 
   // ========================================================
@@ -114,13 +132,28 @@ export function buildWharf(kit: TownKit): void {
   addBox(root, 0.18, 0.16, wpD, WP.minX + 0.09, 0.08, wpCz, mats.timber, false);
   addBox(root, 0.18, 0.16, wpD, WP.maxX - 0.09, 0.08, wpCz, mats.timber, false);
 
-  for (const [bx, bz] of [
-    [-31.6, -22.9],
-    [-23.0, -22.9],
-    [-23.0, -17.6],
-  ] as [number, number][]) {
-    addCyl(root, 0.12, 0.15, 0.42, bx, 0.21, bz, mats.darkMetal, 8);
+  const westBollards: [number, number, boolean][] = [
+    [-31.6, -22.9, false],
+    [-23.0, -22.9, true],
+    [-23.0, -17.6, false],
+  ];
+  for (const [bx, bz] of westBollards) {
+    addCyl(bollardFallback, 0.12, 0.15, 0.42, bx, 0.21, bz, mats.darkMetal, 8);
   }
+  const allBollards = [...wharfBollards, ...westBollards];
+  void Promise.all([
+    kit.loadBobModel('mooring_bollard', 'mooring_bollard'),
+    kit.loadBobModel('mooring_bollard_rope', 'mooring_bollard'),
+  ]).then(([plainModel, ropeModel]) => {
+    if (!plainModel || !ropeModel) return;
+    allBollards.forEach(([bx, bz, hasRope], i) => {
+      const m = (hasRope ? ropeModel : plainModel).clone();
+      m.position.set(bx, 0.02, bz);
+      m.rotation.y = (i * 1.15 + 0.4) % (Math.PI * 2);
+      root.add(m);
+    });
+    bollardFallback.removeFromParent();
+  });
 
   // Red-and-white timber Beacon House (-31.5..-28.9, -22.8..-20.2)
   const beaconCx = -30.2;
@@ -155,13 +188,29 @@ export function buildWharf(kit: TownKit): void {
   // Corner red trim boards & tiny glowing porthole window
   kit.addCasedWindow(root, beaconCx + 1.3, 1.8, beaconCz, 0.72, 0.9, '+x', mats.warmWindow, mats.trimWhite);
   kit.addCasedWindow(root, beaconCx, 3.3, beaconCz + 1.3, 0.72, 0.85, '+z', mats.warmWindow, mats.trimWhite);
-  // Octagonal lantern cupola & pitched red cap
-  addCyl(root, 0.92, 0.96, 1.1, beaconCx, 5.02, beaconCz, beaconGlass, 8, false);
+  // Octagonal lantern cupola & pitched red cap (swapped to Bob cupola keeping interior hollow for beams)
+  const cupolaFallback = new THREE.Group();
+  root.add(cupolaFallback);
+  kit.markDynamic(cupolaFallback);
+  addCyl(cupolaFallback, 0.92, 0.96, 1.1, beaconCx, 5.02, beaconCz, beaconGlass, 8, false);
   const beaconCap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(1.18, 0.95, 8)), beaconRed);
   beaconCap.position.set(beaconCx, 6.02, beaconCz);
   beaconCap.castShadow = true;
-  root.add(beaconCap);
-  addCyl(root, 0.04, 0.08, 0.35, beaconCx, 6.62, beaconCz, mats.darkMetal, 6, false);
+  cupolaFallback.add(beaconCap);
+  addCyl(cupolaFallback, 0.04, 0.08, 0.35, beaconCx, 6.62, beaconCz, mats.darkMetal, 6, false);
+  void kit.loadBobModel('beacon_cupola', 'beacon_cupola').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.name === 'glass') {
+        child.material = beaconGlass;
+        child.castShadow = false;
+        child.receiveShadow = false;
+      }
+    });
+    model.position.set(beaconCx, 4.48, beaconCz);
+    root.add(model);
+    cupolaFallback.removeFromParent();
+  });
   kit.addAO(beaconCx, beaconCz, 3.2, 3.2, 0.025, 0.72);
 
   // Slowly sweeping warm amber beacon lens + faint dual beam cones (markDynamic!)
@@ -199,36 +248,121 @@ export function buildWharf(kit: TownKit): void {
   // Stacked wooden lobster traps perch (-24.1..-22.9, -22.2..-21.0, y 0..0.78)
   const trapWood = std({ color: 0x7c5b3e, roughness: 0.86 });
   const trapMesh = std({ color: 0x3a4a3f, roughness: 0.92 });
+  const trapStackFallback = new THREE.Group();
+  root.add(trapStackFallback);
+  kit.markDynamic(trapStackFallback);
   for (let i = 0; i < 2; i++) {
     const ty = 0.19 + i * 0.39;
-    addBox(root, 1.18, 0.36, 1.18, -23.5, ty, -21.6, trapMesh);
+    addBox(trapStackFallback, 1.18, 0.36, 1.18, -23.5, ty, -21.6, trapMesh);
     // Corner wood slat rails
     for (const dx of [-0.54, 0.54]) {
       for (const dz of [-0.54, 0.54]) {
-        addBox(root, 0.09, 0.38, 0.09, -23.5 + dx, ty, -21.6 + dz, trapWood, false);
+        addBox(trapStackFallback, 0.09, 0.38, 0.09, -23.5 + dx, ty, -21.6 + dz, trapWood, false);
       }
     }
-    addBox(root, 1.2, 0.05, 1.2, -23.5, ty + 0.17, -21.6, trapWood, false);
+    addBox(trapStackFallback, 1.2, 0.05, 1.2, -23.5, ty + 0.17, -21.6, trapWood, false);
   }
-  // Bright red/white lobster buoys resting beside the traps
-  addCyl(root, 0.07, 0.09, 0.24, -22.8, 0.12, -20.8, beaconRed, 7, false);
-  addCyl(root, 0.07, 0.09, 0.24, -22.65, 0.12, -20.6, d.whitePaint, 7, false);
+  void kit.loadBobModel('lobster_trap_stack', 'lobster_trap_stack').then((model) => {
+    if (!model) return;
+    model.position.set(-23.5, 0, -21.6);
+    root.add(model);
+    trapStackFallback.removeFromParent();
+  });
+
+  // Bright red/white lobster buoys resting beside the traps (+ optional yellow cluster by Fish Shop curb)
+  const buoyFallback = new THREE.Group();
+  root.add(buoyFallback);
+  kit.markDynamic(buoyFallback);
+  addCyl(buoyFallback, 0.07, 0.09, 0.24, -22.8, 0.12, -20.8, beaconRed, 7, false);
+  addCyl(buoyFallback, 0.07, 0.09, 0.24, -22.65, 0.12, -20.6, d.whitePaint, 7, false);
+  void Promise.all([
+    kit.loadBobModel('lobster_buoy_red', 'lobster_buoy'),
+    kit.loadBobModel('lobster_buoy_white', 'lobster_buoy'),
+  ]).then(([redModel, whiteModel]) => {
+    if (!redModel || !whiteModel) return;
+    redModel.position.set(-22.8, 0.02, -20.8);
+    redModel.rotation.y = 0.5;
+    whiteModel.position.set(-22.65, 0.02, -20.6);
+    whiteModel.rotation.y = 1.9;
+    root.add(redModel, whiteModel);
+    buoyFallback.removeFromParent();
+  });
   kit.addAO(-23.5, -21.6, 1.5, 1.5, 0.025, 0.65);
+
+  // Optional Layer 2 wharf immersion props (gated behind detailGroup: hidden on low quality)
+  void kit.loadBobModel('lobster_buoy_yellow', 'lobster_buoy').then((model) => {
+    if (!model) return;
+    const b1 = model.clone();
+    b1.position.set(16.05, 0.02, -21.45);
+    b1.rotation.y = 0.7;
+    const b2 = model.clone();
+    b2.position.set(16.28, 0.02, -21.65);
+    b2.rotation.y = 2.4;
+    kit.detailGroup.add(b1, b2);
+  });
+  void kit.loadBobModel('wharf_life_ring', 'wharf_life_ring').then((model) => {
+    if (!model) return;
+    // Fish Shop walkway east post (+Z face facing street/camera)
+    const shopRing = model.clone();
+    shopRing.position.set(15.81, 1.55, -17.34);
+    shopRing.rotation.y = -Math.PI / 2;
+    // West Pier canopy SE post (+X face)
+    const pierRing = model.clone();
+    pierRing.position.set(-26.3, 1.55, -20.49);
+    kit.detailGroup.add(shopRing, pierRing);
+  });
+  void kit.loadBobModel('anchor_and_chain', 'anchor_and_chain').then((model) => {
+    if (!model) return;
+    const pierAnchor = model.clone();
+    pierAnchor.position.set(-28.75, 0.02, -22.2);
+    pierAnchor.rotation.y = -0.5;
+    const shopAnchor = model.clone();
+    shopAnchor.position.set(16.85, 0.02, -22.55);
+    shopAnchor.rotation.y = 0.8;
+    kit.detailGroup.add(pierAnchor, shopAnchor);
+  });
+  void kit.loadBobModel('rope_coil_and_net', 'rope_coil_and_net').then((model) => {
+    if (!model) return;
+    const shopRope = model.clone();
+    shopRope.position.set(10.2, 0.02, -23.0);
+    shopRope.rotation.y = 1.2;
+    const pierRope = model.clone();
+    pierRope.position.set(-25.4, 0.02, -22.6);
+    pierRope.rotation.y = -0.4;
+    kit.detailGroup.add(shopRope, pierRope);
+  });
+  void kit.loadBobModel('wharf_ladder', 'wharf_ladder').then((model) => {
+    if (!model) return;
+    model.position.set(-22.42, -1.12, -19.2);
+    kit.detailGroup.add(model);
+  });
+  void kit.loadBobModel('wharf_winch', 'wharf_winch').then((model) => {
+    if (!model) return;
+    model.position.set(16.7, 0.02, -23.05);
+    kit.detailGroup.add(model);
+  });
 
   // Moored wooden lobster dory floating in open harbour water (-20.8, -0.35, -20.8)
   const dory = new THREE.Group();
   dory.position.set(-20.8, -0.35, -20.8);
   dory.rotation.y = 0.28;
-  addBox(dory, 1.35, 0.22, 3.2, 0, 0.1, 0, d.whiteSiding);
-  addBox(dory, 0.14, 0.36, 3.1, -0.62, 0.26, 0, d.tealCanvas, false);
-  addBox(dory, 0.14, 0.36, 3.1, 0.62, 0.26, 0, d.tealCanvas, false);
-  addBox(dory, 1.36, 0.36, 0.16, 0, 0.26, -1.5, d.tealCanvas, false);
-  addBox(dory, 1.36, 0.36, 0.16, 0, 0.26, 1.5, d.tealCanvas, false);
-  addBox(dory, 1.2, 0.08, 0.34, 0, 0.3, -0.5, mats.deck, false);
-  addBox(dory, 1.2, 0.08, 0.34, 0, 0.3, 0.55, mats.deck, false);
-  addBox(dory, 0.52, 0.38, 0.6, 0.05, 0.44, -0.05, trapWood, false);
+  const doryFallback = new THREE.Group();
+  dory.add(doryFallback);
+  addBox(doryFallback, 1.35, 0.22, 3.2, 0, 0.1, 0, d.whiteSiding);
+  addBox(doryFallback, 0.14, 0.36, 3.1, -0.62, 0.26, 0, d.tealCanvas, false);
+  addBox(doryFallback, 0.14, 0.36, 3.1, 0.62, 0.26, 0, d.tealCanvas, false);
+  addBox(doryFallback, 1.36, 0.36, 0.16, 0, 0.26, -1.5, d.tealCanvas, false);
+  addBox(doryFallback, 1.36, 0.36, 0.16, 0, 0.26, 1.5, d.tealCanvas, false);
+  addBox(doryFallback, 1.2, 0.08, 0.34, 0, 0.3, -0.5, mats.deck, false);
+  addBox(doryFallback, 1.2, 0.08, 0.34, 0, 0.3, 0.55, mats.deck, false);
+  addBox(doryFallback, 0.52, 0.38, 0.6, 0.05, 0.44, -0.05, trapWood, false);
   root.add(dory);
   kit.markDynamic(dory);
+  void kit.loadBobModel('lobster_dory', 'lobster_dory').then((model) => {
+    if (!model) return;
+    doryFallback.removeFromParent();
+    dory.add(model);
+  });
 
   // Single allocation-free per-frame update for sweeping beacon & rocking dory
   kit.onUpdate((state, time) => {

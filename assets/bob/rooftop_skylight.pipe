@@ -1,0 +1,20 @@
+# Flashed mullioned rooftop skylight — Layer 7 (1.30 x 1.05 m)
+
+curb_metal = join([
+  box(1.32, 1.08, 0.18, z0=0.0) | bevel(vertical, 0.02, segs=1),
+  box(1.42, 1.18, 0.05, z0=0.0),
+  # Mullion cross-grid framing glass panes
+  box(0.05, 1.06, 0.06, at=(0.0, 0.0, 0.20)),
+  box(1.30, 0.05, 0.06, at=(0.0, 0.0, 0.20)),
+]) | mat("steel", color="#2c323b", roughness=0.48, metallic=0.72)
+
+glass_pane = box(1.20, 0.96, 0.045, z0=0.165)
+  | mat("glass", color="#7ca0b2", roughness=0.10, metallic=0.22)
+
+assert grounded(curb_metal, 0)
+group("rooftop_skylight", ["curb_metal", "glass_pane"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.0, -2.2, 2.2), look=(0, 0, 0.12), color="#ffc27a", power=220, size=1.1)
+camera((2.1, -2.2, 1.45), (0, 0, 0.10), fov=36)
+render(size=(520, 400), spp=48, ground=true)

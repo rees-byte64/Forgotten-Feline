@@ -1,0 +1,36 @@
+# Billowing hanging laundry garment with clothespins — Layer 7
+# Origin (0,0,0) sits on the clothesline cord, garment hangs downward (-Z -> glTF -Y)!
+# Modes: "shirt" | "jeans" | "sheet"
+mode = "shirt"
+cloth_col = "#b84a3a"
+
+_shirt = join([
+  # Torso hanging below cord with wind billow curve (+Y)
+  box(0.46, 0.036, 0.52, rot=(10, 0, 0), at=(0.0, 0.04, -0.27)),
+  # Sleeves splayed slightly
+  box(0.18, 0.034, 0.24, rot=(10, 26, 0), at=(-0.27, 0.04, -0.14)),
+  box(0.18, 0.034, 0.24, rot=(10, -26, 0), at=( 0.27, 0.04, -0.14)),
+])
+
+_jeans = join([
+  box(0.36, 0.036, 0.22, rot=(8, 0, 0), at=(0.0, 0.02, -0.12)),
+  box(0.15, 0.036, 0.52, rot=(10, 4, 0), at=(-0.10, 0.05, -0.45)),
+  box(0.15, 0.036, 0.52, rot=(10, -4, 0), at=( 0.10, 0.05, -0.45)),
+])
+
+_sheet = box(0.76, 0.032, 0.58, rot=(12, 0, 0), at=(0.0, 0.06, -0.30))
+
+_g_a = _jeans if mode == "jeans" else _sheet
+garment = (_shirt if mode == "shirt" else _g_a) | mat("fabric", color=cloth_col, roughness=0.92)
+
+_px = 0.14 if mode != "sheet" else 0.26
+pins = join([
+  box(0.032, 0.068, 0.095, at=(-sx * _px, 0.016, -0.032)) for sx in (-1, 1)
+]) | mat("wood", color="#c9a870", roughness=0.84)
+
+group("clothesline_garment", ["garment", "pins"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.2, -1.4, 0.4), look=(0, 0, -0.3), color="#ffc27a", power=110, size=0.8)
+camera((1.15, -1.35, -0.05), (0, 0, -0.30), fov=38)
+render(size=(420, 440), spp=48, ground=false)

@@ -1,0 +1,35 @@
+# Commercial Front-Load Washer — Layer 6 Laundromat
+# Footprint: 0.80 x 0.80 x 0.95 m, front faces +X, flat Formica perch top Z = 0.95 m exact
+
+cabinet = join([
+  box(0.76, 0.76, 0.90, z0=0.0) | bevel(vertical, 0.02, segs=1),
+  # Soap dispenser drawer outline on upper +X face
+  box(0.03, 0.22, 0.12, at=(0.38, -0.22, 0.78)),
+]) | mat("plastic", color="#4c6b5a", roughness=0.44)
+
+top_formica = join([
+  box(0.80, 0.80, 0.055, z0=0.895),
+  # Low rear dial control strip along -X back edge (leaves front top flat for cat perch)
+  box(0.11, 0.76, 0.09, z0=0.94, at=(-0.34, 0.0, 0.0)),
+]) | mat("ceramic", color="#cfc6b4", roughness=0.38)
+
+chrome_trim = join([
+  # Recessed circular porthole bezel on +X face
+  pipe(0.24, 0.18, 0.055, rot=(0, 90, 0), at=(0.39, 0.0, 0.48), segs=16),
+  box(0.04, 0.032, 0.14, at=(0.415, 0.21, 0.48)),
+  # Soap pull & rear rotary dials
+  box(0.03, 0.12, 0.03, at=(0.40, -0.22, 0.78)),
+  cyl(0.026, 0.035, axis=x, at=(-0.275, -0.18, 0.985), segs=8),
+  cyl(0.026, 0.035, axis=x, at=(-0.275,  0.14, 0.985), segs=8),
+]) | mat("steel", color="#c4ccd4", roughness=0.25, metallic=0.84)
+
+porthole_glass = cyl(0.185, 0.028, axis=x, at=(0.388, 0.0, 0.48), segs=16)
+  | mat("glass", color="#1b2630", roughness=0.10, metallic=0.30)
+
+assert grounded(cabinet, 0)
+group("interior_washer", ["cabinet", "top_formica", "chrome_trim", "porthole_glass"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -1.6, 1.8), look=(0, 0, 0.50), color="#ffc27a", power=190, size=1.0)
+camera((1.65, -1.55, 1.15), (0, 0, 0.48), fov=38)
+render(size=(420, 420), spp=48, ground=true)

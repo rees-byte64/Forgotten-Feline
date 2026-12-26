@@ -514,6 +514,8 @@ interface InteriorMats {
   rugRed: THREE.MeshStandardMaterial;
   rugTrim: THREE.MeshStandardMaterial;
   lampShade: THREE.MeshStandardMaterial;
+  emberGlow: THREE.MeshStandardMaterial;
+  bankerGlass: THREE.MeshStandardMaterial;
   books: THREE.MeshStandardMaterial[];
   frame: THREE.MeshStandardMaterial;
   art: THREE.MeshBasicMaterial;
@@ -527,6 +529,30 @@ interface InteriorMats {
 }
 
 const cache = new WeakMap<TownKit, InteriorMats>();
+const bobModelCache = new WeakMap<TownKit, Map<string, Promise<THREE.Group | null>>>();
+
+function loadInteriorModel(kit: TownKit, name: string, groupName = name): Promise<THREE.Group | null> {
+  let map = bobModelCache.get(kit);
+  if (!map) {
+    map = new Map();
+    bobModelCache.set(kit, map);
+  }
+  const key = `${name}:${groupName}`;
+  let p = map.get(key);
+  if (!p) {
+    p = kit.loadBobModel(name, groupName);
+    map.set(key, p);
+  }
+  return p;
+}
+
+function swapPartMat(obj: THREE.Object3D, partName: string, mat: THREE.Material, castShadow = false): void {
+  const part = obj.getObjectByName(partName);
+  if (part instanceof THREE.Mesh) {
+    part.material = mat;
+    part.castShadow = castShadow;
+  }
+}
 
 function interiorMats(kit: TownKit): InteriorMats {
   const hit = cache.get(kit);
@@ -550,6 +576,8 @@ function interiorMats(kit: TownKit): InteriorMats {
     rugRed: std({ color: 0x7a3a2e, roughness: 1 }),
     rugTrim: std({ color: 0xc9a46a, roughness: 1 }),
     lampShade: std({ color: 0xffe2b0, emissive: 0xffc98a, emissiveIntensity: 1.6, roughness: 0.6 }),
+    emberGlow: std({ color: 0xff8a30, emissive: 0xff5a18, emissiveIntensity: 2.2, roughness: 0.4 }),
+    bankerGlass: std({ color: 0x3da86a, emissive: 0x268f52, emissiveIntensity: 1.5, roughness: 0.35 }),
     books: bookColors.map((color) => std({ color, roughness: 0.85 })),
     frame: std({ color: 0x2f2118, roughness: 0.7 }),
     art: trackMat(new THREE.MeshBasicMaterial({ map: artAtlasTexture(kit), color: 0xd8d0c4 })),
@@ -635,19 +663,30 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, p.h, d, cx, p.h / 2, cz, m.appliance);
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, p.h, d, cx, p.h / 2, cz, m.appliance);
     // Door seam and handles on the camera-facing (+Z) face
-    kit.addBox(g, w * 0.96, 0.025, 0.02, cx, p.h * 0.66, p.maxZ + 0.01, m.castIron, false, false);
-    for (const hy of [p.h * 0.8, p.h * 0.5]) kit.addBox(g, 0.03, 0.28, 0.03, p.maxX - 0.1, hy, p.maxZ + 0.03, m.castIron, false, false);
+    kit.addBox(fallback, w * 0.96, 0.025, 0.02, cx, p.h * 0.66, p.maxZ + 0.01, m.castIron, false, false);
+    for (const hy of [p.h * 0.8, p.h * 0.5]) kit.addBox(fallback, 0.03, 0.28, 0.03, p.maxX - 0.1, hy, p.maxZ + 0.03, m.castIron, false, false);
     // Rounded rubber feet and a coil of dust behind: just the top-edge trim
-    kit.addBox(g, w + 0.02, 0.03, d + 0.02, cx, p.h + 0.015, cz, m.appliance, false, false);
+    kit.addBox(fallback, w + 0.02, 0.03, d + 0.02, cx, p.h + 0.015, cz, m.appliance, false, false);
     // Magnets and a shopping list
-    kit.addBox(g, 0.16, 0.2, 0.005, cx - 0.1, p.h * 0.84, p.maxZ + 0.016, m.counterTop, false, false);
-    kit.addBox(g, 0.035, 0.035, 0.012, cx - 0.1, p.h * 0.84 + 0.1, p.maxZ + 0.02, m.upholstery, false, false);
-    kit.addBox(g, 0.12, 0.12, 0.005, cx + 0.12, p.h * 0.78, p.maxZ + 0.016, m.slicker, false, false);
+    kit.addBox(fallback, 0.16, 0.2, 0.005, cx - 0.1, p.h * 0.84, p.maxZ + 0.016, m.counterTop, false, false);
+    kit.addBox(fallback, 0.035, 0.035, 0.012, cx - 0.1, p.h * 0.84 + 0.1, p.maxZ + 0.02, m.upholstery, false, false);
+    kit.addBox(fallback, 0.12, 0.12, 0.005, cx + 0.12, p.h * 0.78, p.maxZ + 0.016, m.slicker, false, false);
     // A cat-food-shaped gap on top: tins and a jar of buttons
-    kit.addCyl(g, 0.045, 0.045, 0.1, cx - 0.15, p.h + 0.08, cz, m.counterTop, 8, false);
-    kit.addCyl(g, 0.06, 0.06, 0.16, cx + 0.12, p.h + 0.11, cz, m.wood, 8, false);
+    kit.addCyl(fallback, 0.045, 0.045, 0.1, cx - 0.15, p.h + 0.08, cz, m.counterTop, 8, false);
+    kit.addCyl(fallback, 0.06, 0.06, 0.16, cx + 0.12, p.h + 0.11, cz, m.wood, 8, false);
+    void loadInteriorModel(kit, 'interior_fridge').then((model) => {
+      if (!model) return;
+      const obj = model.clone(true);
+      obj.position.set(cx, 0, cz);
+      obj.scale.set(w / 0.7, p.h / 1.7, d / 0.7);
+      g.add(obj);
+      fallback.removeFromParent();
+    });
   },
 
   counter(kit, g, p, m) {
@@ -655,39 +694,65 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, p.h - 0.05, d, cx, (p.h - 0.05) / 2, cz, m.wood);
-    kit.addBox(g, w + 0.04, 0.05, d + 0.04, cx, p.h - 0.025, cz, m.counterTop, false);
+    const isPolice = p.id.startsWith('police-');
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, p.h - 0.05, d, cx, (p.h - 0.05) / 2, cz, m.wood);
+    kit.addBox(fallback, w + 0.04, 0.05, d + 0.04, cx, p.h - 0.025, cz, m.counterTop, false);
     // Toe-kick shadow and cabinet door panels with knobs
-    kit.addBox(g, w, 0.1, 0.02, cx, 0.05, p.maxZ - 0.01, m.darkWood, false, false);
+    kit.addBox(fallback, w, 0.1, 0.02, cx, 0.05, p.maxZ - 0.01, m.darkWood, false, false);
     for (let x = p.minX + 0.55; x < p.maxX - 0.2; x += 0.55) {
-      kit.addBox(g, 0.015, p.h - 0.25, 0.02, x, (p.h - 0.05) / 2 + 0.04, p.maxZ + 0.01, m.darkWood, false, false);
-      kit.addBox(g, 0.03, 0.03, 0.03, x - 0.07, p.h - 0.2, p.maxZ + 0.025, m.castIron, false, false);
-      kit.addBox(g, 0.03, 0.03, 0.03, x + 0.07, p.h - 0.2, p.maxZ + 0.025, m.castIron, false, false);
+      kit.addBox(fallback, 0.015, p.h - 0.25, 0.02, x, (p.h - 0.05) / 2 + 0.04, p.maxZ + 0.01, m.darkWood, false, false);
+      kit.addBox(fallback, 0.03, 0.03, 0.03, x - 0.07, p.h - 0.2, p.maxZ + 0.025, m.castIron, false, false);
+      kit.addBox(fallback, 0.03, 0.03, 0.03, x + 0.07, p.h - 0.2, p.maxZ + 0.025, m.castIron, false, false);
     }
     // Sink beneath the window: basin, tap and a draining board
     const sx = p.minX + 0.55;
-    kit.addBox(g, 0.55, 0.03, 0.34, sx, p.h + 0.005, cz - 0.02, m.castIron, false, false);
-    kit.addBox(g, 0.04, 0.24, 0.04, sx, p.h + 0.12, p.minZ + 0.08, m.appliance, false, false);
-    kit.addBox(g, 0.04, 0.04, 0.14, sx, p.h + 0.23, p.minZ + 0.14, m.appliance, false, false);
+    kit.addBox(fallback, 0.55, 0.03, 0.34, sx, p.h + 0.005, cz - 0.02, m.castIron, false, false);
+    kit.addBox(fallback, 0.04, 0.24, 0.04, sx, p.h + 0.12, p.minZ + 0.08, m.appliance, false, false);
+    kit.addBox(fallback, 0.04, 0.04, 0.14, sx, p.h + 0.23, p.minZ + 0.14, m.appliance, false, false);
     // Dish rack with plates, a bread bin and a pair of mugs on the right-hand end
-    kit.addBox(g, 0.42, 0.04, 0.26, p.maxX - 0.3, p.h + 0.02, cz - 0.05, m.darkWood, false, false);
-    for (let i = 0; i < 4; i++) kit.addBox(g, 0.012, 0.2, 0.2, p.maxX - 0.46 + i * 0.1, p.h + 0.14, cz - 0.05, m.counterTop, false, false);
-    kit.addBox(g, 0.3, 0.17, 0.2, p.minX + 1.1, p.h + 0.085, p.minZ + 0.14, m.slicker, false, false);
-    for (const mx of [p.maxX - 0.08, p.maxX - 0.18]) kit.addCyl(g, 0.035, 0.032, 0.08, mx, p.h + 0.04, p.maxZ - 0.1, m.upholstery, 8, false);
-    // Utensil rail with hanging pots (against the street wall, high and clear of the cat)
+    kit.addBox(fallback, 0.42, 0.04, 0.26, p.maxX - 0.3, p.h + 0.02, cz - 0.05, m.darkWood, false, false);
+    for (let i = 0; i < 4; i++) kit.addBox(fallback, 0.012, 0.2, 0.2, p.maxX - 0.46 + i * 0.1, p.h + 0.14, cz - 0.05, m.counterTop, false, false);
+    kit.addBox(fallback, 0.3, 0.17, 0.2, p.minX + 1.1, p.h + 0.085, p.minZ + 0.14, m.slicker, false, false);
+    for (const mx of [p.maxX - 0.08, p.maxX - 0.18]) kit.addCyl(fallback, 0.035, 0.032, 0.08, mx, p.h + 0.04, p.maxZ - 0.1, m.upholstery, 8, false);
+    // Keep upper wall utensil rail and upper cabinets on g for non-police counters
+    const wallHost = isPolice ? fallback : g;
     const railX = p.minX + 0.9;
-    kit.addBox(g, 0.9, 0.025, 0.04, railX, 1.62, p.minZ + 0.06, m.castIron, false, false);
+    kit.addBox(wallHost, 0.9, 0.025, 0.04, railX, 1.62, p.minZ + 0.06, m.castIron, false, false);
     for (let i = 0; i < 3; i++) {
       const px = railX - 0.3 + i * 0.3;
-      kit.addBox(g, 0.012, 0.1, 0.012, px, 1.56, p.minZ + 0.06, m.castIron, false, false);
-      kit.addCyl(g, 0.075, 0.065, 0.1 + i * 0.03, px, 1.44 - i * 0.015, p.minZ + 0.1, i === 1 ? m.counterTop : m.castIron, 10, false);
+      kit.addBox(wallHost, 0.012, 0.1, 0.012, px, 1.56, p.minZ + 0.06, m.castIron, false, false);
+      kit.addCyl(wallHost, 0.075, 0.065, 0.1 + i * 0.03, px, 1.44 - i * 0.015, p.minZ + 0.1, i === 1 ? m.counterTop : m.castIron, 10, false);
     }
     // Upper cabinets sit right of the window, over the door
-    kit.addBox(g, 1.15, 0.62, 0.34, p.maxX - 0.6, 1.85, p.minZ + 0.17, m.wood);
-    kit.addBox(g, 0.015, 0.5, 0.02, p.maxX - 0.6, 1.85, p.minZ + 0.35, m.darkWood, false, false);
-    for (const kx of [p.maxX - 0.66, p.maxX - 0.54]) kit.addBox(g, 0.03, 0.06, 0.03, kx, 1.7, p.minZ + 0.37, m.castIron, false, false);
+    kit.addBox(wallHost, 1.15, 0.62, 0.34, p.maxX - 0.6, 1.85, p.minZ + 0.17, m.wood);
+    kit.addBox(wallHost, 0.015, 0.5, 0.02, p.maxX - 0.6, 1.85, p.minZ + 0.35, m.darkWood, false, false);
+    for (const kx of [p.maxX - 0.66, p.maxX - 0.54]) kit.addBox(wallHost, 0.03, 0.06, 0.03, kx, 1.7, p.minZ + 0.37, m.castIron, false, false);
     // Hanging tea towel on the cabinet door
-    kit.addBox(g, 0.2, 0.3, 0.01, p.maxX - 0.22, 1.62, p.minZ + 0.36, m.gingham, false, false);
+    kit.addBox(wallHost, 0.2, 0.3, 0.01, p.maxX - 0.22, 1.62, p.minZ + 0.36, m.gingham, false, false);
+
+    if (isPolice) {
+      void loadInteriorModel(kit, 'interior_police_counter').then((model) => {
+        if (!model) return;
+        const obj = model.clone(true);
+        obj.position.set(cx, 0, cz);
+        obj.scale.set(w / 4.4, p.h / 0.88, d / 0.85);
+        swapPartMat(obj, 'lamp_glow', m.bankerGlass);
+        g.add(obj);
+        fallback.removeFromParent();
+      });
+    } else {
+      void loadInteriorModel(kit, 'interior_sink_cabinet').then((model) => {
+        if (!model) return;
+        const obj = model.clone(true);
+        obj.position.set(cx, 0, cz);
+        obj.scale.set(w / 2.15, p.h / 0.9, d / 0.65);
+        g.add(obj);
+        fallback.removeFromParent();
+      });
+    }
   },
 
   stove(kit, g, p, m) {
@@ -695,22 +760,34 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, p.h, d, cx, p.h / 2, cz, m.castIron);
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, p.h, d, cx, p.h / 2, cz, m.castIron);
     // Hob plate, door with a handle on the camera-facing +X face, ash drawer
-    kit.addBox(g, w * 0.92, 0.03, d * 0.92, cx, p.h + 0.015, cz, m.darkWood, false, false);
-    kit.addBox(g, 0.03, p.h * 0.5, d * 0.6, p.maxX + 0.015, p.h * 0.55, cz, m.darkWood, false, false);
-    kit.addBox(g, 0.04, 0.04, 0.16, p.maxX + 0.04, p.h * 0.6, cz, m.appliance, false, false);
-    kit.addBox(g, 0.03, 0.09, d * 0.7, p.maxX + 0.015, p.h * 0.16, cz, m.darkWood, false, false);
+    kit.addBox(fallback, w * 0.92, 0.03, d * 0.92, cx, p.h + 0.015, cz, m.darkWood, false, false);
+    kit.addBox(fallback, 0.03, p.h * 0.5, d * 0.6, p.maxX + 0.015, p.h * 0.55, cz, m.darkWood, false, false);
+    kit.addBox(fallback, 0.04, 0.04, 0.16, p.maxX + 0.04, p.h * 0.6, cz, m.appliance, false, false);
+    kit.addBox(fallback, 0.03, 0.09, d * 0.7, p.maxX + 0.015, p.h * 0.16, cz, m.darkWood, false, false);
     // Stovepipe up the wall with a heat-shield collar
-    kit.addCyl(g, 0.07, 0.07, 3.0, p.minX + 0.2, p.h + 1.5, cz, m.castIron, 10, false);
-    kit.addCyl(g, 0.12, 0.12, 0.05, p.minX + 0.2, p.h + 0.9, cz, m.castIron, 10, false);
+    kit.addCyl(fallback, 0.07, 0.07, 3.0, p.minX + 0.2, p.h + 1.5, cz, m.castIron, 10, false);
+    kit.addCyl(fallback, 0.12, 0.12, 0.05, p.minX + 0.2, p.h + 0.9, cz, m.castIron, 10, false);
     // Kettle on the hob: body, lid knob, spout and handle
     const kx = cx + 0.04;
-    kit.addCyl(g, 0.085, 0.1, 0.16, kx, p.h + 0.11, cz, m.appliance, 12, false);
-    kit.addCyl(g, 0.045, 0.085, 0.04, kx, p.h + 0.21, cz, m.appliance, 12, false);
-    kit.addBox(g, 0.03, 0.03, 0.03, kx, p.h + 0.24, cz, m.castIron, false, false);
-    kit.addBox(g, 0.1, 0.025, 0.03, kx + 0.12, p.h + 0.15, cz, m.appliance, false, false);
-    kit.addBox(g, 0.02, 0.02, 0.2, kx, p.h + 0.27, cz, m.castIron, false, false);
+    kit.addCyl(fallback, 0.085, 0.1, 0.16, kx, p.h + 0.11, cz, m.appliance, 12, false);
+    kit.addCyl(fallback, 0.045, 0.085, 0.04, kx, p.h + 0.21, cz, m.appliance, 12, false);
+    kit.addBox(fallback, 0.03, 0.03, 0.03, kx, p.h + 0.24, cz, m.castIron, false, false);
+    kit.addBox(fallback, 0.1, 0.025, 0.03, kx + 0.12, p.h + 0.15, cz, m.appliance, false, false);
+    kit.addBox(fallback, 0.02, 0.02, 0.2, kx, p.h + 0.27, cz, m.castIron, false, false);
+    void loadInteriorModel(kit, 'interior_wood_stove').then((model) => {
+      if (!model) return;
+      const obj = model.clone(true);
+      obj.position.set(cx, 0, cz);
+      obj.scale.set(w / 0.62, p.h / 0.85, d / 0.72);
+      swapPartMat(obj, 'ember_glow', m.emberGlow);
+      g.add(obj);
+      fallback.removeFromParent();
+    });
   },
 
   woodbox(kit, g, p, m) {
@@ -718,35 +795,61 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
     // Slatted crate, stacked birch logs standing in it
-    kit.addBox(g, w, p.h * 0.6, d, cx, p.h * 0.3, cz, m.wood, false);
-    kit.addBox(g, w * 0.92, 0.03, d * 0.92, cx, p.h * 0.6 + 0.01, cz, m.darkWood, false, false);
+    kit.addBox(fallback, w, p.h * 0.6, d, cx, p.h * 0.3, cz, m.wood, false);
+    kit.addBox(fallback, w * 0.92, 0.03, d * 0.92, cx, p.h * 0.6 + 0.01, cz, m.darkWood, false, false);
     for (let i = 0; i < 4; i++) {
       for (let j = 0; j < 2; j++) {
-        kit.addCyl(g, 0.055, 0.055, 0.34 + (i % 2) * 0.05, p.minX + 0.12 + j * 0.15, p.h * 0.6 + 0.17, p.minZ + 0.14 + i * 0.2, i % 2 ? m.counterTop : m.wood, 7, false);
+        kit.addCyl(fallback, 0.055, 0.055, 0.34 + (i % 2) * 0.05, p.minX + 0.12 + j * 0.15, p.h * 0.6 + 0.17, p.minZ + 0.14 + i * 0.2, i % 2 ? m.counterTop : m.wood, 7, false);
       }
     }
+    void loadInteriorModel(kit, 'interior_woodbox').then((model) => {
+      if (!model) return;
+      const obj = model.clone(true);
+      obj.position.set(cx, 0, cz);
+      obj.scale.set(w / 0.5, 1, d / 0.9);
+      g.add(obj);
+      fallback.removeFromParent();
+    });
   },
 
   bucket(kit, g, p, m) {
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addCyl(g, 0.17, 0.13, p.h, cx, p.h / 2, cz, m.castIron, 12);
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addCyl(fallback, 0.17, 0.13, p.h, cx, p.h / 2, cz, m.castIron, 12);
     // Water level catching the lamp
-    kit.addCyl(g, 0.155, 0.155, 0.01, cx, p.h - 0.07, cz, kit.mats.darkGlass, 12, false);
-    kit.addBox(g, 0.34, 0.015, 0.015, cx, p.h + 0.12, cz, m.castIron, false, false);
+    kit.addCyl(fallback, 0.155, 0.155, 0.01, cx, p.h - 0.07, cz, kit.mats.darkGlass, 12, false);
+    kit.addBox(fallback, 0.34, 0.015, 0.015, cx, p.h + 0.12, cz, m.castIron, false, false);
+    void loadInteriorModel(kit, 'interior_bucket').then((model) => {
+      if (!model) return;
+      const obj = model.clone(true);
+      obj.position.set(cx, 0, cz);
+      obj.scale.set(1, p.h / 0.3, 1);
+      g.add(obj);
+      fallback.removeFromParent();
+    });
   },
 
   bookshelf(kit, g, p, m) {
     const d = p.maxZ - p.minZ;
     const cz = (p.minZ + p.maxZ) / 2;
     const depth = p.maxX - p.minX;
-    kit.addBox(g, 0.04, p.h, d, p.minX + 0.02, p.h / 2, cz, m.darkWood);
-    for (const sz of [p.minZ + 0.02, p.maxZ - 0.02]) kit.addBox(g, depth, p.h, 0.04, (p.minX + p.maxX) / 2, p.h / 2, sz, m.darkWood);
+    const isPolice = p.id === 'police-bookshelf';
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, 0.04, p.h, d, p.minX + 0.02, p.h / 2, cz, m.darkWood);
+    for (const sz of [p.minZ + 0.02, p.maxZ - 0.02]) kit.addBox(fallback, depth, p.h, 0.04, (p.minX + p.maxX) / 2, p.h / 2, sz, m.darkWood);
     const rows = 4;
     for (let r = 0; r <= rows; r++) {
       const y = 0.04 + (r * (p.h - 0.08)) / rows;
-      kit.addBox(g, depth, 0.03, d, (p.minX + p.maxX) / 2, y, cz, m.wood, false);
+      kit.addBox(fallback, depth, 0.03, d, (p.minX + p.maxX) / 2, y, cz, m.wood, false);
       if (r === rows) break;
       // A deterministic row of book spines, with the odd gap and one leaning book
       let z = p.minZ + 0.08;
@@ -759,15 +862,34 @@ const FURNITURE: Record<string, Furniture> = {
           i++;
           continue;
         }
-        kit.addBox(g, depth - 0.1, bh, bw, p.minX + depth / 2, y + 0.015 + bh / 2, z + bw / 2, m.books[i % m.books.length], false, false);
+        kit.addBox(fallback, depth - 0.1, bh, bw, p.minX + depth / 2, y + 0.015 + bh / 2, z + bw / 2, m.books[i % m.books.length], false, false);
         z += bw + 0.012;
         i++;
       }
     }
     // Knick-knacks on top: a ship in a bottle and a stack of mail
-    kit.addBox(g, 0.12, 0.05, 0.3, p.minX + 0.2, p.h + 0.025, cz - 0.2, m.darkWood, false, false);
-    kit.addCyl(g, 0.045, 0.045, 0.16, p.minX + 0.2, p.h + 0.13, cz - 0.2, kit.mats.darkGlass, 8, false);
-    kit.addBox(g, 0.18, 0.07, 0.24, p.minX + 0.2, p.h + 0.035, cz + 0.28, m.counterTop, false, false);
+    kit.addBox(fallback, 0.12, 0.05, 0.3, p.minX + 0.2, p.h + 0.025, cz - 0.2, m.darkWood, false, false);
+    kit.addCyl(fallback, 0.045, 0.045, 0.16, p.minX + 0.2, p.h + 0.13, cz - 0.2, kit.mats.darkGlass, 8, false);
+    kit.addBox(fallback, 0.18, 0.07, 0.24, p.minX + 0.2, p.h + 0.035, cz + 0.28, m.counterTop, false, false);
+    if (isPolice) {
+      void loadInteriorModel(kit, 'interior_filing_cabinet').then((model) => {
+        if (!model) return;
+        const obj = model.clone(true);
+        obj.position.set((p.minX + p.maxX) / 2, 0, cz);
+        obj.scale.set(depth / 0.55, p.h / 1.6, d / 2.2);
+        g.add(obj);
+        fallback.removeFromParent();
+      });
+    } else {
+      void loadInteriorModel(kit, 'interior_bookshelf').then((model) => {
+        if (!model) return;
+        const obj = model.clone(true);
+        obj.position.set((p.minX + p.maxX) / 2, 0, cz);
+        obj.scale.set(depth / 0.42, p.h / 1.6, d / 1.35);
+        g.add(obj);
+        fallback.removeFromParent();
+      });
+    }
   },
 
   armchair(kit, g, p, m) {
@@ -775,14 +897,31 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, p.h, d, cx, p.h / 2, cz, m.upholstery);
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, p.h, d, cx, p.h / 2, cz, m.upholstery);
     // Low back against the +Z wall and arms (kept under 0.8 m so it never hides the cat)
-    kit.addBox(g, w, 0.4, 0.16, cx, p.h + 0.2, p.maxZ - 0.08, m.upholstery);
-    for (const ax of [p.minX + 0.07, p.maxX - 0.07]) kit.addBox(g, 0.14, 0.18, d - 0.16, ax, p.h + 0.09, cz - 0.08, m.upholstery, false);
+    kit.addBox(fallback, w, 0.4, 0.16, cx, p.h + 0.2, p.maxZ - 0.08, m.upholstery);
+    for (const ax of [p.minX + 0.07, p.maxX - 0.07]) kit.addBox(fallback, 0.14, 0.18, d - 0.16, ax, p.h + 0.09, cz - 0.08, m.upholstery, false);
     // Seat cushion, a gingham throw over one arm and four turned legs
-    kit.addBox(g, w - 0.3, 0.07, d - 0.34, cx, p.h + 0.035, cz - 0.06, m.upholstery, false);
-    kit.addBox(g, 0.16, 0.2, 0.42, p.minX + 0.07, p.h + 0.2, cz - 0.05, m.gingham, false, false);
-    for (const lx of [p.minX + 0.06, p.maxX - 0.06]) for (const lz of [p.minZ + 0.06, p.maxZ - 0.06]) kit.addBox(g, 0.05, 0.05, 0.05, lx, 0.025, lz, m.darkWood, false, false);
+    kit.addBox(fallback, w - 0.3, 0.07, d - 0.34, cx, p.h + 0.035, cz - 0.06, m.upholstery, false);
+    kit.addBox(fallback, 0.16, 0.2, 0.42, p.minX + 0.07, p.h + 0.2, cz - 0.05, m.gingham, false, false);
+    for (const lx of [p.minX + 0.06, p.maxX - 0.06]) for (const lz of [p.minZ + 0.06, p.maxZ - 0.06]) kit.addBox(fallback, 0.05, 0.05, 0.05, lx, 0.025, lz, m.darkWood, false, false);
+    void loadInteriorModel(kit, 'interior_armchair').then((model) => {
+      if (!model) return;
+      const obj = model.clone(true);
+      obj.position.set(cx, 0, cz);
+      if (p.against === '-x') {
+        obj.rotation.y = Math.PI / 2;
+        obj.scale.set(d / 0.88, p.h / 0.45, w / 0.84);
+      } else {
+        obj.rotation.y = p.against === '+z' ? Math.PI : 0;
+        obj.scale.set(w / 0.88, p.h / 0.45, d / 0.84);
+      }
+      g.add(obj);
+      fallback.removeFromParent();
+    });
   },
 
   table(kit, g, p, m) {
@@ -790,26 +929,51 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, 0.05, d, cx, p.h - 0.025, cz, m.wood);
+    const isPolice = p.id === 'police-desk';
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, 0.05, d, cx, p.h - 0.025, cz, m.wood);
     // Gingham cloth, draped a little over the edge
-    kit.addBox(g, w * 0.86, 0.012, d * 0.86, cx, p.h + 0.006, cz, m.gingham, false, false);
-    kit.addBox(g, w * 0.86, 0.1, 0.01, cx, p.h - 0.08, p.maxZ - 0.055, m.gingham, false, false);
+    kit.addBox(fallback, w * 0.86, 0.012, d * 0.86, cx, p.h + 0.006, cz, m.gingham, false, false);
+    kit.addBox(fallback, w * 0.86, 0.1, 0.01, cx, p.h - 0.08, p.maxZ - 0.055, m.gingham, false, false);
     for (const lx of [p.minX + 0.07, p.maxX - 0.07]) {
-      for (const lz of [p.minZ + 0.07, p.maxZ - 0.07]) kit.addBox(g, 0.06, p.h - 0.05, 0.06, lx, (p.h - 0.05) / 2, lz, m.darkWood, false);
+      for (const lz of [p.minZ + 0.07, p.maxZ - 0.07]) kit.addBox(fallback, 0.06, p.h - 0.05, 0.06, lx, (p.h - 0.05) / 2, lz, m.darkWood, false);
     }
     // Teapot, a cup, an oil lamp with a tiny flame, and an open newspaper
-    kit.addCyl(g, 0.09, 0.11, 0.14, cx - 0.1, p.h + 0.08, cz, m.counterTop, 10, false);
-    kit.addBox(g, 0.04, 0.04, 0.03, cx - 0.2, p.h + 0.12, cz, m.counterTop, false, false);
-    kit.addCyl(g, 0.04, 0.035, 0.07, cx + 0.2, p.h + 0.045, cz + 0.1, m.counterTop, 8, false);
-    kit.addCyl(g, 0.05, 0.06, 0.1, cx + 0.38, p.h + 0.06, cz - 0.1, kit.mats.darkGlass, 8, false);
-    kit.addCyl(g, 0.012, 0.012, 0.05, cx + 0.38, p.h + 0.14, cz - 0.1, m.lampShade, 5, false);
-    kit.addBox(g, 0.3, 0.008, 0.22, cx - 0.35, p.h + 0.016, cz + 0.16, m.counterTop, false, false);
+    kit.addCyl(fallback, 0.09, 0.11, 0.14, cx - 0.1, p.h + 0.08, cz, m.counterTop, 10, false);
+    kit.addBox(fallback, 0.04, 0.04, 0.03, cx - 0.2, p.h + 0.12, cz, m.counterTop, false, false);
+    kit.addCyl(fallback, 0.04, 0.035, 0.07, cx + 0.2, p.h + 0.045, cz + 0.1, m.counterTop, 8, false);
+    kit.addCyl(fallback, 0.05, 0.06, 0.1, cx + 0.38, p.h + 0.06, cz - 0.1, kit.mats.darkGlass, 8, false);
+    kit.addCyl(fallback, 0.012, 0.012, 0.05, cx + 0.38, p.h + 0.14, cz - 0.1, m.lampShade, 5, false);
+    kit.addBox(fallback, 0.3, 0.008, 0.22, cx - 0.35, p.h + 0.016, cz + 0.16, m.counterTop, false, false);
     // Two low chairs on the camera-facing side, backs on the far side of each seat
     for (const sx of [cx - 0.3, cx + 0.3]) {
-      kit.addBox(g, 0.4, 0.04, 0.4, sx, 0.45, p.maxZ + 0.32, m.wood, false);
-      for (const lx of [sx - 0.17, sx + 0.17]) for (const lz of [p.maxZ + 0.15, p.maxZ + 0.49]) kit.addBox(g, 0.04, 0.43, 0.04, lx, 0.215, lz, m.darkWood, false, false);
-      kit.addBox(g, 0.4, 0.34, 0.04, sx, 0.64, p.maxZ + 0.51, m.wood, false);
-      kit.addBox(g, 0.3, 0.03, 0.3, sx, 0.485, p.maxZ + 0.32, m.upholstery, false, false);
+      kit.addBox(fallback, 0.4, 0.04, 0.4, sx, 0.45, p.maxZ + 0.32, m.wood, false);
+      for (const lx of [sx - 0.17, sx + 0.17]) for (const lz of [p.maxZ + 0.15, p.maxZ + 0.49]) kit.addBox(fallback, 0.04, 0.43, 0.04, lx, 0.215, lz, m.darkWood, false, false);
+      kit.addBox(fallback, 0.4, 0.34, 0.04, sx, 0.64, p.maxZ + 0.51, m.wood, false);
+      kit.addBox(fallback, 0.3, 0.03, 0.3, sx, 0.485, p.maxZ + 0.32, m.upholstery, false, false);
+    }
+    if (isPolice) {
+      void loadInteriorModel(kit, 'interior_police_desk').then((model) => {
+        if (!model) return;
+        const obj = model.clone(true);
+        obj.position.set(cx, 0, cz);
+        obj.scale.set(w / 1.6, p.h / 0.76, d / 1.0);
+        swapPartMat(obj, 'lamp_glow', m.bankerGlass);
+        g.add(obj);
+        fallback.removeFromParent();
+      });
+    } else {
+      void loadInteriorModel(kit, 'interior_dining_table').then((model) => {
+        if (!model) return;
+        const obj = model.clone(true);
+        obj.position.set(cx, 0, cz);
+        obj.scale.set(w / 1.2, p.h / 0.75, d / 0.84);
+        swapPartMat(obj, 'lamp_glow', m.lampShade);
+        g.add(obj);
+        fallback.removeFromParent();
+      });
     }
   },
 
@@ -835,16 +999,28 @@ const FURNITURE: Record<string, Furniture> = {
   lamp(kit, g, p, m) {
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addCyl(g, 0.12, 0.14, 0.04, cx, 0.02, cz, m.castIron, 10, false);
-    kit.addCyl(g, 0.015, 0.015, p.h - 0.2, cx, (p.h - 0.2) / 2, cz, m.castIron, 6, false);
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addCyl(fallback, 0.12, 0.14, 0.04, cx, 0.02, cz, m.castIron, 10, false);
+    kit.addCyl(fallback, 0.015, 0.015, p.h - 0.2, cx, (p.h - 0.2) / 2, cz, m.castIron, 6, false);
     const shade = new THREE.Mesh(kit.trackGeo(new THREE.CylinderGeometry(0.12, 0.2, 0.26, 12, 1, true)), m.lampShade);
     shade.material.side = THREE.DoubleSide;
     shade.position.set(cx, p.h - 0.08, cz);
-    g.add(shade);
+    fallback.add(shade);
     // Warm pool on the floor — a lit room, not a light source (no PointLight)
     floorPlane(kit, g, m.glow, 3.4, 3.4, cx + 0.6, FLOOR_Y + 0.02, cz - 0.4, 0, 2);
     // Warm wash climbing the −X wall behind the lamp
     wallPlane(kit, g, m.glow, 2.6, 2.4, p.minX - 0.04, 1.6, cz - 0.2, '-x', 2);
+    void loadInteriorModel(kit, 'interior_floor_lamp').then((model) => {
+      if (!model) return;
+      const obj = model.clone(true);
+      obj.position.set(cx, 0, cz);
+      obj.scale.set(1, p.h / 1.5, 1);
+      swapPartMat(obj, 'shade', m.lampShade);
+      g.add(obj);
+      fallback.removeFromParent();
+    });
   },
 
   'dryer-bank'(kit, g, p, m) {
@@ -852,17 +1028,32 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, p.h, d, cx, p.h / 2, cz, m.wainscot);
     const count = 4;
     const step = w / count;
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, p.h, d, cx, p.h / 2, cz, m.wainscot);
     for (let i = 0; i < count; i++) {
       const dx = p.minX + step * (i + 0.5);
       // Recessed circular dryer door (outer ring + glowing amber glass)
-      kit.addBox(g, step - 0.16, 0.62, 0.05, dx, 0.78, p.maxZ + 0.02, m.castIron, false, false);
-      kit.addBox(g, step - 0.28, 0.48, 0.03, dx, 0.78, p.maxZ + 0.04, m.lampShade, false, false);
-      kit.addBox(g, step - 0.12, 0.08, 0.04, dx, p.h - 0.14, p.maxZ + 0.02, m.darkWood, false, false);
+      kit.addBox(fallback, step - 0.16, 0.62, 0.05, dx, 0.78, p.maxZ + 0.02, m.castIron, false, false);
+      kit.addBox(fallback, step - 0.28, 0.48, 0.03, dx, 0.78, p.maxZ + 0.04, m.lampShade, false, false);
+      kit.addBox(fallback, step - 0.12, 0.08, 0.04, dx, p.h - 0.14, p.maxZ + 0.02, m.darkWood, false, false);
     }
     floorPlane(kit, g, m.glow, w * 0.9, 1.6, cx, FLOOR_Y + 0.02, p.maxZ + 0.7, 0, 2);
+    void loadInteriorModel(kit, 'interior_dryer').then((model) => {
+      if (!model) return;
+      for (let i = 0; i < count; i++) {
+        const dx = p.minX + step * (i + 0.5);
+        const obj = model.clone(true);
+        obj.position.set(dx, 0, cz);
+        obj.scale.set(step / 1.04, p.h / 1.45, d / 0.9);
+        swapPartMat(obj, 'glow_pane', m.lampShade);
+        g.add(obj);
+      }
+      fallback.removeFromParent();
+    });
   },
 
   'washer-bank'(kit, g, p, m) {
@@ -870,15 +1061,29 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, p.h, d, cx, p.h / 2, cz, m.wainscot);
-    kit.addBox(g, w + 0.04, 0.04, d + 0.04, cx, p.h + 0.01, cz, m.counterTop, false);
     const count = 4;
     const step = d / count;
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, p.h, d, cx, p.h / 2, cz, m.wainscot);
+    kit.addBox(fallback, w + 0.04, 0.04, d + 0.04, cx, p.h + 0.01, cz, m.counterTop, false);
     for (let i = 0; i < count; i++) {
       const dz = p.minZ + step * (i + 0.5);
-      kit.addBox(g, 0.05, 0.46, step - 0.18, p.maxX + 0.02, 0.48, dz, m.castIron, false, false);
-      kit.addBox(g, 0.03, 0.34, step - 0.3, p.maxX + 0.04, 0.48, dz, kit.mats.darkGlass, false, false);
+      kit.addBox(fallback, 0.05, 0.46, step - 0.18, p.maxX + 0.02, 0.48, dz, m.castIron, false, false);
+      kit.addBox(fallback, 0.03, 0.34, step - 0.3, p.maxX + 0.04, 0.48, dz, kit.mats.darkGlass, false, false);
     }
+    void loadInteriorModel(kit, 'interior_washer').then((model) => {
+      if (!model) return;
+      for (let i = 0; i < count; i++) {
+        const dz = p.minZ + step * (i + 0.5);
+        const obj = model.clone(true);
+        obj.position.set(cx, 0, dz);
+        obj.scale.set(w / 0.8, p.h / 0.95, step / 0.8);
+        g.add(obj);
+      }
+      fallback.removeFromParent();
+    });
   },
 
   'folding-table'(kit, g, p, m) {
@@ -886,14 +1091,33 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, 0.06, d, cx, p.h - 0.03, cz, m.counterTop);
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, 0.06, d, cx, p.h - 0.03, cz, m.counterTop);
     for (const lx of [p.minX + 0.08, p.maxX - 0.08]) {
       for (const lz of [p.minZ + 0.08, p.maxZ - 0.08]) {
-        kit.addBox(g, 0.06, p.h - 0.06, 0.06, lx, (p.h - 0.06) / 2, lz, m.castIron, false);
+        kit.addBox(fallback, 0.06, p.h - 0.06, 0.06, lx, (p.h - 0.06) / 2, lz, m.castIron, false);
       }
     }
     // Folded laundry basket on one end
-    kit.addBox(g, 0.48, 0.24, 0.36, p.minX + 0.36, p.h + 0.12, cz, m.upholstery, false);
+    kit.addBox(fallback, 0.48, 0.24, 0.36, p.minX + 0.36, p.h + 0.12, cz, m.upholstery, false);
+    void Promise.all([
+      loadInteriorModel(kit, 'interior_folding_table'),
+      loadInteriorModel(kit, 'interior_laundry_basket'),
+    ]).then(([tableModel, basketModel]) => {
+      if (!tableModel) return;
+      const obj = tableModel.clone(true);
+      obj.position.set(cx, 0, cz);
+      obj.scale.set(w / 1.8, p.h / 0.82, d / 0.9);
+      g.add(obj);
+      if (basketModel) {
+        const basket = basketModel.clone(true);
+        basket.position.set(p.minX + 0.36, p.h, cz);
+        g.add(basket);
+      }
+      fallback.removeFromParent();
+    });
   },
 
   'diner-counter'(kit, g, p, m) {
@@ -901,14 +1125,36 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, p.h - 0.06, d - 0.08, cx, (p.h - 0.06) / 2, cz, m.rugRed);
-    kit.addBox(g, w + 0.08, 0.06, d + 0.06, cx, p.h - 0.03, cz, m.counterTop);
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, p.h - 0.06, d - 0.08, cx, (p.h - 0.06) / 2, cz, m.rugRed);
+    kit.addBox(fallback, w + 0.08, 0.06, d + 0.06, cx, p.h - 0.03, cz, m.counterTop);
     // Chrome stools along the +Z side
     for (let i = 0; i < 4; i++) {
       const sx = p.minX + 0.6 + i * ((w - 1.2) / 3);
-      kit.addCyl(g, 0.04, 0.05, 0.62, sx, 0.31, p.maxZ + 0.38, m.castIron, 8, false);
-      kit.addCyl(g, 0.17, 0.17, 0.08, sx, 0.66, p.maxZ + 0.38, m.rugRed, 10, false);
+      kit.addCyl(fallback, 0.04, 0.05, 0.62, sx, 0.31, p.maxZ + 0.38, m.castIron, 8, false);
+      kit.addCyl(fallback, 0.17, 0.17, 0.08, sx, 0.66, p.maxZ + 0.38, m.rugRed, 10, false);
     }
+    void Promise.all([
+      loadInteriorModel(kit, 'interior_diner_counter'),
+      loadInteriorModel(kit, 'interior_diner_stool'),
+    ]).then(([counterModel, stoolModel]) => {
+      if (!counterModel) return;
+      const obj = counterModel.clone(true);
+      obj.position.set(cx, 0, cz);
+      obj.scale.set(w / 4.6, p.h / 0.95, d / 0.7);
+      g.add(obj);
+      if (stoolModel) {
+        for (let i = 0; i < 4; i++) {
+          const sx = p.minX + 0.6 + i * ((w - 1.2) / 3);
+          const s = stoolModel.clone(true);
+          s.position.set(sx, 0, p.maxZ + 0.38);
+          g.add(s);
+        }
+      }
+      fallback.removeFromParent();
+    });
   },
 
   'diner-booth'(kit, g, p, m) {
@@ -916,13 +1162,24 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
     // Two vinyl benches facing a central table
-    kit.addBox(g, w, p.h, 0.42, cx, p.h / 2, p.minZ + 0.21, m.rugRed);
-    kit.addBox(g, w, p.h + 0.45, 0.12, cx, (p.h + 0.45) / 2, p.minZ + 0.06, m.rugRed);
-    kit.addBox(g, w, p.h, 0.42, cx, p.h / 2, p.maxZ - 0.21, m.rugRed);
-    kit.addBox(g, w, p.h + 0.45, 0.12, cx, (p.h + 0.45) / 2, p.maxZ - 0.06, m.rugRed);
-    kit.addBox(g, w - 0.18, 0.05, 0.52, cx, 0.72, cz, m.counterTop, false);
-    kit.addCyl(g, 0.05, 0.08, 0.7, cx, 0.35, cz, m.castIron, 8, false);
+    kit.addBox(fallback, w, p.h, 0.42, cx, p.h / 2, p.minZ + 0.21, m.rugRed);
+    kit.addBox(fallback, w, p.h + 0.45, 0.12, cx, (p.h + 0.45) / 2, p.minZ + 0.06, m.rugRed);
+    kit.addBox(fallback, w, p.h, 0.42, cx, p.h / 2, p.maxZ - 0.21, m.rugRed);
+    kit.addBox(fallback, w, p.h + 0.45, 0.12, cx, (p.h + 0.45) / 2, p.maxZ - 0.06, m.rugRed);
+    kit.addBox(fallback, w - 0.18, 0.05, 0.52, cx, 0.72, cz, m.counterTop, false);
+    kit.addCyl(fallback, 0.05, 0.08, 0.7, cx, 0.35, cz, m.castIron, 8, false);
+    void loadInteriorModel(kit, 'interior_diner_booth').then((model) => {
+      if (!model) return;
+      const obj = model.clone(true);
+      obj.position.set(cx, 0, cz);
+      obj.scale.set(w / 1.35, p.h / 0.5, d / 1.5);
+      g.add(obj);
+      fallback.removeFromParent();
+    });
   },
 
   jukebox(kit, g, p, m) {
@@ -930,9 +1187,21 @@ const FURNITURE: Record<string, Furniture> = {
     const d = p.maxZ - p.minZ;
     const cx = (p.minX + p.maxX) / 2;
     const cz = (p.minZ + p.maxZ) / 2;
-    kit.addBox(g, w, p.h, d, cx, p.h / 2, cz, m.darkWood);
-    kit.addBox(g, 0.04, p.h - 0.35, d - 0.18, p.maxX + 0.02, p.h / 2 + 0.05, cz, m.lampShade, false, false);
+    const fallback = new THREE.Group();
+    g.add(fallback);
+    kit.markDynamic(fallback);
+    kit.addBox(fallback, w, p.h, d, cx, p.h / 2, cz, m.darkWood);
+    kit.addBox(fallback, 0.04, p.h - 0.35, d - 0.18, p.maxX + 0.02, p.h / 2 + 0.05, cz, m.lampShade, false, false);
     floorPlane(kit, g, m.glow, 1.8, 1.8, p.maxX + 0.5, FLOOR_Y + 0.02, cz, 0, 2);
+    void loadInteriorModel(kit, 'interior_jukebox').then((model) => {
+      if (!model) return;
+      const obj = model.clone(true);
+      obj.position.set(cx, 0, cz);
+      obj.scale.set(w / 0.7, p.h / 1.55, d / 1.0);
+      swapPartMat(obj, 'neon_glow', m.lampShade);
+      g.add(obj);
+      fallback.removeFromParent();
+    });
   },
 };
 

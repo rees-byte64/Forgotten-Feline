@@ -23,6 +23,7 @@ import {
   enhanceWetGround,
   enhanceWindFoliage,
 } from './worldShaders';
+import { createBobModelLoader, extractBobParts } from './bobModels';
 
 export interface TownVisual {
   root: THREE.Group;
@@ -129,6 +130,28 @@ export function createTownVisual(
     instancedMeshes.push(m);
     return m;
   };
+  const bobLoader = createBobModelLoader();
+  const barrelPlacements: { x: number; y: number; z: number }[] = [];
+  const barrelFallbackGroup = new THREE.Group();
+  barrelFallbackGroup.name = 'BarrelFallback';
+  root.add(barrelFallbackGroup);
+  const shrubPlacements: { x: number; z: number; s: number }[] = [];
+  const shrubFallbackGroup = new THREE.Group();
+  shrubFallbackGroup.name = 'ShrubFallback';
+  root.add(shrubFallbackGroup);
+  const sprucePlacements: { x: number; z: number; h: number }[] = [];
+  const spruceFallbackGroup = new THREE.Group();
+  spruceFallbackGroup.name = 'SpruceFallback';
+  root.add(spruceFallbackGroup);
+  const hydrangeaPlacements: { x: number; y: number; z: number; variant: 'blue' | 'pink' | 'cream'; s: number }[] = [];
+  const hydrangeaFallbackGroup = new THREE.Group();
+  hydrangeaFallbackGroup.name = 'HydrangeaFallback';
+  root.add(hydrangeaFallbackGroup);
+  const detailGroup = new THREE.Group();
+  detailGroup.name = 'BobDetailProps';
+  detailGroup.visible = initialQuality !== 'low';
+  root.add(detailGroup);
+  const extraDynamic: THREE.Object3D[] = [spruceFallbackGroup, hydrangeaFallbackGroup];
 
   // World-UV mapped textures are authored as single tiles; scale lives in the UVs.
   for (const t of [
@@ -628,11 +651,19 @@ export function createTownVisual(
   addBox(root, 104, 1.1, 0.7, 0, -0.5, -17.45, darkTimberMat, false, true);
   addBox(root, 104, 0.12, 0.8, 0, 0.0, -17.45, timberMat, false, true);
   const bollardGeo = trackGeo(new THREE.CylinderGeometry(0.13, 0.16, 0.45, 10));
-  for (const bx of [-9, -3.5, 7, 11]) {
+  const bollardFallbackGroup = new THREE.Group();
+  root.add(bollardFallbackGroup);
+  const bulkheadBollards: [number, number, boolean][] = [
+    [-9, -17.3, false],
+    [-3.5, -17.3, false],
+    [7, -17.3, true],
+    [11, -17.3, false],
+  ];
+  for (const [bx, bz] of bulkheadBollards) {
     const b = new THREE.Mesh(bollardGeo, darkMetalMat);
-    b.position.set(bx, 0.24, -17.3);
+    b.position.set(bx, 0.24, bz);
     b.castShadow = true;
-    root.add(b);
+    bollardFallbackGroup.add(b);
   }
 
   // Wharf deck (planked) with pilings, barrels & ladder
@@ -659,10 +690,11 @@ export function createTownVisual(
   const barrelMat = std({ color: 0x6e4a2e, roughness: 0.7 });
   const barrelBandMat = darkMetalMat;
   function addBarrel(x: number, z: number, y = 0.05): void {
-    const b = addCyl(root, 0.3, 0.3, 0.8, x, y + 0.4, z, barrelMat, 14);
+    barrelPlacements.push({ x, y, z });
+    const b = addCyl(barrelFallbackGroup, 0.3, 0.3, 0.8, x, y + 0.4, z, barrelMat, 14);
     b.scale.set(1, 1, 1);
-    addCyl(root, 0.315, 0.315, 0.05, x, y + 0.18, z, barrelBandMat, 14, false);
-    addCyl(root, 0.315, 0.315, 0.05, x, y + 0.62, z, barrelBandMat, 14, false);
+    addCyl(barrelFallbackGroup, 0.315, 0.315, 0.05, x, y + 0.18, z, barrelBandMat, 14, false);
+    addCyl(barrelFallbackGroup, 0.315, 0.315, 0.05, x, y + 0.62, z, barrelBandMat, 14, false);
   }
   addBarrel(2.2, -18.9);
   addBarrel(2.8, -19.5);
@@ -673,6 +705,9 @@ export function createTownVisual(
   boatGroup.position.set(7.4, -0.3, -20.8);
   boatGroup.rotation.y = 0.12;
   root.add(boatGroup);
+  const boatFallback = new THREE.Group();
+  boatGroup.add(boatFallback);
+  const mastLightMat = std({ color: 0xfff2c0, emissive: 0xffe2a0, emissiveIntensity: 3 });
   {
     const hullShape = new THREE.Shape();
     hullShape.moveTo(-1.05, -2.6);
@@ -693,33 +728,53 @@ export function createTownVisual(
     );
     hull.position.y = -0.2;
     hull.castShadow = true;
-    boatGroup.add(hull);
+    boatFallback.add(hull);
     const bandGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.18, bevelEnabled: false });
     bandGeo.rotateX(-Math.PI / 2);
     const band = new THREE.Mesh(trackGeo(bandGeo), std({ color: 0xe8e2d6, roughness: 0.5 }));
     band.position.y = 0.62;
     band.scale.set(1.04, 1, 1.02);
-    boatGroup.add(band);
+    boatFallback.add(band);
     const deck = std({ color: 0xcfc6b5, roughness: 0.7 });
     const cabinMat = std({ color: 0xeae4d8, roughness: 0.55 });
-    addBox(boatGroup, 1.9, 0.08, 4.8, 0, 0.78, -0.1, deck, false, true);
-    addBox(boatGroup, 1.35, 1.1, 1.6, 0, 1.35, 0.5, cabinMat);
-    addBox(boatGroup, 1.5, 0.1, 1.75, 0, 1.95, 0.5, std({ color: 0x2c3a52, roughness: 0.6 }));
-    const cabinWin = addBox(boatGroup, 1.1, 0.42, 0.04, 0, 1.5, 1.31, warmWindowMat, false, false);
+    addBox(boatFallback, 1.9, 0.08, 4.8, 0, 0.78, -0.1, deck, false, true);
+    addBox(boatFallback, 1.35, 1.1, 1.6, 0, 1.35, 0.5, cabinMat);
+    addBox(boatFallback, 1.5, 0.1, 1.75, 0, 1.95, 0.5, std({ color: 0x2c3a52, roughness: 0.6 }));
+    const cabinWin = addBox(boatFallback, 1.1, 0.42, 0.04, 0, 1.5, 1.31, warmWindowMat, false, false);
     cabinWin.castShadow = false;
-    addBox(boatGroup, 0.04, 0.42, 0.9, 0.68, 1.5, 0.5, warmWindowMat, false, false);
-    const mast = addCyl(boatGroup, 0.05, 0.07, 4.2, 0, 2.9, 1.6, trimWhiteMat, 8);
+    addBox(boatFallback, 0.04, 0.42, 0.9, 0.68, 1.5, 0.5, warmWindowMat, false, false);
+    const mast = addCyl(boatFallback, 0.05, 0.07, 4.2, 0, 2.9, 1.6, trimWhiteMat, 8);
     mast.castShadow = true;
-    const boom = addCyl(boatGroup, 0.035, 0.035, 2.2, 0, 2.2, 0.6, trimWhiteMat, 6, false);
+    const boom = addCyl(boatFallback, 0.035, 0.035, 2.2, 0, 2.2, 0.6, trimWhiteMat, 6, false);
     boom.rotation.x = Math.PI / 2;
     // Mast-head light
-    const mastLight = addBox(boatGroup, 0.1, 0.1, 0.1, 0, 5.0, 1.6, std({ color: 0xfff2c0, emissive: 0xffe2a0, emissiveIntensity: 3 }), false, false);
+    const mastLight = addBox(boatFallback, 0.1, 0.1, 0.1, 0, 5.0, 1.6, mastLightMat, false, false);
     mastLight.castShadow = false;
   }
+  void bobLoader.loadModel('fishing_boat', 'fishing_boat').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      if (child.name === 'windows') {
+        child.material = warmWindowMat;
+        child.castShadow = false;
+        child.receiveShadow = false;
+      } else if (child.name === 'mast_light') {
+        child.material = mastLightMat;
+        child.castShadow = false;
+        child.receiveShadow = false;
+      }
+    });
+    // Seat keel below harbour water (-0.45) even at wave crest (+0.07)
+    model.position.y = -0.28;
+    boatFallback.removeFromParent();
+    boatGroup.add(model);
+  });
 
-  // Coastal spruce framing the block edges
+  // Coastal spruce framing the block edges (instanced Bob spruce_tall / spruce_mid swap)
   const spruceGeo = trackGeo(new THREE.ConeGeometry(1, 1, 7));
   function addSpruce(x: number, z: number, h: number): void {
+    sprucePlacements.push({ x, z, h });
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     addCyl(g, 0.12, 0.16, h * 0.25, 0, h * 0.12, 0, darkTimberMat, 6);
@@ -732,7 +787,7 @@ export function createTownVisual(
       cone.castShadow = true;
       g.add(cone);
     }
-    root.add(g);
+    spruceFallbackGroup.add(g);
   }
   addSpruce(-16.5, -7.5, 7.5);
   addSpruce(-17.5, -12.5, 9);
@@ -752,15 +807,29 @@ export function createTownVisual(
   const gfWood = fade('garage-far', garageWoodMat);
   addBox(garageFarGroup, 8.0, 3.2, 0.4, -7.5, 1.6, -15.8, gfWood);
   addBox(garageFarGroup, 0.4, 3.2, 6.0, -11.3, 1.6, -13.0, gfWood);
-  // Workbench, tools & tyre
-  addBox(root, 1.15, 0.08, 3.1, -10.4, 0.88, -13.8, timberMat);
-  addBox(root, 1.0, 0.8, 0.08, -10.4, 0.44, -15.3, darkTimberMat);
-  addBox(root, 1.0, 0.8, 0.08, -10.4, 0.44, -12.3, darkTimberMat);
-  addBox(root, 0.4, 0.3, 0.6, -10.5, 1.07, -14.3, std({ color: 0x8a2d24, roughness: 0.5, metalness: 0.4 }));
+  // Workbench, tools & tyre (swapped to Bob bay_workbench + bay_tyre_stack)
+  const garagePropFallback = new THREE.Group();
+  root.add(garagePropFallback);
+  extraDynamic.push(garagePropFallback);
+  addBox(garagePropFallback, 1.15, 0.08, 3.1, -10.4, 0.88, -13.8, timberMat);
+  addBox(garagePropFallback, 1.0, 0.8, 0.08, -10.4, 0.44, -15.3, darkTimberMat);
+  addBox(garagePropFallback, 1.0, 0.8, 0.08, -10.4, 0.44, -12.3, darkTimberMat);
+  addBox(garagePropFallback, 0.4, 0.3, 0.6, -10.5, 1.07, -14.3, std({ color: 0x8a2d24, roughness: 0.5, metalness: 0.4 }));
   const tyre = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.3, 0.12, 8, 16)), std({ color: 0x15161a, roughness: 0.9 }));
   tyre.rotation.x = Math.PI / 2;
   tyre.position.set(-6.0, 0.12, -15.0);
-  root.add(tyre);
+  garagePropFallback.add(tyre);
+  void Promise.all([
+    bobLoader.loadModel('bay_workbench', 'bay_workbench'),
+    bobLoader.loadModel('bay_tyre_stack', 'bay_tyre_stack'),
+  ]).then(([benchModel, tyreModel]) => {
+    if (!benchModel || !tyreModel) return;
+    benchModel.position.set(-10.4, 0, -13.8);
+    root.add(benchModel);
+    tyreModel.position.set(-6.0, 0, -15.0);
+    root.add(tyreModel);
+    garagePropFallback.removeFromParent();
+  });
 
   // Warm work-lamp glow inside garage over Bed A
   const garageBedLamp = new THREE.PointLight(0xffb15c, 6, 7.5, 2);
@@ -768,19 +837,27 @@ export function createTownVisual(
   root.add(garageBedLamp);
   addCyl(root, 0.08, 0.08, 0.14, -7.4, 2.5, -13.2, std({ color: 0xffe3a6, emissive: 0xffc46b, emissiveIntensity: 4 }), 8, false);
 
-  // Bed A — quilt on a wooden pallet
+  // Bed A — quilt on a wooden pallet (swapped to Bob bed_pallet_quilt)
   const bedGarageGroup = new THREE.Group();
   bedGarageGroup.position.set(-7.6, 0.03, -13.2);
   root.add(bedGarageGroup);
+  extraDynamic.push(bedGarageGroup);
+  const bedAFallback = new THREE.Group();
+  bedGarageGroup.add(bedAFallback);
   const quiltMat = std({ color: 0x9b4e3c, roughness: 0.92 });
   const blanketMat = std({ color: 0xd6a662, roughness: 0.9 });
-  addBox(bedGarageGroup, 1.35, 0.12, 1.05, 0, 0.06, 0, timberMat);
-  addBox(bedGarageGroup, 1.15, 0.12, 0.88, 0, 0.17, 0, quiltMat);
+  addBox(bedAFallback, 1.35, 0.12, 1.05, 0, 0.06, 0, timberMat);
+  addBox(bedAFallback, 1.15, 0.12, 0.88, 0, 0.17, 0, quiltMat);
   const pillow = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.32, 12, 8)), blanketMat);
   pillow.scale.set(1.1, 0.35, 0.9);
   pillow.position.set(0.12, 0.26, -0.05);
   pillow.castShadow = true;
-  bedGarageGroup.add(pillow);
+  bedAFallback.add(pillow);
+  void bobLoader.loadModel('bed_pallet_quilt', 'bed_pallet_quilt').then((model) => {
+    if (!model) return;
+    bedGarageGroup.add(model);
+    bedAFallback.removeFromParent();
+  });
 
   // Fadeable garage shell: barn-door front, east siding with cat gap, gable roof
   const garageFadeGroup = new THREE.Group();
@@ -968,11 +1045,35 @@ export function createTownVisual(
   parapet(storeMainGroup, 0.22, 3.2, -3.11, 6.0, smBrick, smCoping);
   parapet(storeMainGroup, 3.3, 0.22, -11.85, -3.09, smBrick, smCoping);
 
-  // Rooftop HVAC unit with grille & fan, vent stacks, roof hatch
+  // Rooftop HVAC unit with grille & fan, vent stacks, roof hatch (swapped to Bob rooftop_hvac + skylight)
   const hvacMat = std({ color: 0x8b9096, roughness: 0.45, metalness: 0.6 });
-  addBox(storeMainGroup, 1.5, 1.0, 1.2, -10.6, 5.04, 5.8, sm(hvacMat));
-  for (let i = 0; i < 6; i++) addBox(storeMainGroup, 1.3, 0.05, 0.03, -10.6, 4.72 + i * 0.12, 6.41, smMetal, false, false);
-  addCyl(storeMainGroup, 0.42, 0.42, 0.06, -10.6, 5.56, 5.8, smMetal, 18, false);
+  const storeHvacFallback = new THREE.Group();
+  storeMainGroup.add(storeHvacFallback);
+  extraDynamic.push(storeHvacFallback);
+  addBox(storeHvacFallback, 1.5, 1.0, 1.2, -10.6, 5.04, 5.8, sm(hvacMat));
+  for (let i = 0; i < 6; i++) addBox(storeHvacFallback, 1.3, 0.05, 0.03, -10.6, 4.72 + i * 0.12, 6.41, smMetal, false, false);
+  addCyl(storeHvacFallback, 0.42, 0.42, 0.06, -10.6, 5.56, 5.8, smMetal, 18, false);
+  void bobLoader.loadModel('rooftop_hvac', 'rooftop_hvac').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = sm(child.material);
+      }
+    });
+    model.position.set(-10.6, 4.54, 5.8);
+    storeMainGroup.add(model);
+    storeHvacFallback.removeFromParent();
+  });
+  void bobLoader.loadModel('rooftop_skylight', 'rooftop_skylight').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = sm(child.material);
+      }
+    });
+    model.position.set(-8.7, 4.54, 5.9);
+    storeMainGroup.add(model);
+  });
   addCyl(storeMainGroup, 0.11, 0.11, 1.2, -7.3, 5.1, 6.3, smMetal, 10);
   addCyl(storeMainGroup, 0.17, 0.17, 0.1, -7.3, 5.72, 6.3, smMetal, 10, false);
   addCyl(storeMainGroup, 0.08, 0.08, 0.8, -6.2, 4.9, 5.2, smMetal, 8);
@@ -1056,17 +1157,26 @@ export function createTownVisual(
   const blossomGeo = trackGeo(new THREE.IcosahedronGeometry(0.17, 1));
   const leafBallGeo = trackGeo(new THREE.IcosahedronGeometry(0.2, 0));
   function addHydrangeaCluster(parent: THREE.Object3D, x: number, y: number, z: number, n: number, spreadX: number, mat: THREE.Material): void {
+    const isRoot = parent === root;
+    const dst = isRoot ? hydrangeaFallbackGroup : parent;
+    const baseY = y > 0.4 ? y - 0.12 : 0;
+    const isPink = mat === hydrangeaPinkMat;
     for (let i = 0; i < n; i++) {
       const t = n === 1 ? 0.5 : i / (n - 1);
       const lx = x - spreadX / 2 + t * spreadX + Math.sin(i * 7.1) * 0.05;
+      const lz = z + Math.cos(i * 3.3) * 0.06;
+      if (isRoot) {
+        const variant: 'blue' | 'pink' | 'cream' = isPink ? 'pink' : i % 4 === 2 ? 'cream' : 'blue';
+        hydrangeaPlacements.push({ x: lx, y: baseY, z: lz, variant, s: 0.88 + (i % 3) * 0.14 });
+      }
       const leaf = new THREE.Mesh(leafBallGeo, bushMat);
-      leaf.position.set(lx, y, z + Math.cos(i * 3.3) * 0.06);
+      leaf.position.set(lx, y, lz);
       leaf.scale.set(1.2, 0.8, 1.0);
-      parent.add(leaf);
+      dst.add(leaf);
       const b = new THREE.Mesh(blossomGeo, mat);
       b.position.set(lx + 0.03, y + 0.16 + (i % 2) * 0.05, z + 0.05);
       b.castShadow = true;
-      parent.add(b);
+      dst.add(b);
     }
   }
   addHydrangeaCluster(root, -10.8, 0.52, 7.84, 6, 2.0, hydrangeaMat);
@@ -1082,11 +1192,38 @@ export function createTownVisual(
   addBox(root, 1.25, 0.08, 4.3, -9.15, 1.9, 0.4, timberMat);
   addBox(root, 0.08, 2.1, 0.08, -8.6, 1.05, -1.75, timberMat);
   addBox(root, 0.08, 2.1, 0.08, -8.6, 1.05, 2.55, timberMat);
+  const stockCrateFallback = new THREE.Group();
+  root.add(stockCrateFallback);
+  extraDynamic.push(stockCrateFallback);
   for (let i = 0; i < 6; i++) {
-    addBox(root, 0.7, 0.42, 0.55, -9.1, 0.76 + (i % 3) * 0.7, -1.2 + Math.floor(i / 3) * 1.6, crateMat);
+    addBox(stockCrateFallback, 0.7, 0.42, 0.55, -9.1, 0.76 + (i % 3) * 0.7, -1.2 + Math.floor(i / 3) * 1.6, crateMat);
   }
-  addBox(root, 0.8, 0.6, 0.8, -5.2, 0.3, -1.6, crateMat);
-  addBox(root, 0.6, 0.45, 0.6, -5.1, 0.82, -1.5, crateMat);
+  addBox(stockCrateFallback, 0.8, 0.6, 0.8, -5.2, 0.3, -1.6, crateMat);
+  addBox(stockCrateFallback, 0.6, 0.45, 0.6, -5.1, 0.82, -1.5, crateMat);
+  void Promise.all([
+    bobLoader.loadModel('crate_wood', 'crate_wood'),
+    bobLoader.loadModel('crate_milk_red', 'crate_milk'),
+    bobLoader.loadModel('crate_milk_blue', 'crate_milk'),
+  ]).then(([wood, milkRed, milkBlue]) => {
+    if (!wood) return;
+    for (let i = 0; i < 6; i++) {
+      const milk = i === 1 ? milkRed : i === 4 ? milkBlue : null;
+      const c = (milk ?? wood).clone(true);
+      c.position.set(-9.1, 0.54 + (i % 3) * 0.7, -1.2 + Math.floor(i / 3) * 1.6);
+      if (!milk) c.scale.set(0.7, 0.42 / 0.6, 0.55);
+      root.add(c);
+    }
+    const baseCrate = wood.clone(true);
+    baseCrate.position.set(-5.2, 0, -1.6);
+    baseCrate.scale.set(0.8, 1.0, 0.8);
+    root.add(baseCrate);
+    const topCrate = wood.clone(true);
+    topCrate.position.set(-5.1, 0.6, -1.5);
+    topCrate.scale.set(0.6, 0.45 / 0.6, 0.6);
+    topCrate.rotation.y = 0.08;
+    root.add(topCrate);
+    stockCrateFallback.removeFromParent();
+  });
   addCyl(root, 0.08, 0.08, 0.12, -6.4, 4.0, 0.8, std({ color: 0xffe3a6, emissive: 0xffc46b, emissiveIntensity: 4 }), 8, false);
 
   // Stockroom north wall (permanent inside, fades when cat is outside behind it) with cat-only vent exit
@@ -1116,7 +1253,33 @@ export function createTownVisual(
   addBox(stockFadeGroup, 7.3, 0.3, 7.6, -6.65, 4.4, 0.6, sTar);
   parapet(stockFadeGroup, 0.22, 7.4, -3.11, 0.7, sBrick, sCoping);
   parapet(stockFadeGroup, 7.2, 0.22, -6.6, -3.09, sBrick, sCoping);
-  addBox(stockFadeGroup, 1.2, 0.8, 1.0, -5.0, 4.95, 0.2, fade('stock', hvacMat));
+  const stockHvacFallback = new THREE.Group();
+  stockFadeGroup.add(stockHvacFallback);
+  extraDynamic.push(stockHvacFallback);
+  addBox(stockHvacFallback, 1.2, 0.8, 1.0, -5.0, 4.95, 0.2, fade('stock', hvacMat));
+  void bobLoader.loadModel('rooftop_hvac', 'rooftop_hvac').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = fade('stock', child.material);
+      }
+    });
+    model.position.set(-5.0, 4.55, 0.2);
+    model.scale.setScalar(0.84);
+    stockFadeGroup.add(model);
+    stockHvacFallback.removeFromParent();
+  });
+  void bobLoader.loadModel('rooftop_skylight', 'rooftop_skylight').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = fade('stock', child.material);
+      }
+    });
+    model.position.set(-6.9, 4.55, 0.6);
+    model.scale.setScalar(0.88);
+    stockFadeGroup.add(model);
+  });
   addCyl(stockFadeGroup, 0.09, 0.09, 0.9, -7.8, 5.0, -1.4, sMetal, 8);
   // Service door frame
   addBox(stockFadeGroup, 0.1, 2.5, 0.12, -2.96, 1.25, 2.64, fade('stock', doorMat), false);
@@ -1196,16 +1359,18 @@ export function createTownVisual(
   const dumpsterGroup = new THREE.Group();
   dumpsterGroup.position.set(-2.15, 0, 1.25);
   root.add(dumpsterGroup);
+  const dumpsterFallback = new THREE.Group();
+  dumpsterGroup.add(dumpsterFallback);
   {
-    const body = addBox(dumpsterGroup, 1.5, 1.08, 1.3, 0, 0.64, 0, dumpsterMat);
+    const body = addBox(dumpsterFallback, 1.5, 1.08, 1.3, 0, 0.64, 0, dumpsterMat);
     body.castShadow = true;
-    addBox(dumpsterGroup, 1.58, 0.08, 1.38, 0, 1.2, 0, darkMetalMat);
-    const lidA = addBox(dumpsterGroup, 0.78, 0.07, 1.42, -0.38, 1.29, 0, dumpsterLidMat);
+    addBox(dumpsterFallback, 1.58, 0.08, 1.38, 0, 1.2, 0, darkMetalMat);
+    const lidA = addBox(dumpsterFallback, 0.78, 0.07, 1.42, -0.38, 1.29, 0, dumpsterLidMat);
     lidA.rotation.z = -0.1;
-    const lidB = addBox(dumpsterGroup, 0.78, 0.07, 1.42, 0.38, 1.25, 0, dumpsterLidMat);
+    const lidB = addBox(dumpsterFallback, 0.78, 0.07, 1.42, 0.38, 1.25, 0, dumpsterLidMat);
     lidB.rotation.z = -0.05;
     for (const sz of [-0.68, 0.68]) {
-      addBox(dumpsterGroup, 1.2, 0.16, 0.08, 0, 0.42, sz, darkMetalMat, false);
+      addBox(dumpsterFallback, 1.2, 0.16, 0.08, 0, 0.42, sz, darkMetalMat, false);
     }
     for (const [cx, cz] of [
       [-0.6, -0.5],
@@ -1213,12 +1378,29 @@ export function createTownVisual(
       [-0.6, 0.5],
       [0.6, 0.5],
     ] as [number, number][]) {
-      addCyl(dumpsterGroup, 0.06, 0.06, 0.1, cx, 0.05, cz, darkMetalMat, 8, false);
+      addCyl(dumpsterFallback, 0.06, 0.06, 0.1, cx, 0.05, cz, darkMetalMat, 8, false);
     }
   }
+  extraDynamic.push(dumpsterGroup);
+  void bobLoader.loadModel('dumpster', 'dumpster').then((model) => {
+    if (!model) return;
+    dumpsterFallback.removeFromParent();
+    dumpsterGroup.add(model);
+  });
   addAO(-2.15, 1.25, 2.3, 2.0, 0.03, 0.8);
 
   // Crates & milk crates south of the service door (z: 4.65..6.25)
+  const crateFallbackGroup = new THREE.Group();
+  root.add(crateFallbackGroup);
+  extraDynamic.push(crateFallbackGroup);
+  const storeWoodCrates: [number, number, number, number, number, number][] = [
+    [-2.4, 0, 5.15, 1.05, 0.95, 0.9],
+    [-2.45, 0.95, 5.1, 0.62, 0.32, 0.5],
+    [-2.35, 0, -0.25, 1.2, 0.65, 1.0],
+    [-2.35, 0, -1.65, 1.2, 0.62, 1.6],
+    [-2.35, 0.62, -1.65, 1.18, 0.63, 1.56],
+    [-2.35, 0, -3.05, 1.2, 0.65, 1.0],
+  ];
   const milkCrateTex = (() => {
     const c = document.createElement('canvas');
     c.width = 64;
@@ -1234,10 +1416,10 @@ export function createTownVisual(
     return t;
   })();
   const milkCrateMat = std({ map: milkCrateTex, roughness: 0.45 });
-  addBox(root, 1.05, 0.95, 0.9, -2.4, 0.475, 5.15, crateMat);
-  addBox(root, 0.62, 0.32, 0.5, -2.45, 1.11, 5.1, crateMat);
-  addBox(root, 0.68, 0.4, 0.52, -2.28, 0.2, 5.95, milkCrateMat);
-  addBox(root, 0.68, 0.4, 0.52, -2.3, 0.61, 5.95, milkCrateMat);
+  addBox(crateFallbackGroup, 1.05, 0.95, 0.9, -2.4, 0.475, 5.15, crateMat);
+  addBox(crateFallbackGroup, 0.62, 0.32, 0.5, -2.45, 1.11, 5.1, crateMat);
+  addBox(crateFallbackGroup, 0.68, 0.4, 0.52, -2.28, 0.2, 5.95, milkCrateMat);
+  addBox(crateFallbackGroup, 0.68, 0.4, 0.52, -2.3, 0.61, 5.95, milkCrateMat);
   addAO(-2.35, 5.45, 1.8, 2.0, 0.031, 0.7);
 
   // Lobster trap beside the crates
@@ -1270,33 +1452,43 @@ export function createTownVisual(
     trap.position.set(-2.4, 0, 6.85);
     trap.rotation.y = 0.15;
     root.add(trap);
-    addBox(trap, 0.85, 0.06, 0.52, 0, 0.03, 0, timberMat);
+    const trapFallback = new THREE.Group();
+    trap.add(trapFallback);
+    addBox(trapFallback, 0.85, 0.06, 0.52, 0, 0.03, 0, timberMat);
     const arch = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.26, 0.26, 0.85, 14, 1, true, -Math.PI / 2, Math.PI)), netMat);
     arch.rotation.z = Math.PI / 2;
     arch.position.y = 0.06;
     arch.castShadow = true;
-    trap.add(arch);
+    trapFallback.add(arch);
     for (const ex of [-0.42, 0, 0.42]) {
       const hoop = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.26, 0.015, 4, 14, Math.PI)), timberMat);
       hoop.rotation.y = Math.PI / 2;
       hoop.position.set(ex, 0.06, 0);
-      trap.add(hoop);
+      trapFallback.add(hoop);
     }
+    extraDynamic.push(trap);
+    void bobLoader.loadModel('lobster_trap_arch', 'lobster_trap_arch').then((model) => {
+      if (!model) return;
+      trapFallback.removeFromParent();
+      trap.add(model);
+    });
     addAO(-2.4, 6.85, 1.2, 0.9, 0.032, 0.55);
   }
 
   // Jump Route #1: loading-bay crates & two-high crate ledge
-  addBox(root, 1.2, 0.65, 1.0, -2.35, 0.325, -0.25, crateMat);
-  addBox(root, 1.2, 0.62, 1.6, -2.35, 0.31, -1.65, crateMat);
-  addBox(root, 1.18, 0.63, 1.56, -2.35, 0.935, -1.65, crateMat);
-  addBox(root, 1.2, 0.65, 1.0, -2.35, 0.325, -3.05, crateMat);
+  addBox(crateFallbackGroup, 1.2, 0.65, 1.0, -2.35, 0.325, -0.25, crateMat);
+  addBox(crateFallbackGroup, 1.2, 0.62, 1.6, -2.35, 0.31, -1.65, crateMat);
+  addBox(crateFallbackGroup, 1.18, 0.63, 1.56, -2.35, 0.935, -1.65, crateMat);
+  addBox(crateFallbackGroup, 1.2, 0.65, 1.0, -2.35, 0.325, -3.05, crateMat);
   addAO(-2.35, -1.65, 2.0, 4.6, 0.031, 0.6);
 
-  // Paper-wrapped fish scrap beside the dumpster (Food A)
+  // Paper-wrapped fish scrap beside the dumpster (Food A, swapped to Bob food_fish_scrap)
   const foodMeshes = new Map<string, THREE.Group>();
   {
     const foodAGroup = new THREE.Group();
     foodAGroup.position.set(-1.45, 0.02, 2.35);
+    const foodAFallback = new THREE.Group();
+    foodAGroup.add(foodAFallback);
     const newsTex = (() => {
       const c = document.createElement('canvas');
       c.width = 64;
@@ -1320,18 +1512,23 @@ export function createTownVisual(
     paper.rotation.z = 0.4;
     paper.position.y = 0.03;
     paper.receiveShadow = true;
-    foodAGroup.add(paper);
+    foodAFallback.add(paper);
     const fishMat = std({ color: 0xbfc8d0, roughness: 0.3, metalness: 0.5, emissive: 0x4a2a1a, emissiveIntensity: 0.3 });
     const fish = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.06, 0.2, 6, 10)), fishMat);
     fish.rotation.z = Math.PI / 2;
     fish.rotation.y = 0.5;
     fish.scale.set(1, 1, 0.7);
     fish.position.set(0, 0.08, 0.02);
-    foodAGroup.add(fish);
+    foodAFallback.add(fish);
     const tail = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.06, 0.1, 4)), fishMat);
     tail.position.set(0.17, 0.08, -0.07);
     tail.rotation.z = Math.PI / 2;
-    foodAGroup.add(tail);
+    foodAFallback.add(tail);
+    void bobLoader.loadModel('food_fish_scrap', 'food_fish_scrap').then((model) => {
+      if (!model) return;
+      foodAGroup.add(model);
+      foodAFallback.removeFromParent();
+    });
     root.add(foodAGroup);
     foodMeshes.set('food-store-scrap', foodAGroup);
   }
@@ -1348,6 +1545,8 @@ export function createTownVisual(
     const carGroup = new THREE.Group();
     carGroup.position.set(x, 0, z);
     parent.add(carGroup);
+    const carFallback = new THREE.Group();
+    carGroup.add(carFallback);
     const carPaintMat = trackMat(
       new THREE.MeshPhysicalMaterial({
         color: opts.paint ?? 0x4b6c9c,
@@ -1388,7 +1587,7 @@ export function createTownVisual(
     const body = new THREE.Mesh(trackGeo(bodyGeo), carPaintMat);
     body.castShadow = true;
     body.receiveShadow = true;
-    carGroup.add(body);
+    carFallback.add(body);
 
     // Side glass (slightly proud of the body)
     const win = new THREE.Shape();
@@ -1403,40 +1602,40 @@ export function createTownVisual(
       new THREE.MeshPhysicalMaterial({ color: 0x141c2c, roughness: 0.05, metalness: 0.2, clearcoat: 1 })
     );
     const sideGlass = new THREE.Mesh(trackGeo(winGeo), glassMat);
-    carGroup.add(sideGlass);
+    carFallback.add(sideGlass);
     // Windshield & hatch glass panels
-    const ws = addBox(carGroup, 0.95, 0.02, 1.5, -0.62, 1.39, 0, glassMat, false, false);
+    const ws = addBox(carFallback, 0.95, 0.02, 1.5, -0.62, 1.39, 0, glassMat, false, false);
     ws.rotation.z = 0.56;
-    const hg = addBox(carGroup, 0.46, 0.02, 1.48, 1.98, 1.42, 0, glassMat, false, false);
+    const hg = addBox(carFallback, 0.46, 0.02, 1.48, 1.98, 1.42, 0, glassMat, false, false);
     hg.rotation.z = -1.05;
     // B-pillar & roof rails
-    addBox(carGroup, 0.12, 0.4, 1.84, 0.62, 1.33, 0, carPaintMat, false);
-    addBox(carGroup, 1.3, 0.04, 0.05, 0.75, 1.67, -0.7, trimBlack, false);
-    addBox(carGroup, 1.3, 0.04, 0.05, 0.75, 1.67, 0.7, trimBlack, false);
+    addBox(carFallback, 0.12, 0.4, 1.84, 0.62, 1.33, 0, carPaintMat, false);
+    addBox(carFallback, 1.3, 0.04, 0.05, 0.75, 1.67, -0.7, trimBlack, false);
+    addBox(carFallback, 1.3, 0.04, 0.05, 0.75, 1.67, 0.7, trimBlack, false);
     // Door seams & handles
     for (const sz of [-0.885, 0.885]) {
-      addBox(carGroup, 0.015, 0.5, 0.01, -0.88, 0.85, sz, trimBlack, false, false);
-      addBox(carGroup, 0.015, 0.55, 0.01, 0.6, 0.85, sz, trimBlack, false, false);
-      addBox(carGroup, 0.16, 0.035, 0.02, 0.35, 1.0, sz * 1.005, std({ color: 0x9aa3ad, metalness: 0.9, roughness: 0.25 }), false, false);
-      addBox(carGroup, 4.1, 0.08, 0.02, 0, 0.6, sz * 1.004, trimBlack, false, false);
+      addBox(carFallback, 0.015, 0.5, 0.01, -0.88, 0.85, sz, trimBlack, false, false);
+      addBox(carFallback, 0.015, 0.55, 0.01, 0.6, 0.85, sz, trimBlack, false, false);
+      addBox(carFallback, 0.16, 0.035, 0.02, 0.35, 1.0, sz * 1.005, std({ color: 0x9aa3ad, metalness: 0.9, roughness: 0.25 }), false, false);
+      addBox(carFallback, 4.1, 0.08, 0.02, 0, 0.6, sz * 1.004, trimBlack, false, false);
       // Side mirror
-      addBox(carGroup, 0.16, 0.12, 0.14, -0.8, 1.2, sz * 1.08, carPaintMat, false);
+      addBox(carFallback, 0.16, 0.12, 0.14, -0.8, 1.2, sz * 1.08, carPaintMat, false);
     }
     // Bumpers
-    addBox(carGroup, 0.1, 0.2, 1.7, -2.24, 0.66, 0, trimBlack, false);
-    addBox(carGroup, 0.1, 0.2, 1.7, 2.25, 0.68, 0, trimBlack, false);
+    addBox(carFallback, 0.1, 0.2, 1.7, -2.24, 0.66, 0, trimBlack, false);
+    addBox(carFallback, 0.1, 0.2, 1.7, 2.25, 0.68, 0, trimBlack, false);
     // Headlights (front −X) & glowing tail lights (rear +X)
     const headLightMat = std({ color: 0xe9ecef, emissive: 0xcfe0ff, emissiveIntensity: 0.25, roughness: 0.1, metalness: 0.3 });
     const tailLightMat = std({ color: 0xc0202a, emissive: 0xff1e1e, emissiveIntensity: 1.6, roughness: 0.2 });
-    addBox(carGroup, 0.06, 0.14, 0.36, -2.25, 0.9, -0.6, headLightMat, false, false);
-    addBox(carGroup, 0.06, 0.14, 0.36, -2.25, 0.9, 0.6, headLightMat, false, false);
-    addBox(carGroup, 0.06, 0.3, 0.14, 2.21, 1.04, -0.74, tailLightMat, false, false);
-    addBox(carGroup, 0.06, 0.3, 0.14, 2.21, 1.04, 0.74, tailLightMat, false, false);
-    addBox(carGroup, 0.03, 0.14, 0.42, 2.26, 0.86, 0, std({ color: 0xe8e4d8, roughness: 0.6 }), false, false);
+    addBox(carFallback, 0.06, 0.14, 0.36, -2.25, 0.9, -0.6, headLightMat, false, false);
+    addBox(carFallback, 0.06, 0.14, 0.36, -2.25, 0.9, 0.6, headLightMat, false, false);
+    addBox(carFallback, 0.06, 0.3, 0.14, 2.21, 1.04, -0.74, tailLightMat, false, false);
+    addBox(carFallback, 0.06, 0.3, 0.14, 2.21, 1.04, 0.74, tailLightMat, false, false);
+    addBox(carFallback, 0.03, 0.14, 0.42, 2.26, 0.86, 0, std({ color: 0xe8e4d8, roughness: 0.6 }), false, false);
     // Grille
-    addBox(carGroup, 0.04, 0.12, 0.9, -2.26, 0.75, 0, trimBlack, false, false);
+    addBox(carFallback, 0.04, 0.12, 0.9, -2.26, 0.75, 0, trimBlack, false, false);
     // Antenna
-    const ant = addCyl(carGroup, 0.008, 0.012, 0.45, 1.45, 1.86, 0, trimBlack, 4, false);
+    const ant = addCyl(carFallback, 0.008, 0.012, 0.45, 1.45, 1.86, 0, trimBlack, 4, false);
     ant.rotation.z = -0.35;
     // Wheels
     const tireMat = std({ color: 0x141518, roughness: 0.85 });
@@ -1453,24 +1652,59 @@ export function createTownVisual(
       t.rotation.x = Math.PI / 2;
       t.position.set(wx, 0.36, wz);
       t.castShadow = true;
-      carGroup.add(t);
+      carFallback.add(t);
       const r = new THREE.Mesh(rimGeo, rimMat);
       r.rotation.x = Math.PI / 2;
       r.position.set(wx, 0.36, wz);
-      carGroup.add(r);
+      carFallback.add(r);
     }
     if (opts.police) {
       // Police livery: white door panels, roof light bar & push bar
       const liveryMat = std({ color: 0xeef0f2, roughness: 0.35, metalness: 0.2 });
       for (const sz of [-0.912, 0.912]) {
-        addBox(carGroup, 1.46, 0.36, 0.012, -0.14, 0.84, sz, liveryMat, false, false);
-        addBox(carGroup, 4.15, 0.05, 0.014, 0, 0.62, sz * 1.002, std({ color: 0x2f5fd0, roughness: 0.4 }), false, false);
+        addBox(carFallback, 1.46, 0.36, 0.012, -0.14, 0.84, sz, liveryMat, false, false);
+        addBox(carFallback, 4.15, 0.05, 0.014, 0, 0.62, sz * 1.002, std({ color: 0x2f5fd0, roughness: 0.4 }), false, false);
       }
-      addBox(carGroup, 0.34, 0.1, 1.25, 0.55, 1.64, 0, trimBlack, false);
-      addBox(carGroup, 0.3, 0.09, 0.56, 0.55, 1.72, -0.31, std({ color: 0xd02020, emissive: 0xff2020, emissiveIntensity: 1.1, roughness: 0.2 }), false, false);
-      addBox(carGroup, 0.3, 0.09, 0.56, 0.55, 1.72, 0.31, std({ color: 0x2040d0, emissive: 0x3060ff, emissiveIntensity: 1.3, roughness: 0.2 }), false, false);
-      addBox(carGroup, 0.12, 0.34, 1.0, -2.36, 0.72, 0, trimBlack, false);
+      addBox(carFallback, 0.34, 0.1, 1.25, 0.55, 1.64, 0, trimBlack, false);
+      addBox(carFallback, 0.3, 0.09, 0.56, 0.55, 1.72, -0.31, std({ color: 0xd02020, emissive: 0xff2020, emissiveIntensity: 1.1, roughness: 0.2 }), false, false);
+      addBox(carFallback, 0.3, 0.09, 0.56, 0.55, 1.72, 0.31, std({ color: 0x2040d0, emissive: 0x3060ff, emissiveIntensity: 1.3, roughness: 0.2 }), false, false);
+      addBox(carFallback, 0.12, 0.34, 1.0, -2.36, 0.72, 0, trimBlack, false);
     }
+    extraDynamic.push(carGroup);
+    const glbName = opts.police ? 'police_cruiser' : 'hatchback';
+    void bobLoader.loadModel(glbName, 'hatchback').then((model) => {
+      if (!model) return;
+      model.traverse((child) => {
+        if (!(child instanceof THREE.Mesh) || !(child.material instanceof THREE.MeshStandardMaterial)) return;
+        if (child.name === 'body_paint') {
+          child.material.color.setHex(opts.paint ?? (opts.police ? 0x1a2130 : 0x4b6c9c));
+          child.material.roughness = 0.28;
+          child.material.metalness = 0.45;
+          enhanceRainSlickSurface(child.material, worldUniforms, { strength: 0.75, beading: true });
+        } else if (child.name === 'glass') {
+          child.material.color.setHex(0x141e2e);
+          child.material.roughness = 0.06;
+          child.material.metalness = 0.3;
+          child.material.transparent = false;
+          child.material.opacity = 1;
+          child.castShadow = false;
+        } else if (child.name === 'headlights') {
+          child.material.emissive.setHex(0xcfe0ff);
+          child.material.emissiveIntensity = 0.55;
+          child.castShadow = false;
+        } else if (child.name === 'tail_lights') {
+          child.material.emissive.setHex(0xff1e1e);
+          child.material.emissiveIntensity = 1.6;
+          child.castShadow = false;
+        } else if (child.name === 'accent_lamp') {
+          child.material.emissive.setHex(opts.police ? 0x3060ff : 0xff1e1e);
+          child.material.emissiveIntensity = opts.police ? 1.5 : 1.1;
+          child.castShadow = false;
+        }
+      });
+      carFallback.removeFromParent();
+      carGroup.add(model);
+    });
     return carGroup;
   }
   buildHatchback(root, -4.5, 10.55);
@@ -1543,13 +1777,21 @@ export function createTownVisual(
   addBox(root, 2.2, 0.21, 0.45, 11.3, 0.315, -3.72, deckMat);
   addWallAO(7.5, 5.56, 15.0, 5.56, 'z', 0.7);
 
-  // Porch Bed B — blanket tucked under the porch
+  // Porch Bed B — blanket tucked under the porch (swapped to Bob bed_porch_blanket)
   const bedPorchGroup = new THREE.Group();
   bedPorchGroup.position.set(6.3, 0.03, 2.6);
   root.add(bedPorchGroup);
-  addBox(bedPorchGroup, 1.2, 0.09, 0.95, 0, 0.045, 0, timberMat, false, true);
-  addBox(bedPorchGroup, 0.98, 0.13, 0.78, 0, 0.12, 0, blanketMat, false, true);
-  addBox(bedPorchGroup, 0.55, 0.1, 0.5, -0.1, 0.18, 0.06, quiltMat, false, true);
+  extraDynamic.push(bedPorchGroup);
+  const bedBFallback = new THREE.Group();
+  bedPorchGroup.add(bedBFallback);
+  addBox(bedBFallback, 1.2, 0.09, 0.95, 0, 0.045, 0, timberMat, false, true);
+  addBox(bedBFallback, 0.98, 0.13, 0.78, 0, 0.12, 0, blanketMat, false, true);
+  addBox(bedBFallback, 0.55, 0.1, 0.5, -0.1, 0.18, 0.06, quiltMat, false, true);
+  void bobLoader.loadModel('bed_porch_blanket', 'bed_pallet_quilt').then((model) => {
+    if (!model) return;
+    bedPorchGroup.add(model);
+    bedBFallback.removeFromParent();
+  });
   const porchGlow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.0, 2.0)), gapGlowMat);
   porchGlow.rotation.x = -Math.PI / 2;
   porchGlow.position.set(6.3, 0.026, 2.6);
@@ -1707,6 +1949,7 @@ export function createTownVisual(
   ];
   const berrySpecs: [number, number, number][] = [];
   function addShrub(bx: number, bz: number, s: number): void {
+    shrubPlacements.push({ x: bx, z: bz, s });
     for (let k = 0; k < 4; k++) {
       const blob = new THREE.Mesh(shrubBlobGeo, k % 2 === 0 ? bushMat : bushDarkMat);
       const a = k * 1.9 + bx;
@@ -1714,7 +1957,7 @@ export function createTownVisual(
       blob.scale.set(s * (0.9 + (k % 2) * 0.2), s * 0.85, s);
       blob.castShadow = true;
       blob.receiveShadow = true;
-      root.add(blob);
+      shrubFallbackGroup.add(blob);
     }
     for (let b = 0; b < 9; b++) {
       const a = b * 2.4 + bx;
@@ -1767,74 +2010,95 @@ export function createTownVisual(
   addCyl(root, 0.08, 0.08, 0.14, 16.25, 2.6, 5.9, passageBulbMat, 8, false);
 
   // ========================================================
-  // 9. FOOD B — ceramic bowl by the Blue House back steps
+  // 9. FOOD B — ceramic bowl by the Blue House back steps (swapped to Bob food_bowl_kibble)
   // ========================================================
   {
     const foodBGroup = new THREE.Group();
     foodBGroup.position.set(11.3, 0.02, -5.2);
+    const foodBFallback = new THREE.Group();
+    foodBGroup.add(foodBFallback);
     const bowl = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.24, 0.17, 0.12, 18)),
       std({ color: 0x3f7fae, roughness: 0.22, metalness: 0.1 })
     );
     bowl.position.y = 0.06;
     bowl.castShadow = true;
-    foodBGroup.add(bowl);
+    foodBFallback.add(bowl);
     const kibble = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 14)),
       std({ color: 0x9b5f32, emissive: 0x5c3012, emissiveIntensity: 0.35, roughness: 0.85 })
     );
     kibble.position.y = 0.11;
-    foodBGroup.add(kibble);
+    foodBFallback.add(kibble);
+    void bobLoader.loadModel('food_bowl_kibble', 'food_bowl').then((model) => {
+      if (!model) return;
+      foodBGroup.add(model);
+      foodBFallback.removeFromParent();
+    });
     root.add(foodBGroup);
     foodMeshes.set('food-yard-bowl', foodBGroup);
   }
 
-  // Day 2 Neighbour's fish bowl on the south sidewalk edge (10.4, 19.8)
+  // Day 2 Neighbour's fish bowl on the south sidewalk edge (10.4, 19.8, swapped to Bob food_bowl_fish)
   {
     const foodNGroup = new THREE.Group();
     foodNGroup.position.set(10.4, 0.02, 19.8);
+    const foodNFallback = new THREE.Group();
+    foodNGroup.add(foodNFallback);
     const bowl = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.24, 0.17, 0.12, 18)),
       std({ color: 0xb85a3a, roughness: 0.28, metalness: 0.08 })
     );
     bowl.position.y = 0.06;
     bowl.castShadow = true;
-    foodNGroup.add(bowl);
+    foodNFallback.add(bowl);
     const fishBits = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 14)),
       std({ color: 0xd9a066, emissive: 0x6b3a18, emissiveIntensity: 0.4, roughness: 0.75 })
     );
     fishBits.position.y = 0.11;
-    foodNGroup.add(fishBits);
+    foodNFallback.add(fishBits);
+    void bobLoader.loadModel('food_bowl_fish', 'food_bowl').then((model) => {
+      if (!model) return;
+      foodNGroup.add(model);
+      foodNFallback.removeFromParent();
+    });
     foodNGroup.visible = false;
     root.add(foodNGroup);
     foodMeshes.set('food-neighbour-bowl', foodNGroup);
   }
 
-  // Day 2 Gazebo Picnic Tin beneath the dry Park Gazebo (-3.0, 39.0)
+  // Day 2 Gazebo Picnic Tin beneath the dry Park Gazebo (-3.0, 39.0, swapped to Bob food_tin)
   {
     const foodPGroup = new THREE.Group();
     foodPGroup.position.set(-3.0, 0.12, 39.0);
+    const foodPFallback = new THREE.Group();
+    foodPGroup.add(foodPFallback);
     const tin = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(0.42, 0.16, 0.3)),
       std({ color: 0xb94a3e, roughness: 0.35, metalness: 0.4 })
     );
     tin.position.y = 0.08;
     tin.castShadow = true;
-    foodPGroup.add(tin);
+    foodPFallback.add(tin);
     const lid = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(0.44, 0.04, 0.32)),
       std({ color: 0xe6dcc2, roughness: 0.45, metalness: 0.25 })
     );
     lid.position.set(0.05, 0.16, 0);
     lid.rotation.y = 0.18;
-    foodPGroup.add(lid);
+    foodPFallback.add(lid);
     const treat = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 12)),
       std({ color: 0xd9a066, emissive: 0x6b3a18, emissiveIntensity: 0.4, roughness: 0.75 })
     );
     treat.position.y = 0.165;
-    foodPGroup.add(treat);
+    foodPFallback.add(treat);
+    void bobLoader.loadModel('food_tin', 'food_tin').then((model) => {
+      if (!model) return;
+      foodPGroup.add(model);
+      foodPFallback.removeFromParent();
+    });
     foodPGroup.visible = false;
     root.add(foodPGroup);
     foodMeshes.set('food-park-picnic', foodPGroup);
@@ -1920,6 +2184,9 @@ export function createTownVisual(
 
     if (lamp.id === 'lamp-store-service') {
       // Gooseneck barn lamp on the alley wall above the service door
+      const lampFallback = new THREE.Group();
+      root.add(lampFallback);
+      extraDynamic.push(lampFallback);
       const arm = new THREE.Mesh(
         trackGeo(
           new THREE.TubeGeometry(
@@ -1936,15 +2203,28 @@ export function createTownVisual(
         enamelGreenMat
       );
       arm.castShadow = true;
-      root.add(arm);
-      addBox(root, 0.06, 0.24, 0.18, -2.96, 3.62, 3.4, enamelGreenMat, false);
+      lampFallback.add(arm);
+      addBox(lampFallback, 0.06, 0.24, 0.18, -2.96, 3.62, 3.4, enamelGreenMat, false);
       const shade = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.3, 0.24, 18, 1, true)), trackMat(new THREE.MeshStandardMaterial({ color: 0x1f3a32, roughness: 0.3, metalness: 0.4, side: THREE.DoubleSide })));
       shade.position.set(-2.38, 3.2, 3.4);
       shade.castShadow = true;
-      root.add(shade);
+      lampFallback.add(shade);
       const bulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.1, 10, 8)), bulbMat);
       bulb.position.set(-2.38, 3.1, 3.4);
-      root.add(bulb);
+      lampFallback.add(bulb);
+      void bobLoader.loadModel('lamp_gooseneck', 'lamp_gooseneck').then((model) => {
+        if (!model) return;
+        model.traverse((child) => {
+          if (child instanceof THREE.Mesh && child.name === 'bulb') {
+            child.material = bulbMat;
+            child.castShadow = false;
+            child.receiveShadow = false;
+          }
+        });
+        model.position.set(-2.96, 3.56, 3.4);
+        root.add(model);
+        lampFallback.removeFromParent();
+      });
       pt?.position.set(-2.45, 2.85, 3.4);
       halo.position.set(-2.38, 3.05, 3.4);
       // Warm light wash on the brick around/above the door
@@ -1978,13 +2258,29 @@ export function createTownVisual(
       pt?.position.set(lamp.x, 1.3, lamp.z + 0.5);
     } else if (lamp.id === 'lamp-loading-bay') {
       // Caged work bulb hanging from the loading-bay rafters
-      addCyl(root, 0.01, 0.01, 0.35, lamp.x, lamp.y + 0.15, lamp.z, darkMetalMat, 4, false);
+      const bayFallback = new THREE.Group();
+      root.add(bayFallback);
+      extraDynamic.push(bayFallback);
+      addCyl(bayFallback, 0.01, 0.01, 0.35, lamp.x, lamp.y + 0.15, lamp.z, darkMetalMat, 4, false);
       const cage = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.13, 6, 4)), trackMat(new THREE.MeshStandardMaterial({ color: 0x2a2f36, wireframe: true })));
       cage.position.set(lamp.x, lamp.y - 0.08, lamp.z);
-      root.add(cage);
+      bayFallback.add(cage);
       const b = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 8, 6)), bulbMat);
       b.position.set(lamp.x, lamp.y - 0.08, lamp.z);
-      root.add(b);
+      bayFallback.add(b);
+      void bobLoader.loadModel('lamp_cage_bulkhead', 'lamp_cage_bulkhead').then((model) => {
+        if (!model) return;
+        model.traverse((child) => {
+          if (child instanceof THREE.Mesh && child.name === 'bulb') {
+            child.material = bulbMat;
+            child.castShadow = false;
+            child.receiveShadow = false;
+          }
+        });
+        model.position.set(lamp.x, lamp.y - 0.08, lamp.z);
+        root.add(model);
+        bayFallback.removeFromParent();
+      });
       addReflection(lamp.x, lamp.y - 0.1, lamp.z, lamp.color, 0.6, 0.7, lamp.id, 1.6);
     } else if (lamp.id === 'lamp-blue-porch') {
       const glass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.17, 0.28, 0.17)), bulbMat);
@@ -2137,7 +2433,6 @@ export function createTownVisual(
     isActive: (st) => isCatOccluded(st, [{ minX: 15.0, maxX: 17.5, minY: 2.5, maxY: 3.1, minZ: -3.5, maxZ: 6.3 }]),
   });
 
-  const extraDynamic: THREE.Object3D[] = [];
   const updateHooks: ((state: SimulationState, time: number, dt: number) => void)[] = [];
 
   function makeSignTexture(text: string, o: SignOptions): THREE.CanvasTexture {
@@ -2300,6 +2595,8 @@ export function createTownVisual(
     trackTexture: (t) => {
       localTextures.push(t);
     },
+    loadBobModel: bobLoader.loadModel,
+    detailGroup,
   };
 
   buildStreetscape(kit);
@@ -2373,16 +2670,492 @@ export function createTownVisual(
   }
 
   {
-    const berries = trackInstanced(new THREE.InstancedMesh(trackGeo(new THREE.SphereGeometry(0.05, 6, 5)), berryMat, berrySpecs.length));
+    const berriesFallback = trackInstanced(new THREE.InstancedMesh(trackGeo(new THREE.SphereGeometry(0.05, 6, 5)), berryMat, berrySpecs.length));
     berrySpecs.forEach(([x, y, z], i) => {
       _dummyObj.position.set(x, y, z);
       _dummyObj.rotation.set(0, 0, 0);
       _dummyObj.scale.set(1, 1, 1);
       _dummyObj.updateMatrix();
-      berries.setMatrixAt(i, _dummyObj.matrix);
+      berriesFallback.setMatrixAt(i, _dummyObj.matrix);
     });
-    root.add(berries);
+    root.add(berriesFallback);
+
+    // Progressive Bob GLB swap: variant-grouped instanced barrels (closed / rain / rope)
+    if (barrelPlacements.length > 0) {
+      const buckets: Record<'barrel' | 'barrel_rain' | 'barrel_rope', typeof barrelPlacements> = {
+        barrel: [],
+        barrel_rain: [],
+        barrel_rope: [],
+      };
+      for (const b of barrelPlacements) {
+        if (Math.abs(b.x - 2.2) < 0.05 && Math.abs(b.z + 18.9) < 0.05) buckets.barrel_rope.push(b);
+        else if (b.z > 20 || b.x < -30) buckets.barrel_rain.push(b);
+        else buckets.barrel.push(b);
+      }
+      const jobs = (Object.entries(buckets) as ['barrel' | 'barrel_rain' | 'barrel_rope', typeof barrelPlacements][])
+        .filter(([, list]) => list.length > 0)
+        .map(async ([variant, list]) => {
+          const model = await bobLoader.loadModel(variant, 'barrel');
+          if (!model) return false;
+          for (const p of extractBobParts(model)) {
+            if (p.name === 'hoops') {
+              p.material.color.setHex(0x23282f);
+              p.material.roughness = 0.45;
+              p.material.metalness = 0.72;
+            }
+            const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, list.length));
+            im.name = `Bob${variant}:${p.name}`;
+            im.castShadow = p.name !== 'bung' && p.name !== 'lid_accent';
+            im.receiveShadow = true;
+            list.forEach((b, i) => {
+              _dummyObj.position.set(b.x, b.y, b.z);
+              _dummyObj.rotation.set(0, (i * 1.37 + b.x) % (Math.PI * 2), 0);
+              _dummyObj.scale.set(1, 1, 1);
+              _dummyObj.updateMatrix();
+              im.setMatrixAt(i, _dummyObj.matrix);
+            });
+            im.instanceMatrix.needsUpdate = true;
+            im.computeBoundingSphere();
+            root.add(im);
+          }
+          return true;
+        });
+      void Promise.all(jobs).then((results) => {
+        if (results.every(Boolean)) barrelFallbackGroup.removeFromParent();
+      });
+    }
+
+    // Optional Layer 1 yard dressing: weathered wheelbarrow tucked beside Old Garage
+    void bobLoader.loadModel('wheelbarrow', 'wheelbarrow').then((model) => {
+      if (!model) return;
+      model.position.set(-12.3, 0, -10.4);
+      model.rotation.y = 0.48;
+      detailGroup.add(model);
+    });
+
+    // Progressive Bob GLB swap: 4 instanced draw calls for all shrubs town-wide (with wind sway)
+    if (shrubPlacements.length > 0) {
+      void bobLoader.loadModel('shrub', 'shrub').then((model) => {
+        if (!model) return;
+        const parts = extractBobParts(model);
+        for (const p of parts) {
+          if (p.name === 'foliage_mid' || p.name === 'foliage_dark') {
+            enhanceWindFoliage(p.material, worldUniforms, 0.08);
+          }
+          const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, shrubPlacements.length));
+          im.name = `BobShrub:${p.name}`;
+          im.castShadow = p.name !== 'berries' && p.name !== 'stems';
+          im.receiveShadow = true;
+          shrubPlacements.forEach((sh, i) => {
+            _dummyObj.position.set(sh.x, 0, sh.z);
+            _dummyObj.rotation.set(0, (i * 1.9 + sh.x) % (Math.PI * 2), 0);
+            _dummyObj.scale.set(sh.s, sh.s, sh.s);
+            _dummyObj.updateMatrix();
+            im.setMatrixAt(i, _dummyObj.matrix);
+          });
+          im.instanceMatrix.needsUpdate = true;
+          im.computeBoundingSphere();
+          root.add(im);
+        }
+        shrubFallbackGroup.removeFromParent();
+        berriesFallback.removeFromParent();
+      });
+    }
+
+    // Progressive Bob GLB swap: 2 instanced variants (tall/mid) for all 26 spruces town-wide
+    if (sprucePlacements.length > 0) {
+      const tallSpruces = sprucePlacements.filter((sp) => sp.h >= 6.8);
+      const midSpruces = sprucePlacements.filter((sp) => sp.h < 6.8);
+      const spruceJobs: Promise<boolean>[] = [];
+      for (const [modelName, baseH, list] of [
+        ['spruce_tall', 7.4, tallSpruces],
+        ['spruce_mid', 5.6, midSpruces],
+      ] as [string, number, { x: number; z: number; h: number }[]][]) {
+        if (list.length === 0) continue;
+        spruceJobs.push(
+          bobLoader.loadModel(modelName, 'spruce').then((model) => {
+            if (!model) return false;
+            const parts = extractBobParts(model);
+            for (const p of parts) {
+              if (p.name === 'boughs_dark' || p.name === 'boughs_mid') {
+                enhanceWindFoliage(p.material, worldUniforms, 0.16);
+              }
+              const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, list.length));
+              im.name = `BobSpruce:${modelName}:${p.name}`;
+              im.castShadow = p.name !== 'pinecones';
+              im.receiveShadow = true;
+              list.forEach((sp, i) => {
+                const sc = sp.h / baseH;
+                _dummyObj.position.set(sp.x, 0, sp.z);
+                _dummyObj.rotation.set(0, (i * 2.3 + sp.x * 0.7) % (Math.PI * 2), 0);
+                _dummyObj.scale.set(sc, sc, sc);
+                _dummyObj.updateMatrix();
+                im.setMatrixAt(i, _dummyObj.matrix);
+              });
+              im.instanceMatrix.needsUpdate = true;
+              im.computeBoundingSphere();
+              root.add(im);
+            }
+            return true;
+          })
+        );
+      }
+      void Promise.all(spruceJobs).then((res) => {
+        if (res.every(Boolean)) spruceFallbackGroup.removeFromParent();
+      });
+    }
+
+    // Progressive Bob GLB swap: blue/pink/cream instanced hydrangeas for all exterior beds
+    if (hydrangeaPlacements.length > 0) {
+      const hydJobs: Promise<boolean>[] = [];
+      for (const variant of ['blue', 'pink', 'cream'] as const) {
+        const list = hydrangeaPlacements.filter((h) => h.variant === variant);
+        if (list.length === 0) continue;
+        hydJobs.push(
+          bobLoader.loadModel(`hydrangea_${variant}`, 'hydrangea').then((model) => {
+            if (!model) return false;
+            const parts = extractBobParts(model);
+            for (const p of parts) {
+              if (p.name !== 'stems') {
+                enhanceWindFoliage(p.material, worldUniforms, 0.06);
+              }
+              const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, list.length));
+              im.name = `BobHydrangea:${variant}:${p.name}`;
+              im.castShadow = p.name === 'blossoms';
+              im.receiveShadow = true;
+              list.forEach((h, i) => {
+                _dummyObj.position.set(h.x, h.y, h.z);
+                _dummyObj.rotation.set(0, (i * 2.1 + h.x * 1.3) % (Math.PI * 2), 0);
+                _dummyObj.scale.set(h.s, h.s, h.s);
+                _dummyObj.updateMatrix();
+                im.setMatrixAt(i, _dummyObj.matrix);
+              });
+              im.instanceMatrix.needsUpdate = true;
+              im.computeBoundingSphere();
+              root.add(im);
+            }
+            return true;
+          })
+        );
+      }
+      void Promise.all(hydJobs).then((res) => {
+        if (res.every(Boolean)) hydrangeaFallbackGroup.removeFromParent();
+      });
+    }
+
+    // Layer 5 optional groundcover micro-detail (detailGroup, tier !== 'low')
+    const fernSpots: [number, number, number][] = [
+      [-16.0, -7.2, 0.95], [-16.8, -11.8, 1.1], [17.0, -13.0, 1.0], [19.8, -10.2, 0.9],
+      [-16.5, 4.3, 0.92], [3.6, 5.2, 0.85], [3.7, -2.1, 0.88], [14.2, -7.1, 0.95],
+      [28.5, 6.2, 0.9], [45.6, 6.5, 1.05], [-23.0, 7.6, 0.82],
+    ];
+    void bobLoader.loadModel('fern_clump', 'fern_and_grass_tuft').then((model) => {
+      if (!model) return;
+      for (const p of extractBobParts(model)) {
+        enhanceWindFoliage(p.material, worldUniforms, 0.05);
+        const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, fernSpots.length));
+        im.castShadow = false;
+        im.receiveShadow = true;
+        fernSpots.forEach(([fx, fz, fs], i) => {
+          _dummyObj.position.set(fx, 0, fz);
+          _dummyObj.rotation.set(0, (i * 1.7 + fx) % (Math.PI * 2), 0);
+          _dummyObj.scale.setScalar(fs);
+          _dummyObj.updateMatrix();
+          im.setMatrixAt(i, _dummyObj.matrix);
+        });
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        detailGroup.add(im);
+      }
+    });
+    const grassSpots: [number, number, number][] = [
+      [-15.2, -8.4, 1.0], [-14.2, -13.8, 0.9], [18.8, -12.6, 1.1], [20.6, -9.2, 0.85],
+      [2.9, 8.2, 0.95], [14.8, 7.9, 0.9], [8.2, -9.1, 0.95], [19.8, -8.8, 1.05],
+      [21.3, 6.2, 0.85], [30.4, 6.9, 0.95], [46.5, 7.2, 1.0], [-28.8, 7.5, 0.88],
+      [-45.0, -14.2, 1.1], [46.2, -14.5, 1.05],
+    ];
+    void bobLoader.loadModel('grass_tuft', 'fern_and_grass_tuft').then((model) => {
+      if (!model) return;
+      for (const p of extractBobParts(model)) {
+        enhanceWindFoliage(p.material, worldUniforms, 0.06);
+        const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, grassSpots.length));
+        im.castShadow = false;
+        im.receiveShadow = true;
+        grassSpots.forEach(([gx, gz, gs], i) => {
+          _dummyObj.position.set(gx, 0, gz);
+          _dummyObj.rotation.set(0, (i * 2.4 + gz) % (Math.PI * 2), 0);
+          _dummyObj.scale.setScalar(gs);
+          _dummyObj.updateMatrix();
+          im.setMatrixAt(i, _dummyObj.matrix);
+        });
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        detailGroup.add(im);
+      }
+    });
+    void bobLoader.loadModel('driftwood_log', 'driftwood_and_boulders').then((model) => {
+      if (!model) return;
+      model.position.set(17.8, 0, -15.6);
+      model.rotation.y = 0.55;
+      detailGroup.add(model);
+    });
+    void bobLoader.loadModel('mushroom_ring', 'mushroom_ring').then((model) => {
+      if (!model) return;
+      model.position.set(-13.8, 0, -10.8);
+      model.scale.setScalar(1.15);
+      detailGroup.add(model);
+    });
+
+    // Progressive Bob GLB swap: bulkhead cast-iron bollards (rope variant beside fishing boat)
+    if (bulkheadBollards.length > 0) {
+      void Promise.all([
+        bobLoader.loadModel('mooring_bollard', 'mooring_bollard'),
+        bobLoader.loadModel('mooring_bollard_rope', 'mooring_bollard'),
+      ]).then(([plainModel, ropeModel]) => {
+        if (!plainModel || !ropeModel) return;
+        bulkheadBollards.forEach(([bx, bz, hasRope], i) => {
+          const m = (hasRope ? ropeModel : plainModel).clone();
+          m.position.set(bx, 0.06, bz);
+          m.rotation.y = (i * 1.42 + 0.3) % (Math.PI * 2);
+          root.add(m);
+        });
+        bollardFallbackGroup.removeFromParent();
+      });
+    }
+
+    // Optional Layer 2 harbour edge dressing (gated behind detailGroup: hidden on low quality)
+    void bobLoader.loadModel('rope_coil_and_net', 'rope_coil_and_net').then((model) => {
+      if (!model) return;
+      model.position.set(3.6, 0.05, -22.3);
+      model.rotation.y = 0.6;
+      detailGroup.add(model);
+    });
+    void bobLoader.loadModel('wharf_ladder', 'wharf_ladder').then((model) => {
+      if (!model) return;
+      model.position.set(5.08, -1.12, -22.2);
+      detailGroup.add(model);
+    });
+    const gullSpots: [number, number, number][] = [
+      [1.5, 1.05, -23.4],
+      [4.9, 1.05, -23.4],
+      [-6.5, 1.05, -18.1],
+      [9.5, 1.05, -18.1],
+    ];
+    void bobLoader.loadModel('gull_silhouette', 'gull_silhouette').then((model) => {
+      if (!model) return;
+      const parts = extractBobParts(model);
+      const rots = [0.8, 2.3, -0.7, 3.9];
+      for (const p of parts) {
+        const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, gullSpots.length));
+        im.name = `BobGull:${p.name}`;
+        im.castShadow = true;
+        im.receiveShadow = true;
+        gullSpots.forEach(([gx, gy, gz], i) => {
+          _dummyObj.position.set(gx, gy, gz);
+          _dummyObj.rotation.set(0, rots[i], 0);
+          _dummyObj.scale.set(1, 1, 1);
+          _dummyObj.updateMatrix();
+          im.setMatrixAt(i, _dummyObj.matrix);
+        });
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        detailGroup.add(im);
+      }
+    });
+
+    // Progressive Bob GLB swap: storefront & loading-bay crates + milk crates (exact perch heights)
+    void Promise.all([
+      bobLoader.loadModel('crate_wood', 'crate_wood'),
+      bobLoader.loadModel('crate_milk_red', 'crate_milk'),
+    ]).then(([woodModel, milkModel]) => {
+      if (!woodModel || !milkModel) return;
+      for (const p of extractBobParts(woodModel)) {
+        const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, storeWoodCrates.length));
+        im.name = `BobCrateWood:${p.name}`;
+        im.castShadow = p.name !== 'inner_core';
+        im.receiveShadow = true;
+        storeWoodCrates.forEach(([x, y, z, w, h, d], i) => {
+          _dummyObj.position.set(x, y, z);
+          _dummyObj.rotation.set(0, 0, 0);
+          _dummyObj.scale.set(w, h / 0.6, d);
+          _dummyObj.updateMatrix();
+          im.setMatrixAt(i, _dummyObj.matrix);
+        });
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        root.add(im);
+      }
+      const milkSpecs: [number, number, number][] = [
+        [-2.28, 0, 5.95],
+        [-2.3, 0.41, 5.95],
+      ];
+      for (const p of extractBobParts(milkModel)) {
+        const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, milkSpecs.length));
+        im.name = `BobCrateMilkRed:${p.name}`;
+        im.castShadow = p.name !== 'inner_floor';
+        im.receiveShadow = true;
+        milkSpecs.forEach(([x, y, z], i) => {
+          _dummyObj.position.set(x, y, z);
+          _dummyObj.rotation.set(0, i * 0.08, 0);
+          _dummyObj.scale.set(0.68 / 0.64, 1, 1);
+          _dummyObj.updateMatrix();
+          im.setMatrixAt(i, _dummyObj.matrix);
+        });
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        root.add(im);
+      }
+      crateFallbackGroup.removeFromParent();
+    });
+
+    // Optional Layer 3 streetscape dressing (gated behind detailGroup: hidden on low quality)
+    const poleXs = [-33.5, -12.5, 10.5, 28.5];
+    void bobLoader.loadModel('wooden_utility_pole', 'wooden_utility_pole').then((model) => {
+      if (!model) return;
+      const parts = extractBobParts(model);
+      for (const p of parts) {
+        const im = trackInstanced(new THREE.InstancedMesh(p.geometry, p.material, poleXs.length));
+        im.name = `BobUtilityPole:${p.name}`;
+        im.castShadow = p.name !== 'insulators';
+        im.receiveShadow = true;
+        poleXs.forEach((px, i) => {
+          _dummyObj.position.set(px, 0, 29.1);
+          _dummyObj.rotation.set(0, Math.PI / 2, 0);
+          _dummyObj.scale.set(1, 1, 1);
+          _dummyObj.updateMatrix();
+          im.setMatrixAt(i, _dummyObj.matrix);
+        });
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        detailGroup.add(im);
+      }
+      // Subtle sagging catenary power lines spanning Back Lane crossarms
+      const wireMat = std({ color: 0x1a1d22, roughness: 0.72, metalness: 0.25 });
+      for (let i = 0; i < poleXs.length - 1; i++) {
+        const x0 = poleXs[i];
+        const x1 = poleXs[i + 1];
+        const xm = (x0 + x1) * 0.5;
+        for (const dz of [-0.95, 0.45]) {
+          const curve = new THREE.QuadraticBezierCurve3(
+            new THREE.Vector3(x0, 6.56, 29.1 + dz),
+            new THREE.Vector3(xm, 5.75, 29.1 + dz),
+            new THREE.Vector3(x1, 6.56, 29.1 + dz)
+          );
+          const wire = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(curve, 12, 0.016, 4, false)), wireMat);
+          wire.castShadow = false;
+          wire.receiveShadow = false;
+          detailGroup.add(wire);
+        }
+      }
+    });
+    void bobLoader.loadModel('street_sign_post', 'street_sign_post').then((model) => {
+      if (!model) return;
+      const s1 = model.clone();
+      s1.position.set(-14.2, 0, 9.55);
+      const s2 = model.clone();
+      s2.position.set(18.6, 0, 17.5);
+      s2.rotation.y = 0.2;
+      detailGroup.add(s1, s2);
+    });
+    void bobLoader.loadModel('parking_meter', 'parking_meter').then((model) => {
+      if (!model) return;
+      const m1 = model.clone();
+      m1.position.set(-33.0, 0, 17.6);
+      const m2 = model.clone();
+      m2.position.set(-12.2, 0, 17.6);
+      detailGroup.add(m1, m2);
+    });
+    void bobLoader.loadModel('street_trash_can', 'street_trash_can').then((model) => {
+      if (!model) return;
+      const c1 = model.clone();
+      c1.position.set(-3.6, 0, 8.95);
+      const c2 = model.clone();
+      c2.position.set(-4.6, 0, 18.0);
+      detailGroup.add(c1, c2);
+    });
+    void bobLoader.loadModel('potted_planter_urn', 'potted_planter').then((model) => {
+      if (!model) return;
+      const u1 = model.clone();
+      u1.position.set(-9.5, 0, 7.85);
+      const u2 = model.clone();
+      u2.position.set(-6.5, 0, 7.85);
+      detailGroup.add(u1, u2);
+    });
+    // Layer 7 facade, porch & alley micro-clutter (non-blocking, tier !== 'low')
+    void bobLoader.loadModel('downspout', 'downspout').then((model) => {
+      if (!model) return;
+      const d1 = model.clone();
+      d1.position.set(-3.0, 0, 7.15);
+      const d2 = model.clone();
+      d2.position.set(21.1, 0, 6.15);
+      detailGroup.add(d1, d2);
+    });
+    void bobLoader.loadModel('utility_meter', 'utility_meter').then((model) => {
+      if (!model) return;
+      const m1 = model.clone();
+      m1.position.set(-3.0, 1.25, 1.35);
+      const m2 = model.clone();
+      m2.position.set(15.0, 1.25, 0.8);
+      detailGroup.add(m1, m2);
+    });
+    void bobLoader.loadModel('hose_bib', 'hose_bib').then((model) => {
+      if (!model) return;
+      const h1 = model.clone();
+      h1.position.set(15.0, 0, -2.5);
+      const h2 = model.clone();
+      h2.position.set(21.1, 0, 0.2);
+      detailGroup.add(h1, h2);
+    });
+    void bobLoader.loadModel('porch_boots', 'porch_clutter').then((model) => {
+      if (!model) return;
+      model.position.set(4.05, 0, 2.7);
+      model.rotation.y = Math.PI / 2;
+      detailGroup.add(model);
+    });
+    void bobLoader.loadModel('porch_milk', 'porch_clutter').then((model) => {
+      if (!model) return;
+      model.position.set(10.0, 0, -4.1);
+      detailGroup.add(model);
+    });
+    void bobLoader.loadModel('porch_pumpkin', 'porch_clutter').then((model) => {
+      if (!model) return;
+      model.position.set(4.05, 0, 3.3);
+      detailGroup.add(model);
+    });
+    void bobLoader.loadModel('alley_trash_can', 'alley_trash_can').then((model) => {
+      if (!model) return;
+      model.position.set(-2.7, 0, 4.15);
+      detailGroup.add(model);
+    });
+    void bobLoader.loadModel('alley_boxes', 'alley_boxes').then((model) => {
+      if (!model) return;
+      model.position.set(-2.65, 0, 7.25);
+      model.rotation.y = -0.18;
+      detailGroup.add(model);
+    });
   }
+  // Layer 7 rooftop satellite dishes synced to building occluder fades
+  void bobLoader.loadModel('satellite_dish', 'satellite_dish').then((model) => {
+    if (!model) return;
+    const storeDish = model.clone();
+    storeDish.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = sm(child.material);
+      }
+    });
+    storeDish.position.set(-12.1, 4.54, -1.8);
+    storeDish.rotation.y = -0.45;
+    storeMainGroup.add(storeDish);
+    const secondDish = model.clone();
+    secondDish.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = sh(child.material);
+      }
+    });
+    secondDish.position.set(19.3, 6.64, -1.4);
+    secondDish.rotation.y = -0.6;
+    secondHouseGroup.add(secondDish);
+  });
 
   // ========================================================
   // 11. AUTUMN MAPLE LEAVES (instanced, scattered on curbs, yards & roofs)
@@ -2592,6 +3365,10 @@ export function createTownVisual(
     jumpRing,
     lampCones.mesh,
     harbourMist.mesh,
+    barrelFallbackGroup,
+    shrubFallbackGroup,
+    bollardFallbackGroup,
+    detailGroup,
     ...foodMeshes.values(),
     ...lampEntries.map((l) => l.halo),
     ...extraDynamic,
@@ -2894,6 +3671,7 @@ export function createTownVisual(
     worldUniforms.uQuality.value = tier === 'high' ? 2 : tier === 'medium' ? 1 : 0;
     lampCones.mesh.visible = tier !== 'low';
     harbourMist.mesh.visible = tier !== 'low';
+    detailGroup.visible = tier !== 'low';
     applyShadowQuality(tier);
   }
 
@@ -2906,6 +3684,7 @@ export function createTownVisual(
       for (const m of materials) m.dispose();
       for (const t of localTextures) t.dispose();
       for (const im of instancedMeshes) im.dispose();
+      bobLoader.dispose();
       lampCones.dispose();
       harbourMist.dispose();
     },

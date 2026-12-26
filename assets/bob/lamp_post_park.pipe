@@ -1,0 +1,38 @@
+# Fluted Victorian park iron lantern post — Layer 3
+# Replaces lamp-park-west / lamp-park-pond in southCommons.ts (~3.45 m tall)
+# Separate `bulb` mesh gets swapped to kit.lampBulbMat(id)
+
+iron_post = join([
+  # Octagonal stepped plinth base
+  cyl(0.24, 0.14, z0=0.0, segs=8),
+  cyl(0.18, 0.28, z0=0.12, segs=8),
+  cyl(0.12, 0.10, z0=0.38, segs=8),
+  # Tapered fluted shaft
+  cone(0.088, 0.056, 2.38, z0=0.46, segs=8),
+  # Decorative collar rings
+  torus(0.086, 0.018, at=(0.0, 0.0, 1.05), segs=12, rings=5),
+  torus(0.072, 0.016, at=(0.0, 0.0, 2.68), segs=12, rings=5),
+  # Lantern base gallery & 4 corner cage ribs
+  cyl(0.19, 0.05, z0=2.82, segs=4) | rotate((0, 0, 45)),
+  cone(0.26, 0.06, 0.24, z0=3.24, segs=4) | rotate((0, 0, 45)),
+  cyl(0.025, 0.20, z0=3.44, segs=6),
+] + [
+  box(0.026, 0.026, 0.40, rot=(0, 0, 45), at=(sx * 0.135, sy * 0.135, 3.06))
+  for sx in (-1, 1) for sy in (-1, 1)
+]) | mat("steel", color="#22272e", roughness=0.45, metallic=0.78)
+
+brass_cap = join([
+  sphere(0.048, at=(0.0, 0.0, 3.64), segs=10, rings=6),
+  cyl(0.045, 0.04, z0=3.20, segs=8),
+]) | mat("brass", color="#b88a44", roughness=0.32, metallic=0.88)
+
+bulb = box(0.18, 0.18, 0.28, at=(0.0, 0.0, 3.05)) | bevel(all, 0.02, segs=1)
+  | mat("neon", color="#ffe4a4", roughness=0.20)
+
+assert grounded(iron_post, 0)
+group("lamp_post_park", ["iron_post", "brass_cap", "bulb"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.6, -2.8, 3.6), look=(0, 0, 1.8), color="#ffc27a", power=380, size=1.4)
+camera((2.8, -3.0, 2.3), (0, 0, 1.85), fov=36)
+render(size=(440, 620), spp=48, ground=true)

@@ -1,0 +1,39 @@
+# Street-side postal drop box — Layer 3
+# Replaces post-office-dropbox in southRow.ts at (-37.5, 0, 18.45): 0.62 x 0.52 x 1.28 m
+# Slot & chute face +Y (glTF -Z toward Harbour Street)
+
+box_body = join([
+  # 4 stub leveling feet
+  box(0.11, 0.11, 0.08, z0=0.0, at=(sx * 0.22, sy * 0.18, 0.0))
+  for sx in (-1, 1) for sy in (-1, 1)
+] + [
+  # Main cabinet body & base skirt
+  box(0.60, 0.48, 0.94, z0=0.06) | bevel(vertical, 0.025, segs=1),
+  box(0.62, 0.50, 0.05, z0=0.06),
+  # Rounded domed vault top tucked flush inside bevelled edges
+  cyl(0.235, 0.56, axis=x, at=(0.0, 0.0, 1.00), segs=16) | smooth(angle=38),
+  # Hooded mail chute lip facing street (+Y)
+  box(0.46, 0.10, 0.16, rot=(-20, 0, 0), at=(0.0, 0.26, 0.92)),
+  # Lower keyed collection door panel relief
+  box(0.48, 0.03, 0.42, at=(0.0, 0.24, 0.40)),
+]) | mat("metal", color="#1f3f8a", roughness=0.40, metallic=0.38)
+
+slot_dark = join([
+  box(0.38, 0.05, 0.06, at=(0.0, 0.28, 0.90)),
+  box(0.40, 0.025, 0.14, at=(0.0, 0.245, 0.72)),
+]) | mat("steel", color="#181c22", roughness=0.65, metallic=0.60)
+
+placard_brass = join([
+  box(0.34, 0.03, 0.10, at=(0.0, 0.252, 0.72)),
+  cyl(0.024, 0.03, axis=y, at=(0.18, 0.258, 0.42), segs=8),
+  # Red accent band under chute
+  box(0.61, 0.49, 0.055, at=(0.0, 0.0, 0.62)),
+]) | mat("metal", color="#c83228", roughness=0.44, metallic=0.25)
+
+assert grounded(box_body, 0)
+group("post_dropbox", ["box_body", "slot_dark", "placard_brass"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, 1.8, 1.8), look=(0, 0, 0.62), color="#ffc27a", power=150, size=0.9)
+camera((1.35, 1.65, 1.15), (0, 0, 0.62), fov=36)
+render(size=(460, 540), spp=48, ground=true)

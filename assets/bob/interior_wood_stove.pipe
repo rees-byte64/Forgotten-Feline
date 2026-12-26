@@ -1,0 +1,54 @@
+# Cast-Iron Wood Stove & Enamel Kettle — Layer 6 Domestic Kitchen/Parlor
+# Footprint: 0.62 x 0.72 x 0.85 m hob + vertical stovepipe to 3.55 m, front faces +X
+
+iron_body = join([
+  # 4 splayed cast-iron feet resting on Z = 0
+  box(0.10, 0.10, 0.18, z0=0.0, at=(-0.22, -0.26, 0.0)),
+  box(0.10, 0.10, 0.18, z0=0.0, at=( 0.22, -0.26, 0.0)),
+  box(0.10, 0.10, 0.18, z0=0.0, at=(-0.22,  0.26, 0.0)),
+  box(0.10, 0.10, 0.18, z0=0.0, at=( 0.22,  0.26, 0.0)),
+  # Main firebox cabinet
+  box(0.58, 0.66, 0.66, z0=0.16) | bevel(vertical, 0.025, segs=1),
+  # Overhanging hob cooking plate at exact top Z = 0.85
+  box(0.62, 0.72, 0.05, z0=0.80),
+  # Ash lip drawer projecting on +X
+  box(0.10, 0.50, 0.10, z0=0.18, at=(0.30, 0.0, 0.0)),
+  # Arched firebox door frame on +X
+  box(0.05, 0.44, 0.40, z0=0.34, at=(0.29, 0.0, 0.0)),
+  # Vertical rear stovepipe to ceiling (x = -0.14)
+  cyl(0.072, 2.75, z0=0.82, at=(-0.14, 0.0, 0.0), segs=10),
+  # Heat-shield collar ring
+  cyl(0.125, 0.055, z0=1.72, at=(-0.14, 0.0, 0.0), segs=12),
+]) | mat("steel", color="#2a2826", roughness=0.52, metallic=0.62)
+
+ember_glow = box(0.03, 0.24, 0.16, at=(0.312, 0.0, 0.50))
+  | mat("plastic", color="#ff8a30", roughness=0.35)
+
+kettle = join([
+  # Kettle body seated at hob Z = 0.845
+  revolve(spline([
+    (0.0,   0.00),
+    (0.10,  0.00),
+    (0.11,  0.05),
+    (0.088, 0.15),
+    (0.048, 0.19),
+    (0.0,   0.20),
+  ], 2), segs=12) | move(0.05, 0.0, 0.845),
+  # Curved spout pointing +X
+  tube([(0.12, 0.0, 0.90), (0.19, 0.0, 0.97), (0.22, 0.0, 1.03)], [0.022, 0.015, 0.012], segs=5),
+]) | mat("ceramic", color="#dcd6c8", roughness=0.32)
+
+trim_chrome = join([
+  # Firebox door latch handle + kettle lid knob + arched wire bail
+  box(0.04, 0.14, 0.04, at=(0.33, 0.14, 0.54)),
+  sphere(0.022, at=(0.05, 0.0, 1.06), segs=8, rings=5),
+  tube([(0.05, -0.09, 0.98), (0.05, -0.08, 1.12), (0.05, 0.0, 1.16), (0.05, 0.08, 1.12), (0.05, 0.09, 0.98)], 0.010, segs=5),
+]) | mat("steel", color="#c4ccd4", roughness=0.28, metallic=0.84)
+
+assert grounded(iron_body, 0)
+group("interior_wood_stove", ["iron_body", "ember_glow", "kettle", "trim_chrome"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -1.8, 1.9), look=(0, 0, 0.72), color="#ffc27a", power=220, size=1.1)
+camera((1.75, -1.85, 1.25), (0, 0, 0.72), fov=40)
+render(size=(440, 520), spp=48, ground=true)

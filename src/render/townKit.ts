@@ -192,4 +192,8 @@ export interface TownKit {
   /** Canvas text sign (tracked for disposal) */
   makeSignTexture: (text: string, opts: SignOptions) => THREE.CanvasTexture;
   trackTexture: (t: THREE.Texture) => void;
+  /** Load an offline Bob-exported GLB from `public/models/<name>.glb` (null on teardown/error). */
+  loadBobModel: (name: string, groupName: string) => Promise<THREE.Group | null>;
+  /** Non-blocking visual-only prop container hidden when quality tier is 'low'. */
+  detailGroup: THREE.Group;
 }

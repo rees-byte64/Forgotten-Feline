@@ -1,0 +1,24 @@
+# Spinning galvanized rooftop whirlybird turbine vent — Layer 7
+# Compact silhouette accent (~0.62 m tall), rotatable around Y in Three.js!
+
+base_collar = join([
+  box(0.46, 0.46, 0.04, z0=0.0),
+  cyl(0.16, 0.24, z0=0.03, segs=12),
+]) | mat("steel", color="#767d84", roughness=0.46, metallic=0.68)
+
+turbine = join([
+  sphere(0.22, segs=12, rings=8) | scale(1.0, 1.0, 0.85) | move((0.0, 0.0, 0.40)),
+  cyl(0.20, 0.035, z0=0.25, segs=12),
+  cyl(0.14, 0.045, z0=0.55, segs=10),
+] + [
+  box(0.028, 0.045, 0.20, rot=(0, 0, a), at=(0.185 * cos(radians(a)), 0.185 * sin(radians(a)), 0.40))
+  for a in (0, 45, 90, 135, 180, 225, 270, 315)
+]) | mat("chrome", color="#adb6be", roughness=0.34, metallic=0.80)
+
+assert grounded(base_collar, 0)
+group("rooftop_whirlybird", ["base_collar", "turbine"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.0, -1.1, 1.3), look=(0, 0, 0.30), color="#ffc27a", power=90, size=0.7)
+camera((1.1, -1.2, 0.85), (0, 0, 0.30), fov=36)
+render(size=(400, 420), spp=48, ground=true)

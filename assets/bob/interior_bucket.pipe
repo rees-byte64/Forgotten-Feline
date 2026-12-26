@@ -1,0 +1,37 @@
+# Galvanized Zinc Drip Bucket — Layer 6 Domestic Kitchen
+# Footprint: r = 0.17 m, h = 0.30 m; water meniscus sits at Z = 0.24 m
+
+zinc_pail = join([
+  revolve([
+    (0.0,   0.00),
+    (0.130, 0.00),
+    (0.168, 0.295),
+    (0.176, 0.298),
+    (0.174, 0.305),
+    (0.156, 0.300),
+    (0.120, 0.02),
+    (0.0,   0.02),
+  ], segs=16),
+  # Side bail ears/lugs
+  box(0.036, 0.04, 0.05, at=( 0.168, 0.0, 0.28)),
+  box(0.036, 0.04, 0.05, at=(-0.168, 0.0, 0.28)),
+]) | mat("steel", color="#8c969e", roughness=0.40, metallic=0.76)
+
+wire_bail = tube([
+  (-0.172, 0.0, 0.285),
+  (-0.14,  0.09, 0.365),
+  ( 0.0,   0.13, 0.395),
+  ( 0.14,  0.09, 0.365),
+  ( 0.172, 0.0, 0.285),
+], 0.008, segs=5) | mat("steel", color="#2a2826", roughness=0.45, metallic=0.72)
+
+water = cyl(0.150, 0.02, z0=0.228, segs=14)
+  | mat("glass", color="#203242", roughness=0.08, metallic=0.25)
+
+assert grounded(zinc_pail, 0)
+group("interior_bucket", ["zinc_pail", "wire_bail", "water"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(0.8, -0.9, 1.0), look=(0, 0, 0.16), color="#ffc27a", power=62, size=0.6)
+camera((0.76, -0.82, 0.56), (0, 0, 0.16), fov=36)
+render(size=(380, 380), spp=48, ground=true)

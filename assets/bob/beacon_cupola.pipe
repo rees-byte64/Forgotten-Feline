@@ -1,0 +1,55 @@
+# Harbour Beacon West Pier octagonal lantern cupola — Layer 2 hero upgrade
+# Sits atop Beacon House gallery deck (z = 0 maps to world y = 4.48 in wharf.ts)
+# Leaves interior empty for the live rotating beaconPivot sphere & dual additive beams!
+
+# Iron gallery deck ring + 8 stanchion posts + double handrail + vertical lantern mullions
+iron_cage = join([
+  cyl(1.42, 0.08, z0=0.0, segs=8),
+  # Base curb ring under glass lantern
+  pipe(0.99, 0.88, 0.24, z0=0.06, segs=8),
+  # Upper eave ring supporting red conical cap
+  pipe(1.04, 0.86, 0.14, z0=1.08, segs=8),
+] + [
+  # 8 outer gallery railing stanchions
+  cyl(0.028, 0.82, z0=0.06, at=(1.28 * cos(radians(i * 45 + 22.5)), 1.28 * sin(radians(i * 45 + 22.5)), 0.0), segs=6)
+  for i in range(8)
+] + [
+  # Double octagonal handrail around gallery
+  tube([(1.28 * cos(radians(i * 45 + 22.5)), 1.28 * sin(radians(i * 45 + 22.5)), hz) for i in range(9)], 0.024, segs=5)
+  for hz in (0.48, 0.86)
+] + [
+  # 8 vertical storm-panel glazing ribs framing the lantern glass
+  cyl(0.026, 0.90, z0=0.26, at=(0.94 * cos(radians(i * 45 + 22.5)), 0.94 * sin(radians(i * 45 + 22.5)), 0.0), segs=5)
+  for i in range(8)
+] + [
+  # Foghorn bracket & lightning rod spire
+  box(0.32, 0.10, 0.08, at=(1.18, 0.0, 0.86)),
+  cyl(0.032, 0.56, z0=2.04, segs=6),
+]) | mat("steel", color="#23282f", roughness=0.45, metallic=0.78)
+
+# Translucent octagonal lantern glass (swapped to beaconGlass in wharf.ts)
+glass = pipe(0.92, 0.89, 0.86, z0=0.26, segs=8)
+  | mat("glass", color="#d9e8ec", roughness=0.10, metallic=0.12)
+
+# Ribbed red conical cupola cap + roof ventilator skirt
+cap_red = join([
+  cone(1.24, 0.18, 0.94, z0=1.18, segs=8),
+  pipe(1.26, 1.10, 0.10, z0=1.16, segs=8),
+]) | mat("plastic", color="#a8322b", roughness=0.58)
+
+# Copper ventilator ball & brass foghorn bell mounted outside railing
+copper_trim = join([
+  sphere(0.18, at=(0.0, 0.0, 2.08), segs=12, rings=8),
+  cone(0.04, 0.14, 0.24, rot=(0, 90, 0), at=(1.32, 0.0, 0.88), segs=8),
+  # Lower stepped brass lens collar ring inside cupola
+  pipe(0.42, 0.34, 0.10, z0=0.14, segs=12),
+]) | mat("brass", color="#b88446", roughness=0.32, metallic=0.88)
+
+assert grounded(iron_cage, 0)
+group("beacon_cupola", ["iron_cage", "glass", "cap_red", "copper_trim"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.15)
+light("area", at=(3.0, -3.2, 3.0), look=(0, 0, 1.1), color="#ffc27a", power=420, size=1.4)
+light("area", at=(-2.8, 2.4, 2.4), look=(0, 0, 1.1), color="#8fb0e8", power=220, size=1.8)
+camera((3.3, -3.5, 2.25), (0, 0, 1.05), fov=38)
+render(size=(640, 560), spp=48, ground=true)

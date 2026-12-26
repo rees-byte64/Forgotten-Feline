@@ -1,0 +1,26 @@
+# Caged loading-bay industrial work lamp — Layer 3
+# Origin (0,0,0) maps to lamp bulb centre; drop cord extends upward (+Z)
+
+cage_metal = join([
+  cyl(0.014, 0.42, z0=0.08, segs=6),
+  cyl(0.128, 0.045, z0=0.075, segs=12),
+  torus(0.115, 0.012, at=(0.0, 0.0, 0.04), segs=14, rings=5),
+  torus(0.125, 0.012, at=(0.0, 0.0, -0.05), segs=14, rings=5),
+] + [
+  tube([
+    (0.115 * cos(radians(a)), 0.115 * sin(radians(a)), 0.08),
+    (0.125 * cos(radians(a)), 0.125 * sin(radians(a)), -0.05),
+    (0.045 * cos(radians(a)), 0.045 * sin(radians(a)), -0.14),
+  ], 0.010, segs=4)
+  for a in (0, 60, 120, 180, 240, 300)
+]) | mat("steel", color="#293038", roughness=0.45, metallic=0.80)
+
+bulb = sphere(0.072, at=(0.0, 0.0, -0.02), segs=10, rings=8)
+  | mat("neon", color="#ffe4a4", roughness=0.18)
+
+group("lamp_cage_bulkhead", ["cage_metal", "bulb"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(0.8, -0.9, 0.5), look=(0, 0, 0.05), color="#ffc27a", power=60, size=0.5)
+camera((0.75, -0.85, 0.05), (0, 0, 0.06), fov=38)
+render(size=(400, 460), spp=48, ground=false)

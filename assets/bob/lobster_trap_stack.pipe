@@ -1,0 +1,37 @@
+# Stacked rectangular wire-and-wood lobster traps perch — Layer 2
+# Matches exact wharf.ts perch solid: x -24.1..-22.9, z -22.2..-21.0, y 0..0.78 (1.18 x 1.18 x 0.78 m)
+
+# Two stacked dark vinyl-coated wire mesh cages
+cage_mesh = join([
+  box(1.12, 1.12, 0.33, z0=0.02, at=(0.0, 0.0, 0.0)),
+  box(1.12, 1.12, 0.33, z0=0.41, at=(0.0, 0.0, 0.0)),
+]) | mat("steel", color="#32463a", roughness=0.90, metallic=0.25)
+
+# Weathered corner wood cleats, skids & top slat deck (exact perch top Z = 0.78)
+wood_slats = join([
+  box(0.08, 0.08, 0.37, z0=tz, at=(dx, dy, 0.0))
+  for tz in (0.0, 0.39) for dx in (-0.55, 0.55) for dy in (-0.55, 0.55)
+] + [
+  # Spaced bottom & top reinforcement slats on each trap
+  box(1.18, 0.10, 0.036, z0=tz, at=(0.0, sy, 0.0))
+  for tz in (0.354, 0.744) for sy in (-0.46, -0.23, 0.0, 0.23, 0.46)
+] + [
+  box(0.08, 1.18, 0.036, z0=tz, at=(sx, 0.0, 0.0))
+  for tz in (0.354, 0.744) for sx in (-0.55, 0.55)
+]) | mat("wood", color="#7c5b3e", roughness=0.86)
+
+# Entry funnel ring & diagonal rope lashing tying the two traps together
+rope_lash = join([
+  torus(0.11, 0.016, rot=(0, 90, 0), at=(0.57, 0.0, 0.19), segs=10, rings=5),
+  torus(0.11, 0.016, rot=(0, 90, 0), at=(0.57, 0.0, 0.58), segs=10, rings=5),
+  tube([(-0.56, -0.56, 0.02), (0.0, -0.59, 0.39), (0.56, -0.56, 0.77)], 0.015, segs=4),
+  tube([( 0.56,  0.56, 0.02), (0.59,  0.0, 0.39), (0.56, -0.56, 0.77)], 0.015, segs=4),
+]) | mat("fabric", color="#a8936e", roughness=0.92)
+
+assert grounded(wood_slats, 0)
+group("lobster_trap_stack", ["cage_mesh", "wood_slats", "rope_lash"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.0, -2.2, 2.2), look=(0, 0, 0.39), color="#ffc27a", power=190, size=1.0)
+camera((2.2, -2.3, 1.55), (0, 0, 0.38), fov=36)
+render(size=(560, 480), spp=48, ground=true)

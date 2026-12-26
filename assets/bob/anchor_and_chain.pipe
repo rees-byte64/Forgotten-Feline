@@ -1,0 +1,32 @@
+# Forged admiralty fluke anchor with pooled iron chain — Layer 2 new immersion asset
+# ~0.96 m tall leaning slightly at rest on wharf / beacon house corner
+
+anchor_iron = join([
+  # Leaning shank
+  tube([(0.0, 0.0, 0.04), (0.0, 0.14, 0.94)], [0.045, 0.032], segs=7),
+  # Curved crown arms spanning X (-0.34..0.34)
+  tube([(-0.34, 0.04, 0.30), (-0.22, 0.02, 0.10), (0.0, 0.0, 0.04), (0.22, 0.02, 0.10), (0.34, 0.04, 0.30)], 0.032, segs=6),
+  # Flat diamond fluke blades at arm tips
+  cone(0.085, 0.012, 0.16, rot=(-10, -28, 0), at=(-0.36, 0.05, 0.34), segs=4),
+  cone(0.085, 0.012, 0.16, rot=(-10,  28, 0), at=( 0.36, 0.05, 0.34), segs=4),
+  # Crossbar stock near top shank + spherical end balls
+  cyl(0.024, 0.62, rot=(0, 90, 90), at=(0.0, 0.11, 0.78), segs=6),
+  sphere(0.048, at=(0.0, -0.20, 0.78), segs=8, rings=6),
+  sphere(0.048, at=(0.0,  0.42, 0.78), segs=8, rings=6),
+  # Top ring shackle
+  torus(0.075, 0.018, rot=(90, 0, 0), at=(0.0, 0.16, 0.99), segs=12, rings=5),
+]) | align_z0(0) | mat("steel", color="#293038", roughness=0.58, metallic=0.72)
+
+# Pooled chain links resting on wharf deck around anchor base
+chain = join([
+  torus(0.052, 0.016, rot=(0 if i % 2 == 0 else 72, 0, i * 28), at=(0.14 + cos(i * 0.95) * 0.14, -0.18 + sin(i * 0.95) * 0.11, 0.022), segs=10, rings=5)
+  for i in range(7)
+]) | align_z0(0) | mat("steel", color="#3a332d", roughness=0.68, metallic=0.64)
+
+assert grounded(anchor_iron, 0)
+group("anchor_and_chain", ["anchor_iron", "chain"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.5, -1.6, 1.8), look=(0, 0, 0.45), color="#ffc27a", power=140, size=0.8)
+camera((1.55, -1.65, 1.05), (0.04, 0.0, 0.42), fov=36)
+render(size=(520, 520), spp=48, ground=true)

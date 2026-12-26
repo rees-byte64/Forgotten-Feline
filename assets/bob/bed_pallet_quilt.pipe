@@ -1,0 +1,54 @@
+# Cozy cat sleeping beds — Layer 4 (mode: "pallet" | "porch" | "cot")
+# "pallet": Old Garage Bed A (1.35 x 1.05)
+# "porch": Blue House Porch Bed B & Red House Day 2 porch quilt (1.15 x 0.90)
+# "cot": Greenhouse warm cedar cot (1.15 x 0.88)
+mode = "pallet"
+
+_pallet_base = join([
+  box(1.35, 0.10, 0.085, z0=0.0, at=(0.0, sy, 0.0)) for sy in (-0.42, 0.0, 0.42)
+] + [
+  box(0.18, 1.05, 0.032, z0=0.08, at=(-0.55 + i * 0.275, 0.0, 0.0)) for i in range(5)
+]) | mat("wood", color="#785a3d", roughness=0.88)
+
+_porch_base = join([
+  box(1.14, 0.09, 0.06, z0=0.0, at=(0.0, sy, 0.0)) for sy in (-0.36, 0.0, 0.36)
+] + [
+  box(0.16, 0.90, 0.028, z0=0.055, at=(-0.46 + i * 0.23, 0.0, 0.0)) for i in range(5)
+]) | mat("wood", color="#6f5338", roughness=0.88)
+
+_cot_base = join([
+  box(1.15, 0.88, 0.12, z0=0.04) | bevel(vertical, 0.03, segs=1),
+  box(0.08, 0.08, 0.05, z0=0.0, at=(-0.50, -0.36, 0.0)),
+  box(0.08, 0.08, 0.05, z0=0.0, at=( 0.50, -0.36, 0.0)),
+  box(0.08, 0.08, 0.05, z0=0.0, at=(-0.50,  0.36, 0.0)),
+  box(0.08, 0.08, 0.05, z0=0.0, at=( 0.50,  0.36, 0.0)),
+]) | mat("wood", color="#8c623d", roughness=0.78)
+
+_base_a = _porch_base if mode == "porch" else _cot_base
+wood_base = _pallet_base if mode == "pallet" else _base_a
+
+_qz = 0.105 if mode == "pallet" else (0.075 if mode == "porch" else 0.15)
+_qw = 1.14 if mode == "pallet" else 0.96
+_qd = 0.86 if mode == "pallet" else 0.72
+_qcol = "#9b4e3c" if mode != "porch" else "#d6a662"
+
+quilt = join([
+  box(_qw, _qd, 0.11, z0=_qz) | bevel(all, 0.038, segs=2),
+  # Soft outer folded overhang bolster rim around sleeping hollow (scale before move)
+  torus(_qd * 0.34, 0.052, segs=16, rings=6) | scale(1.22, 0.92, 0.85) | move((0.0, 0.0, _qz + 0.115)),
+]) | mat("fabric", color=_qcol, roughness=0.92)
+
+_pcol = "#d6a662" if mode != "porch" else "#8d4a3a"
+pillow = join([
+  sphere(0.24, segs=12, rings=8) | scale(1.15, 0.85, 0.44) | move((0.14, -0.04, _qz + 0.15)),
+  # Small folded corner flap tucked over bed edge
+  box(0.32, 0.24, 0.045, rot=(0, 12, 16), at=(-_qw * 0.34, -_qd * 0.26, _qz + 0.115)),
+]) | mat("fabric", color=_pcol, roughness=0.94)
+
+assert grounded(wood_base, 0)
+group("bed_pallet_quilt", ["wood_base", "quilt", "pillow"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -2.0, 1.9), look=(0, 0, 0.16), color="#ffc27a", power=190, size=1.0)
+camera((1.8, -1.95, 1.25), (0, 0, 0.14), fov=36)
+render(size=(520, 400), spp=48, ground=true)

@@ -1,0 +1,58 @@
+# Coastal low-poly winterberry shrub — Layer 0 Pass 2
+# Tight mobile budget (<= 800 tris), breaking icosphere silhouette with sprigs & mulch collar
+stems = join([
+  tube([(0.0, 0.0, -0.01), (0.04, 0.03, 0.16), (0.20, 0.13, 0.36)], [0.045, 0.022], segs=5),
+  tube([(0.0, 0.0, -0.01), (-0.05, 0.02, 0.15), (-0.21, 0.10, 0.32)], [0.042, 0.020], segs=5),
+  tube([(0.0, 0.0, -0.01), (0.00, -0.04, 0.18), (-0.04, -0.06, 0.46)], [0.046, 0.022], segs=5),
+  # Projecting dead/autumn twig sprigs poking cleanly outside the lobes
+  tube([(0.16, 0.08, 0.48), (0.34, 0.22, 0.62)], [0.016, 0.006], segs=4),
+  tube([(-0.14, 0.06, 0.50), (-0.30, 0.18, 0.67)], [0.015, 0.005], segs=4),
+  tube([(0.02, -0.14, 0.35), (0.14, -0.34, 0.50)], [0.014, 0.005], segs=4),
+]) | flat() | mat("wood", color="#3f3126", roughness=0.92)
+
+# Dark soil/mulch collar skirt seating shrub naturally into grass or gravel
+mulch_base = cone(0.46, 0.24, 0.09, z0=0.0, segs=10) | flat() | mat("clay", color="#2d241d", roughness=0.96)
+
+def lobe(x, y, z, sx, sy, sz, rz) =
+  icosphere(0.33, 1) | scale(sx, sy, sz) | rot(0, 0, rz) | move(x, y, z)
+
+# 4 main lobes + tiny projecting faceted leaf puffs breaking the rounded silhouette
+def leaf_fan(x, y, z, rz, tilt) =
+  icosphere(0.11, 0) | scale(1.25, 0.85, 0.55) | rot(tilt, 18, rz) | move(x, y, z)
+
+foliage_mid = join([
+  lobe( 0.21,  0.12, 0.34, 1.05, 0.96, 0.78, 18),
+  lobe( 0.00,  0.03, 0.56, 1.05, 0.96, 0.74, 115),
+  leaf_fan( 0.44,  0.22, 0.55, 26,  24),
+  leaf_fan(-0.28,  0.22, 0.65, 138, 28),
+  leaf_fan( 0.18, -0.26, 0.54, -48, 20),
+  leaf_fan( 0.02,  0.22, 0.72, 82,  16),
+]) | flat() | mat("leaf", color="#335a36", roughness=0.84)
+
+foliage_dark = join([
+  lobe(-0.22,  0.13, 0.32, 0.98, 0.98, 0.75, 35),
+  lobe(-0.03, -0.17, 0.30, 1.12, 1.02, 0.69, 140),
+  leaf_fan(-0.46,  0.08, 0.38, 170, 22),
+  leaf_fan(-0.18, -0.44, 0.34, -108, 18),
+]) | flat() | mat("leaf", color="#223b28", roughness=0.88)
+
+# 10 winterberry accents nestled cleanly on outer canopy facets
+_berry_pts = [
+  ( 0.46,  0.22, 0.43), ( 0.49,  0.00, 0.34),
+  (-0.33,  0.17, 0.36), (-0.33, -0.32, 0.39),
+  ( 0.23, -0.37, 0.38), ( 0.02, -0.45, 0.34),
+  ( 0.17,  0.18, 0.73), (-0.16,  0.12, 0.70),
+  ( 0.04, -0.20, 0.70), (-0.22, -0.08, 0.62),
+]
+berries = join([box(0.048, 0.048, 0.048, rot=(45, 35, 0), at=p) for p in _berry_pts])
+  | flat()
+  | mat("plastic", color="#cf3a32", roughness=0.35)
+
+assert grounded(mulch_base, 0)
+group("shrub", ["mulch_base", "stems", "foliage_mid", "foliage_dark", "berries"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -1.9, 2.3), look=(0, 0, 0.38), color="#ffc27a", power=160, size=1.0)
+light("area", at=(-1.9, 1.5, 1.9), look=(0, 0, 0.38), color="#a3b8e6", power=100, size=1.5)
+camera((1.65, -1.75, 1.05), (0, 0, 0.38), fov=36)
+render(size=(640, 480), spp=48, ground=true)

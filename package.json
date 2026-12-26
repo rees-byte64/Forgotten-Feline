@@ -10,6 +10,7 @@
     "test": "bun test",
     "test:node": "node --import ./scripts/ts-resolve.mjs --test src/game/simulation.test.ts",
     "typecheck": "tsc --noEmit",
+    "build:models": "node scripts/build-bob-models.mjs",
     "clean": "next clean"
   },
   "dependencies": {

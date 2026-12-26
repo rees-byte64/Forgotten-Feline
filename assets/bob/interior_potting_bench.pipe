@@ -1,0 +1,39 @@
+# Cedar Greenhouse Potting Bench — Layer 6 Botanical Greenhouse
+# Footprint: 1.93 x 1.08 x 0.85 m exact perch top, front faces -Y (glTF +Z)
+
+frame_cedar = join([
+  # 4 sturdy timber legs
+  box(0.09, 0.09, 0.81, z0=0.0, at=(-0.86, -0.44, 0.0)),
+  box(0.09, 0.09, 0.81, z0=0.0, at=( 0.86, -0.44, 0.0)),
+  box(0.09, 0.09, 0.81, z0=0.0, at=(-0.86,  0.44, 0.0)),
+  box(0.09, 0.09, 0.81, z0=0.0, at=( 0.86,  0.44, 0.0)),
+  # Tabletop deck (exact top Z = 0.85)
+  box(1.93, 1.08, 0.06, z0=0.79),
+  # Rear splash rail along +Y
+  box(1.93, 0.05, 0.14, z0=0.84, at=(0.0, 0.515, 0.0)),
+  # Slatted lower shelf at Z = 0.24
+] + [
+  box(1.72, 0.14, 0.035, z0=0.22, at=(0.0, -0.32 + i * 0.21, 0.0)) for i in range(4)
+] + [
+  box(0.05, 0.88, 0.05, z0=0.20, at=(-0.86, 0.0, 0.0)),
+  box(0.05, 0.88, 0.05, z0=0.20, at=( 0.86, 0.0, 0.0)),
+]) | mat("wood", color="#6a4e34", roughness=0.82)
+
+pots = join([
+  # Two small terracotta seedling pots tucked against the +Y back edge
+  revolve([(0.0, 0.0), (0.075, 0.0), (0.105, 0.16), (0.115, 0.165), (0.115, 0.19), (0.0, 0.19)], segs=10) | move(-0.66, 0.34, 0.845),
+  revolve([(0.0, 0.0), (0.065, 0.0), (0.092, 0.14), (0.102, 0.145), (0.102, 0.17), (0.0, 0.17)], segs=10) | move( 0.64, 0.35, 0.845),
+]) | mat("clay", color="#a65b3a", roughness=0.78)
+
+sprouts = join([
+  icosphere(0.09, 0) | scale(1.15, 1.0, 0.85) | move(-0.66, 0.34, 1.06),
+  icosphere(0.08, 0) | scale(1.10, 1.0, 0.82) | move( 0.64, 0.35, 1.03),
+]) | flat() | mat("leaf", color="#3f6b42", roughness=0.86)
+
+assert grounded(frame_cedar, 0)
+group("interior_potting_bench", ["frame_cedar", "pots", "sprouts"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.2, -2.6, 2.2), look=(0, 0, 0.50), color="#ffc27a", power=280, size=1.4)
+camera((2.10, -2.45, 1.45), (0, 0, 0.48), fov=38)
+render(size=(500, 400), spp=48, ground=true)

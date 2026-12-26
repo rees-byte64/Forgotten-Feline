@@ -15,6 +15,9 @@ const nextConfig: NextConfig = {
   },
   output: isGithubPages ? 'export' : 'standalone',
   basePath: isGithubPages ? '/Forgotten-Feline' : undefined,
+  env: {
+    NEXT_PUBLIC_BASE_PATH: isGithubPages ? '/Forgotten-Feline' : '',
+  },
   webpack: (config, {dev}) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     // Do not modify—file watching is disabled to prevent flickering during agent edits.

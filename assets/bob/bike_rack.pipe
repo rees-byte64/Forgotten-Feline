@@ -1,0 +1,24 @@
+# Galvanized inverted-U bicycle rack on concrete plinth — Layer 1 new immersion asset
+# ~1.60 m wide x 0.72 m deep x 0.78 m tall
+plinth = box(1.68, 0.74, 0.06, z0=0.0)
+  | bevel(vertical, 0.03, segs=2)
+  | mat("concrete", color="#76787a", roughness=0.92)
+
+hoops = join([
+  tube([(x, 0.28 * cos(radians(a)), 0.44 + 0.28 * sin(radians(a))) for a in (0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5, 180)], 0.026, segs=7)
+  for x in (-0.54, 0.0, 0.54)
+] + [
+  cyl(0.026, 0.41, z0=0.04, at=(x, s * 0.28, 0.0), segs=6)
+  for x in (-0.54, 0.0, 0.54) for s in (-1, 1)
+] + [
+  cyl(0.062, 0.022, z0=0.055, at=(x, s * 0.28, 0.0), segs=6)
+  for x in (-0.54, 0.0, 0.54) for s in (-1, 1)
+]) | mat("steel", color="#8c949c", roughness=0.38, metallic=0.82)
+
+assert grounded(plinth, 0)
+group("bike_rack", ["plinth", "hoops"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.0, -2.2, 2.2), look=(0, 0, 0.4), color="#ffc27a", power=190, size=1.0)
+camera((2.1, -2.3, 1.35), (0, 0, 0.38), fov=35)
+render(size=(640, 440), spp=48, ground=true)

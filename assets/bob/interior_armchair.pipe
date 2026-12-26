@@ -1,0 +1,37 @@
+# Cozy Upholstered Parlor Armchair — Layer 6 Domestic Kitchen/Parlor
+# Footprint: 0.88 x 0.84 m, front faces -Y (glTF +Z), back at +Y, seat top Z = 0.45 m exact
+
+feet_wood = join([
+  cyl(0.036, 0.08, z0=0.0, at=(-0.34, -0.32, 0.0), segs=8),
+  cyl(0.036, 0.08, z0=0.0, at=( 0.34, -0.32, 0.0), segs=8),
+  cyl(0.036, 0.08, z0=0.0, at=(-0.34,  0.32, 0.0), segs=8),
+  cyl(0.036, 0.08, z0=0.0, at=( 0.34,  0.32, 0.0), segs=8),
+]) | mat("wood", color="#3f2d20", roughness=0.74)
+
+body_fabric = join([
+  # Lower upholstered apron deck
+  box(0.84, 0.80, 0.24, z0=0.07) | bevel(vertical, 0.04, segs=1),
+  # Seat cushion (exact top Z = 0.45 m)
+  box(0.58, 0.62, 0.16, z0=0.29, at=(0.0, -0.06, 0.0)) | bevel(all, 0.035, segs=1),
+  # Rolled armrests on ±X
+  box(0.15, 0.72, 0.32, z0=0.29, at=(-0.365, -0.04, 0.0)) | bevel(all, 0.045, segs=1),
+  box(0.15, 0.72, 0.32, z0=0.29, at=( 0.365, -0.04, 0.0)) | bevel(all, 0.045, segs=1),
+  # Low contoured backrest along +Y (top Z = 0.82)
+  box(0.84, 0.19, 0.54, z0=0.28, at=(0.0, 0.325, 0.0)) | bevel(all, 0.05, segs=1),
+]) | mat("fabric", color="#7a2f2f", roughness=0.92)
+
+throw_and_pillow = join([
+  # Draped cream-striped throw blanket over -X arm
+  box(0.21, 0.38, 0.05, z0=0.58, at=(-0.37, -0.04, 0.0)) | bevel(all, 0.015, segs=1),
+  box(0.045, 0.38, 0.28, z0=0.33, at=(-0.455, -0.04, 0.0)),
+  # Accent pillow tucked against backrest off-center so seat center stays clear
+  box(0.32, 0.11, 0.26, rot=(18, 0, -14), at=(0.11, 0.17, 0.54)) | bevel(all, 0.03, segs=1),
+]) | mat("fabric", color="#cfc6b4", roughness=0.94)
+
+assert grounded(feet_wood, 0)
+group("interior_armchair", ["feet_wood", "body_fabric", "throw_and_pillow"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.6, -1.9, 1.8), look=(0, 0, 0.42), color="#ffc27a", power=175, size=1.0)
+camera((1.45, -1.75, 1.15), (0, 0, 0.42), fov=38)
+render(size=(440, 420), spp=48, ground=true)

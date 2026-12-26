@@ -72,28 +72,68 @@ function buildSaltbox(kit: TownKit): void {
   });
 
   // Front hedge (collision: saltbox-hedge-*) with a walkway gap
-  for (const [x0, x1] of [
+  const hedgeGroup = new THREE.Group();
+  hedgeGroup.name = 'SaltboxHedges';
+  root.add(hedgeGroup);
+  const hedgeFallback = new THREE.Group();
+  hedgeGroup.add(hedgeFallback);
+  const hedgeXs = [
     [23.2, 25.3],
     [26.3, 28.4],
-  ] as [number, number][]) {
+  ] as [number, number][];
+  for (const [x0, x1] of hedgeXs) {
     const hcx = (x0 + x1) / 2;
-    addBox(root, x1 - x0, 0.7, 0.6, hcx, 0.35, 7.85, mats.bushDark);
+    addBox(hedgeFallback, x1 - x0, 0.7, 0.6, hcx, 0.35, 7.85, mats.bushDark);
     const n = Math.round((x1 - x0) / 0.45);
     for (let i = 0; i < n; i++) {
       const blob = new THREE.Mesh(kit.trackGeo(new THREE.IcosahedronGeometry(0.34, 1)), i % 2 ? mats.bush : mats.bushDark);
       blob.position.set(x0 + 0.22 + i * ((x1 - x0 - 0.44) / Math.max(1, n - 1)), 0.72, 7.85 + Math.sin(i * 2.1) * 0.06);
       blob.scale.set(1, 0.65, 0.95);
       blob.castShadow = true;
-      root.add(blob);
+      hedgeFallback.add(blob);
     }
   }
+  kit.markDynamic(hedgeGroup);
+  void kit.loadBobModel('shrub_hedge', 'shrub_hedge').then((model) => {
+    if (!model) return;
+    model.position.set(24.25, 0, 7.85);
+    const eastHedge = model.clone(true);
+    eastHedge.position.set(27.35, 0, 7.85);
+    eastHedge.rotation.y = Math.PI;
+    hedgeFallback.removeFromParent();
+    hedgeGroup.add(model);
+    hedgeGroup.add(eastHedge);
+  });
   // Stepping stones from the hedge gap to the door, mailbox & hydrangeas
   for (let i = 0; i < 3; i++) {
     const s = kit.addCyl(root, 0.3, 0.32, 0.05, 25.8 + Math.sin(i) * 0.1, 0.022, 7.25 - i * 0.55, mats.stepStone, 9, false);
     s.scale.set(1.15, 1, 0.9);
   }
-  kit.addCyl(root, 0.04, 0.04, 1.05, 26.75, 0.52, 8.6, mats.timber, 6);
-  addBox(root, 0.22, 0.24, 0.42, 26.75, 1.12, 8.6, kit.std({ color: 0x2f3a4a, roughness: 0.4, metalness: 0.5 }));
+  const mailboxFallback = new THREE.Group();
+  root.add(mailboxFallback);
+  kit.markDynamic(mailboxFallback);
+  kit.addCyl(mailboxFallback, 0.04, 0.04, 1.05, 26.75, 0.52, 8.6, mats.timber, 6);
+  addBox(mailboxFallback, 0.22, 0.24, 0.42, 26.75, 1.12, 8.6, kit.std({ color: 0x2f3a4a, roughness: 0.4, metalness: 0.5 }));
+  void kit.loadBobModel('mailbox', 'mailbox').then((model) => {
+    if (!model) return;
+    model.position.set(26.75, 0, 8.6);
+    root.add(model);
+    mailboxFallback.removeFromParent();
+  });
+  void kit.loadBobModel('potted_planter_urn', 'potted_planter').then((model) => {
+    if (!model) return;
+    const u1 = model.clone();
+    u1.position.set(24.9, 0, 6.75);
+    const u2 = model.clone();
+    u2.position.set(26.7, 0, 6.75);
+    kit.detailGroup.add(u1, u2);
+  });
+  void kit.loadBobModel('adirondack_chair_yellow', 'adirondack_chair').then((model) => {
+    if (!model) return;
+    model.position.set(29.2, 0, 5.2);
+    model.rotation.y = 0.55;
+    kit.detailGroup.add(model);
+  });
   kit.addHydrangeaCluster(root, 24.3, 0.3, 6.95, 4, 1.0, mats.hydrangea);
   kit.addHydrangeaCluster(root, 27.3, 0.3, 6.95, 4, 1.0, mats.hydrangeaPink);
   kit.addShrub(29.4, 4.0, 0.9);
@@ -152,14 +192,57 @@ function buildHospital(kit: TownKit): void {
   }
   addBox(g, 4.5, 2.4, 4.0, 37.2, H + 1.2, -4.0, m(d.concrete));
   addBox(g, 4.7, 0.12, 4.2, 37.2, H + 2.45, -4.0, cop, false);
-  for (const [hx, hz] of [
+  const hvacSpots: [number, number][] = [
     [33.2, -5.5],
     [33.2, -2.5],
     [42.2, -3.5],
-  ] as [number, number][]) {
-    addBox(g, 1.6, 1.0, 1.3, hx, H + 0.5, hz, m(mats.hvac));
-    addCyl(g, 0.48, 0.48, 0.06, hx, H + 1.03, hz, m(mats.darkMetal), 16, false);
+  ];
+  const hvacFallback = new THREE.Group();
+  g.add(hvacFallback);
+  kit.markDynamic(hvacFallback);
+  for (const [hx, hz] of hvacSpots) {
+    addBox(hvacFallback, 1.6, 1.0, 1.3, hx, H + 0.5, hz, m(mats.hvac));
+    addCyl(hvacFallback, 0.48, 0.48, 0.06, hx, H + 1.03, hz, m(mats.darkMetal), 16, false);
   }
+  void kit.loadBobModel('rooftop_hvac', 'rooftop_hvac').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = m(child.material);
+      }
+    });
+    for (const [hx, hz] of hvacSpots) {
+      const unit = model.clone();
+      unit.position.set(hx, H, hz);
+      g.add(unit);
+    }
+    hvacFallback.removeFromParent();
+  });
+  void kit.loadBobModel('rooftop_whirlybird', 'rooftop_whirlybird').then((model) => {
+    if (!model) return;
+    let turbine: THREE.Object3D | null = null;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = m(child.material);
+        if (child.name === 'turbine') turbine = child;
+      }
+    });
+    model.position.set(42.4, H, 1.8);
+    g.add(model);
+    kit.onUpdate((st, time) => {
+      if (turbine) turbine.rotation.y = time * (1.2 + st.windIntensity * 4.5);
+    });
+  });
+  void kit.loadBobModel('rooftop_skylight', 'rooftop_skylight').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        child.material = m(child.material);
+      }
+    });
+    model.position.set(34.2, H, 2.2);
+    g.add(model);
+  });
   for (const [sx, sz] of [
     [40.2, -6.6],
     [40.8, -6.6],
@@ -212,11 +295,25 @@ function buildHospital(kit: TownKit): void {
   }
 
   // Lawn east of the canopy: garden bench (collision: hospital-bench), planting, spruce
-  addBox(root, 1.8, 0.06, 0.5, 42.4, 0.43, 7.45, mats.timber);
-  addBox(root, 1.8, 0.4, 0.06, 42.4, 0.72, 7.22, mats.timber, false);
+  const hospitalBenchFallback = new THREE.Group();
+  root.add(hospitalBenchFallback);
+  kit.markDynamic(hospitalBenchFallback);
+  addBox(hospitalBenchFallback, 1.8, 0.06, 0.5, 42.4, 0.43, 7.45, mats.timber);
+  addBox(hospitalBenchFallback, 1.8, 0.4, 0.06, 42.4, 0.72, 7.22, mats.timber, false);
   for (const bx of [41.65, 43.15]) {
-    addBox(root, 0.07, 0.4, 0.46, bx, 0.2, 7.45, mats.darkMetal);
+    addBox(hospitalBenchFallback, 0.07, 0.4, 0.46, bx, 0.2, 7.45, mats.darkMetal);
   }
+  void kit.loadBobModel('park_bench_hospital', 'park_bench').then((model) => {
+    if (!model) return;
+    model.position.set(42.4, 0, 7.45);
+    root.add(model);
+    hospitalBenchFallback.removeFromParent();
+  });
+  void kit.loadBobModel('street_trash_can', 'street_trash_can').then((model) => {
+    if (!model) return;
+    model.position.set(40.1, 0, 9.25);
+    kit.detailGroup.add(model);
+  });
   kit.addAO(42.4, 7.45, 2.2, 1.0, 0.032, 0.55);
   kit.addShrub(44.6, 6.6, 0.95);
   kit.addShrub(40.8, 6.0, 0.7);
@@ -232,30 +329,32 @@ function buildAmbulance(kit: TownKit): void {
   const g = new THREE.Group();
   g.position.set(v.x, 0, v.z);
   kit.root.add(g);
+  const fallback = new THREE.Group();
+  g.add(fallback);
   const L = v.halfLength;
   const hw = v.halfWidth;
   const base = v.chassisMinY + 0.08;
   const body = d.whitePaint;
   // Patient module (rear, −X) and cab with a short bonnet (+X)
-  addBox(g, 3.9, v.roofY - base, hw * 2, -L + 1.95, base + (v.roofY - base) / 2, 0, body);
-  addBox(g, 1.4, 1.65, hw * 2 - 0.1, 1.7, base + 0.82, 0, body);
-  addBox(g, 0.5, 0.75, hw * 2 - 0.12, L - 0.25, base + 0.37, 0, body);
+  addBox(fallback, 3.9, v.roofY - base, hw * 2, -L + 1.95, base + (v.roofY - base) / 2, 0, body);
+  addBox(fallback, 1.4, 1.65, hw * 2 - 0.1, 1.7, base + 0.82, 0, body);
+  addBox(fallback, 0.5, 0.75, hw * 2 - 0.12, L - 0.25, base + 0.37, 0, body);
   // Windscreen (raked) & cab side windows
-  const ws = addBox(g, 0.04, 0.75, hw * 2 - 0.3, 2.42, base + 1.2, 0, mats.darkGlass, false, false);
+  const ws = addBox(fallback, 0.04, 0.75, hw * 2 - 0.3, 2.42, base + 1.2, 0, mats.darkGlass, false, false);
   ws.rotation.z = -0.35;
   for (const s of [-1, 1]) {
-    addBox(g, 0.9, 0.6, 0.04, 1.65, base + 1.28, s * (hw - 0.03), mats.darkGlass, false, false);
+    addBox(fallback, 0.9, 0.6, 0.04, 1.65, base + 1.28, s * (hw - 0.03), mats.darkGlass, false, false);
     // Red & yellow chevron bands along the sides
-    addBox(g, L * 2 - 0.1, 0.22, 0.02, 0, base + 0.62, s * (hw + 0.01), d.redLamp, false, false);
-    addBox(g, 3.8, 0.1, 0.02, -L + 1.95, base + 0.88, s * (hw + 0.012), d.safetyYellow, false, false);
+    addBox(fallback, L * 2 - 0.1, 0.22, 0.02, 0, base + 0.62, s * (hw + 0.01), d.redLamp, false, false);
+    addBox(fallback, 3.8, 0.1, 0.02, -L + 1.95, base + 0.88, s * (hw + 0.012), d.safetyYellow, false, false);
   }
   // Rear doors with windows
-  addBox(g, 0.04, 1.5, hw * 2 - 0.3, -L - 0.01, base + 1.1, 0, mats.trimWhite, false, false);
-  for (const s of [-0.45, 0.45]) addBox(g, 0.05, 0.42, 0.6, -L - 0.02, base + 1.45, s, mats.darkGlass, false, false);
+  addBox(fallback, 0.04, 1.5, hw * 2 - 0.3, -L - 0.01, base + 1.1, 0, mats.trimWhite, false, false);
+  for (const s of [-0.45, 0.45]) addBox(fallback, 0.05, 0.42, 0.6, -L - 0.02, base + 1.45, s, mats.darkGlass, false, false);
   // Light bars & corner beacons
-  addBox(g, 0.32, 0.12, 1.4, 2.0, base + 1.72, 0, d.redLamp, false, false);
-  for (const s of [-1, 1]) addBox(g, 0.18, 0.14, 0.18, -L + 0.12, v.roofY + 0.06, s * (hw - 0.12), d.redLamp, false, false);
-  addBox(g, 0.12, 0.2, hw * 2 + 0.05, L + 0.03, base + 0.12, 0, d.chrome, false);
+  addBox(fallback, 0.32, 0.12, 1.4, 2.0, base + 1.72, 0, d.redLamp, false, false);
+  for (const s of [-1, 1]) addBox(fallback, 0.18, 0.14, 0.18, -L + 0.12, v.roofY + 0.06, s * (hw - 0.12), d.redLamp, false, false);
+  addBox(fallback, 0.12, 0.2, hw * 2 + 0.05, L + 0.03, base + 0.12, 0, d.chrome, false);
   // Wheels
   const tireGeo = kit.trackGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 18));
   const hubGeo = kit.trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 10));
@@ -265,12 +364,37 @@ function buildAmbulance(kit: TownKit): void {
       t.rotation.x = Math.PI / 2;
       t.position.set(a, 0.42, s * (hw - 0.18));
       t.castShadow = true;
-      g.add(t);
+      fallback.add(t);
       const h = new THREE.Mesh(hubGeo, d.chrome);
       h.rotation.x = Math.PI / 2;
       h.position.set(a, 0.42, s * (hw - 0.17));
-      g.add(h);
+      fallback.add(h);
     }
   }
+  kit.markDynamic(g);
+  void kit.loadBobModel('ambulance', 'ambulance').then((model) => {
+    if (!model) return;
+    model.traverse((child) => {
+      if (!(child instanceof THREE.Mesh) || !(child.material instanceof THREE.MeshStandardMaterial)) return;
+      if (child.name === 'red_lamps') {
+        child.material.emissive.setHex(0xff241a);
+        child.material.emissiveIntensity = 1.5;
+        child.castShadow = false;
+      } else if (child.name === 'white_lamps') {
+        child.material.emissive.setHex(0xfff2d0);
+        child.material.emissiveIntensity = 1.4;
+        child.castShadow = false;
+      } else if (child.name === 'glass') {
+        child.material.color.setHex(0x16202e);
+        child.material.roughness = 0.06;
+        child.material.metalness = 0.3;
+        child.material.transparent = false;
+        child.material.opacity = 1;
+        child.castShadow = false;
+      }
+    });
+    fallback.removeFromParent();
+    g.add(model);
+  });
   kit.addAO(v.x, v.z, L * 2 + 0.8, hw * 2 + 0.8, 0.034, 0.85);
 }

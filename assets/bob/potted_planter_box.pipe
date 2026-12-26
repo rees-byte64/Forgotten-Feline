@@ -1,0 +1,52 @@
+# Potted cedar planter box & terracotta urn variants — Layer 3 (mode: "box" | "urn")
+mode = "box"
+
+_box_pot = join([
+  box(0.09, 0.09, 0.05, z0=0.0, at=(sx * 0.28, sy * 0.18, 0.0))
+  for sx in (-1, 1) for sy in (-1, 1)
+] + [
+  box(0.72, 0.44, 0.34, z0=0.04) | bevel(vertical, 0.02, segs=1),
+  box(0.78, 0.50, 0.055, z0=0.36),
+]) | mat("wood", color="#785438", roughness=0.84)
+
+_urn_pot = revolve(spline([
+  (0.0,   0.0),
+  (0.18,  0.0),
+  (0.19,  0.04),
+  (0.11,  0.10),
+  (0.24,  0.26),
+  (0.27,  0.40),
+  (0.30,  0.44),
+  (0.28,  0.48),
+  (0.21,  0.48),
+  (0.19,  0.40),
+  (0.0,   0.38),
+], 2), segs=14) | smooth(angle=38) | align_z0(0) | mat("brick", color="#a8593c", roughness=0.72)
+
+pot = _box_pot if mode == "box" else _urn_pot
+
+_box_soil = box(0.70, 0.42, 0.10, z0=0.34) | mat("soil", color="#3a2c22", roughness=0.95)
+_urn_soil = cyl(0.22, 0.08, z0=0.38, segs=12) | mat("soil", color="#3a2c22", roughness=0.95)
+soil = _box_soil if mode == "box" else _urn_soil
+
+_box_greenery = join([
+  icosphere(0.15, 0) | scale(1.15, 0.9, 0.85) | move(-0.18, 0.0, 0.48),
+  icosphere(0.16, 0) | scale(1.0, 0.95, 1.0) | move( 0.0,  0.04, 0.52),
+  icosphere(0.14, 0) | scale(1.1, 0.9, 0.85) | move( 0.19, -0.02, 0.47),
+]) | flat() | mat("foliage", color="#3e6440", roughness=0.90)
+
+_urn_greenery = join([
+  icosphere(0.17, 0) | scale(1.1, 1.1, 0.95) | move(0.0, 0.0, 0.56),
+  icosphere(0.12, 0) | scale(1.0, 1.0, 0.9) | move(0.10, -0.06, 0.53),
+  icosphere(0.11, 0) | scale(1.0, 1.0, 0.9) | move(-0.10, 0.05, 0.52),
+]) | flat() | mat("foliage", color="#466e46", roughness=0.90)
+
+greenery = _box_greenery if mode == "box" else _urn_greenery
+
+assert grounded(pot, 0)
+group("potted_planter", ["pot", "soil", "greenery"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.2, -1.4, 1.5), look=(0, 0, 0.3), color="#ffc27a", power=110, size=0.8)
+camera((1.2, -1.35, 0.92), (0, 0, 0.30), fov=36)
+render(size=(480, 440), spp=48, ground=true)

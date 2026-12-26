@@ -1,0 +1,34 @@
+# Perched Nova Scotia herring gull — Layer 2 instanced living coastal silhouette (~0.32 m tall)
+# Facing +X, feet resting on z = 0
+
+body_white = join([
+  # Lofted breast/torso/head silhouette
+  icosphere(0.11, 1) | scale(1.45, 0.88, 0.82) | move(0.0, 0.0, 0.19),
+  # Neck & head
+  icosphere(0.068, 1) | scale(1.05, 0.90, 0.95) | move(0.12, 0.0, 0.29),
+  # Tail wedge
+  box(0.14, 0.08, 0.032, rot=(0, -14, 0), at=(-0.18, 0.0, 0.15)),
+]) | flat() | mat("plastic", color="#ebe8e0", roughness=0.72)
+
+# Slate-grey tucked wing mantle & black primary tips
+wings_grey = join([
+  icosphere(0.108, 1) | scale(1.36, 0.90, 0.64) | move(-0.025, 0.0, 0.212),
+  box(0.13, 0.12, 0.035, rot=(0, -12, 0), at=(-0.14, 0.0, 0.18)),
+]) | flat() | mat("plastic", color="#687380", roughness=0.78)
+
+# Yellow beak & legs resting on z = 0
+beak_legs = join([
+  cone(0.022, 0.004, 0.082, rot=(0, 96, 0), at=(0.20, 0.0, 0.28), segs=5),
+  cyl(0.009, 0.14, z0=0.0, at=(0.01, -0.042, 0.0), segs=4),
+  cyl(0.009, 0.14, z0=0.0, at=(0.01,  0.042, 0.0), segs=4),
+  box(0.055, 0.036, 0.012, z0=0.0, at=(0.025, -0.042, 0.0)),
+  box(0.055, 0.036, 0.012, z0=0.0, at=(0.025,  0.042, 0.0)),
+]) | mat("plastic", color="#d8a228", roughness=0.58)
+
+assert grounded(beak_legs, 0)
+group("gull_silhouette", ["body_white", "wings_grey", "beak_legs"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(0.8, -0.9, 1.0), look=(0, 0, 0.18), color="#ffc27a", power=42, size=0.45)
+camera((0.68, -0.74, 0.44), (0.01, 0, 0.18), fov=34)
+render(size=(420, 420), spp=48, ground=true)

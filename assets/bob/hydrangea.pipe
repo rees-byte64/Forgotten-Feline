@@ -1,0 +1,59 @@
+# Coastal Hydrangea Clump — Layer 5 (color: "blue" | "pink" | "cream")
+# Woody basal stems, broad radiating basal leaves & clustered multi-floret blossom panicles
+color = "blue"
+
+_c_main = "#6e8dc2" if color == "blue" else ("#c77c96" if color == "pink" else "#e2dfd2")
+_c_alt  = "#5a7ab0" if color == "blue" else ("#b06580" if color == "pink" else "#ccc8b8")
+
+stems = join([
+  tube([(0.0, 0.0, -0.01), (0.08, 0.05, 0.22)], [0.024, 0.014], segs=4),
+  tube([(0.0, 0.0, -0.01), (-0.09, 0.04, 0.20)], [0.022, 0.014], segs=4),
+  tube([(0.0, 0.0, -0.01), (0.02, -0.09, 0.21)], [0.022, 0.014], segs=4),
+  tube([(0.0, 0.0, -0.01), (0.0, 0.0, 0.26)], [0.024, 0.014], segs=4),
+]) | flat() | align_z0(0) | mat("wood", color="#49392b", roughness=0.92)
+
+def b_leaf(a_deg, tilt, r, sc) =
+  icosphere(0.14, 0)
+    | scale(1.45 * sc, 0.85 * sc, 0.24 * sc)
+    | rot(0, tilt, a_deg)
+    | move(r * cos(radians(a_deg)), r * sin(radians(a_deg)), 0.14)
+
+leaves = join([
+  b_leaf(  0, 22, 0.16, 1.05),
+  b_leaf( 58, 28, 0.17, 1.00),
+  b_leaf(120, 24, 0.16, 1.08),
+  b_leaf(185, 26, 0.17, 1.02),
+  b_leaf(242, 22, 0.16, 1.04),
+  b_leaf(302, 25, 0.16, 0.98),
+  icosphere(0.16, 0) | scale(1.15, 1.12, 0.70) | move(0.0, 0.0, 0.18),
+]) | flat() | mat("leaf", color="#2d5232", roughness=0.84)
+
+def panicle(x, y, z, r) =
+  join([
+    icosphere(r, 1) | scale(1.06, 1.02, 0.86) | move(x, y, z),
+    icosphere(r * 0.56, 0) | move(x + r * 0.45, y + r * 0.30, z + r * 0.25),
+    icosphere(r * 0.52, 0) | move(x - r * 0.42, y - r * 0.26, z + r * 0.22),
+  ])
+
+blossoms = join([
+  panicle( 0.09,  0.06, 0.34, 0.12),
+  panicle(-0.10,  0.05, 0.31, 0.11),
+  panicle( 0.01, -0.10, 0.30, 0.11),
+]) | flat() | mat("leaf", color=_c_main, roughness=0.78)
+
+florets = join([
+  icosphere(0.055, 0) | scale(1.18, 1.12, 0.72) | move( 0.13,  0.08, 0.37),
+  icosphere(0.052, 0) | scale(1.18, 1.12, 0.72) | move(-0.09,  0.09, 0.35),
+  icosphere(0.050, 0) | scale(1.15, 1.12, 0.72) | move( 0.04, -0.04, 0.38),
+  icosphere(0.050, 0) | scale(1.15, 1.12, 0.72) | move( 0.03, -0.13, 0.33),
+  icosphere(0.048, 0) | scale(1.15, 1.10, 0.72) | move(-0.12, -0.02, 0.32),
+]) | flat() | mat("leaf", color=_c_alt, roughness=0.80)
+
+assert grounded(stems, 0)
+group("hydrangea", ["stems", "leaves", "blossoms", "florets"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.0, -1.1, 1.3), look=(0, 0, 0.24), color="#ffc27a", power=90, size=0.7)
+light("area", at=(-0.9, 0.8, 1.0), look=(0, 0, 0.24), color="#a3b8e6", power=55, size=0.8)
+camera((0.95, -1.0, 0.62), (0, 0, 0.24), fov=36)
+render(size=(440, 420), spp=48, ground=true)

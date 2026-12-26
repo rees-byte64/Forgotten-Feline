@@ -1,0 +1,38 @@
+# Firehall spoked hose reel (replaces simple torus+cyl at firehall-hose-reel: ~1.2 x 0.8 x 1.15 m)
+frame_red = join([
+  # Side A-frame uprights & spoked wheel flanges
+  box(0.08, 0.64, 0.08, z0=0.0, at=(s * 0.56, 0.0, 0.0)) for s in (-1, 1)
+] + [
+  box(0.07, 0.08, 0.62, z0=0.04, at=(s * 0.56, dy, 0.0)) for s in (-1, 1) for dy in (-0.22, 0.22)
+] + [
+  torus(0.46, 0.032, rot=(0, 90, 0), at=(s * 0.44, 0.0, 0.58), segs=14, rings=5) for s in (-1, 1)
+] + [
+  cyl(0.022, 0.90, rot=(a, 0, 0), at=(s * 0.44, 0.0, 0.58), segs=5)
+  for s in (-1, 1) for a in (0, 60, 120)
+] + [
+  # Bottom crossbar
+  cyl(0.032, 1.16, axis=x, at=(0.0, 0.0, 0.10), segs=6),
+]) | mat("plastic", color="#b3201c", roughness=0.35, metallic=0.22)
+
+# Coiled flat canvas fire hose wrapped across the drum (overlaps side spokes & axle hub)
+hose_coil = join([
+  torus(0.35, 0.095, rot=(0, 90, 0), at=(x, 0.0, 0.58), segs=14, rings=6)
+  for x in (-0.36, -0.18, 0.0, 0.18, 0.36)
+]) | mat("fabric", color="#d5cbb0", roughness=0.88)
+
+# Axle shaft, hand crank, brass coupling & fog nozzle resting at top front
+brass_nozzle = join([
+  cyl(0.050, 1.30, axis=x, at=(0.0, 0.0, 0.58), segs=8),
+  box(0.05, 0.24, 0.05, at=(0.61, 0.09, 0.58)),
+  cyl(0.024, 0.14, axis=x, at=(0.68, 0.18, 0.58), segs=6),
+  tube([(0.16, 0.33, 0.72), (0.28, 0.37, 0.58), (0.36, 0.39, 0.38)], [0.055, 0.036], segs=6),
+]) | mat("brass", color="#c49a48", roughness=0.30, metallic=0.90)
+
+assert grounded(frame_red, 0)
+group("fire_hose_rack", ["frame_red", "hose_coil", "brass_nozzle"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.9, -2.0, 2.2), look=(0, 0, 0.55), color="#ffc27a", power=190, size=1.0)
+light("area", at=(-1.8, 1.4, 1.8), look=(0, 0, 0.55), color="#9ab2e0", power=90, size=1.4)
+camera((1.95, -2.1, 1.25), (0, 0, 0.55), fov=35)
+render(size=(640, 480), spp=48, ground=true)

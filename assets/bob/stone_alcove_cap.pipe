@@ -1,0 +1,22 @@
+# Carved granite pillar cap & wrought-iron wall lantern hook — Layer 4
+# Upgrades Watchman's Stone Alcove columns in southCommons.ts
+
+cap_stone = join([
+  box(0.42, 0.42, 0.09, z0=0.0) | bevel(vertical, 0.02, segs=1),
+  box(0.36, 0.36, 0.06, z0=0.08),
+  box(0.26, 0.26, 0.05, z0=0.13),
+]) | mat("stone", color="#7a7e78", roughness=0.84)
+
+iron_hook = join([
+  box(0.06, 0.04, 0.22, at=(0.0, -0.22, -0.18)),
+  tube([(0.0, -0.22, -0.12), (0.0, -0.34, -0.10), (0.0, -0.38, -0.18)], 0.016, segs=6),
+  box(0.18, 0.04, 0.04, at=(0.0, -0.12, -0.18)),
+]) | mat("steel", color="#22272e", roughness=0.48, metallic=0.76)
+
+assert grounded(cap_stone, 0)
+group("stone_alcove_cap", ["cap_stone", "iron_hook"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.0, -1.2, 1.0), look=(0, -0.1, 0), color="#ffc27a", power=65, size=0.6)
+camera((0.95, -1.1, 0.42), (0, -0.12, -0.02), fov=38)
+render(size=(420, 420), spp=48, ground=true)

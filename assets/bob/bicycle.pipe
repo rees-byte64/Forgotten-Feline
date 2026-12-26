@@ -1,0 +1,59 @@
+# Classic Maritime step-through cruiser bicycle — Layer 1 new immersion asset
+# ~1.68 m long (X: -0.84..0.84), ~1.04 m tall, leaning slightly ready against walls/racks
+frame_col = "#2f6b66"
+
+# Rubber tires & thin metal rims (r = 0.33 m, resting on z = 0)
+tires = join([
+  torus(0.30, 0.028, rot=(90, 0, 0), at=(wx, 0.0, 0.328), segs=20, rings=6) for wx in (-0.54, 0.54)
+]) | align_z0(0) | mat("rubber", color="#181a1e", roughness=0.86)
+
+spokes_chrome = join([
+  torus(0.275, 0.012, rot=(90, 0, 0), at=(wx, 0.0, 0.33), segs=18, rings=5) for wx in (-0.54, 0.54)
+] + [
+  cyl(0.005, 0.54, rot=(0, a, 0), at=(wx, 0.0, 0.33), segs=4)
+  for wx in (-0.54, 0.54) for a in (0, 45, 90, 135)
+] + [
+  # Seat post, handlebar stem, cruiser handlebars, kickstand, cargo rack rails, dynamo headlight
+  tube([(0.16, 0.0, 0.72), (0.20, 0.0, 0.86)], 0.015, segs=6),
+  tube([(-0.42, 0.0, 0.74), (-0.38, 0.0, 0.94)], 0.016, segs=6),
+  tube([(-0.26, -0.26, 0.96), (-0.38, -0.14, 0.98), (-0.38, 0.14, 0.98), (-0.26, 0.26, 0.96)], 0.014, segs=6),
+  tube([(0.10, -0.04, 0.28), (0.14, -0.16, 0.02)], 0.010, segs=5),
+  box(0.40, 0.16, 0.018, at=(0.56, 0.0, 0.69)),
+  cyl(0.032, 0.055, axis=x, at=(-0.50, 0.0, 0.76), segs=8),
+  # Crankset / chainring disc
+  cyl(0.095, 0.016, axis=y, at=(0.06, -0.05, 0.30), segs=12),
+]) | mat("chrome", color="#bfc6ce", roughness=0.26, metallic=0.90)
+
+# Painted step-through steel frame & fenders
+frame = join([
+  tube([(-0.54, 0.0, 0.33), (-0.42, 0.0, 0.76)], 0.019, segs=7),
+  tube([(-0.42, 0.0, 0.70), ( 0.06, 0.0, 0.30)], 0.020, segs=7),
+  tube([(-0.40, 0.0, 0.56), ( 0.12, 0.0, 0.54)], 0.017, segs=7),
+  tube([( 0.06, 0.0, 0.30), ( 0.16, 0.0, 0.72)], 0.020, segs=7),
+  tube([( 0.14, 0.0, 0.66), ( 0.54, 0.0, 0.33)], 0.015, segs=6),
+  tube([( 0.06, 0.0, 0.30), ( 0.54, 0.0, 0.33)], 0.015, segs=6),
+  # Rear & front curved fender arcs hugging the top of each tire in the XZ plane
+  tube([( 0.54 + 0.345 * cos(radians(a)), 0.0, 0.328 + 0.345 * sin(radians(a))) for a in (15, 40, 65, 90, 115, 140)], 0.022, segs=6),
+  tube([(-0.54 + 0.345 * cos(radians(a)), 0.0, 0.328 + 0.345 * sin(radians(a))) for a in (65, 90, 115, 140, 165)], 0.022, segs=6),
+]) | mat("plastic", color=frame_col, roughness=0.38, metallic=0.35)
+
+# Leather sprung saddle & handlebar grips
+leather = join([
+  box(0.24, 0.14, 0.055, at=(0.20, 0.0, 0.88)) | bevel(vertical, 0.04, segs=2),
+  cyl(0.020, 0.11, rot=(0, 82, 0), at=(-0.24, -0.27, 0.96), segs=6),
+  cyl(0.020, 0.11, rot=(0, 82, 0), at=(-0.24,  0.27, 0.96), segs=6),
+]) | mat("leather", color="#4e301e", roughness=0.68)
+
+# Woven front wire basket mounted over front wheel
+basket = box(0.24, 0.32, 0.22, z0=0.72, at=(-0.54, 0.0, 0.0))
+  | cut(box(0.19, 0.27, 0.20, z0=0.75, at=(-0.54, 0.0, 0.0)))
+  | mat("wood", color="#9c7a52", roughness=0.86)
+
+assert grounded(tires, 0)
+group("bicycle", ["tires", "spokes_chrome", "frame", "leather", "basket"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(-2.2, -2.5, 2.5), look=(0, 0, 0.5), color="#ffc27a", power=240, size=1.0)
+light("area", at=(2.0, 1.8, 2.0), look=(0, 0, 0.5), color="#9ab2e0", power=120, size=1.4)
+camera((-2.0, -2.4, 1.45), (0, 0, 0.50), fov=35)
+render(size=(640, 480), spp=48, ground=true)

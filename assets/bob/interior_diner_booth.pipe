@@ -1,0 +1,44 @@
+# Harbour Diner Tufted Vinyl Booth — Layer 6 Diner
+# Footprint: 1.35 x 1.50 m, seat top Z = 0.50 m exact perch, table top Z = 0.72 m
+
+benches_vinyl = join([
+  # North & south bench seat bases + cushions (exact top Z = 0.50)
+  box(1.35, 0.42, 0.42, z0=0.08, at=(0.0, -0.54, 0.0)),
+  box(1.35, 0.42, 0.42, z0=0.08, at=(0.0,  0.54, 0.0)),
+  box(1.35, 0.40, 0.10, z0=0.40, at=(0.0, -0.54, 0.0)) | bevel(all, 0.025, segs=1),
+  box(1.35, 0.40, 0.10, z0=0.40, at=(0.0,  0.54, 0.0)) | bevel(all, 0.025, segs=1),
+  # Tufted channel backrests (to Z = 0.94)
+  box(1.35, 0.13, 0.94, z0=0.0, at=(0.0, -0.685, 0.0)),
+  box(1.35, 0.13, 0.94, z0=0.0, at=(0.0,  0.685, 0.0)),
+] + [
+  box(0.20, 0.04, 0.36, at=(-0.44 + i * 0.293, -0.61, 0.70)) | bevel(vertical, 0.015, segs=1) for i in range(4)
+] + [
+  box(0.20, 0.04, 0.36, at=(-0.44 + i * 0.293,  0.61, 0.70)) | bevel(vertical, 0.015, segs=1) for i in range(4)
+]) | mat("fabric", color="#8e322e", roughness=0.48)
+
+chrome_base = join([
+  # Bench kick plinths & top backrest chrome rails
+  box(1.32, 0.38, 0.09, z0=0.0, at=(0.0, -0.54, 0.0)),
+  box(1.32, 0.38, 0.09, z0=0.0, at=(0.0,  0.54, 0.0)),
+  box(1.37, 0.15, 0.036, z0=0.92, at=(0.0, -0.685, 0.0)),
+  box(1.37, 0.15, 0.036, z0=0.92, at=(0.0,  0.685, 0.0)),
+  # Central table flared pedestal base
+  cyl(0.055, 0.69, z0=0.0, segs=10),
+  cyl(0.22, 0.04, z0=0.0, segs=12),
+  # Sugar shaker & menu clip holder on far -X end of table
+  cyl(0.032, 0.095, z0=0.72, at=(-0.46, 0.08, 0.0), segs=8),
+]) | mat("steel", color="#c4ccd4", roughness=0.26, metallic=0.84)
+
+table_top = join([
+  box(1.18, 0.52, 0.055, z0=0.665) | bevel(vertical, 0.025, segs=1),
+  # Tabletop menu card
+  box(0.03, 0.14, 0.18, z0=0.715, at=(-0.46, -0.10, 0.0)),
+]) | mat("ceramic", color="#cfc6b4", roughness=0.36)
+
+assert grounded(benches_vinyl, 0)
+group("interior_diner_booth", ["benches_vinyl", "chrome_base", "table_top"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.2, -2.5, 2.4), look=(0, 0, 0.5), color="#ffc27a", power=280, size=1.4)
+camera((2.15, -2.45, 1.55), (0, 0, 0.48), fov=38)
+render(size=(500, 440), spp=48, ground=true)

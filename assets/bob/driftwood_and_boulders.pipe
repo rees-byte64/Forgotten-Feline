@@ -1,0 +1,56 @@
+# Coastal Granite Boulders & Bleached Driftwood — Layer 5 (kind: "boulder_a" | "boulder_b" | "driftwood")
+kind = "boulder_a"
+
+# --- Boulder A: Pond-edge broad slab (matches ~1.28 x 0.90 x 0.48 perched silhouette) ---
+_ba_rock = join([
+  icosphere(0.56, 1) | scale(1.18, 0.96, 0.48) | rot(6, -4, 18) | move(0.0, 0.0, 0.22),
+  icosphere(0.32, 0) | scale(1.10, 0.88, 0.46) | rot(-8, 12, 65) | move(0.34, 0.22, 0.14),
+  icosphere(0.24, 0) | scale(1.05, 0.92, 0.44) | move(-0.40, -0.22, 0.10),
+  # Embedded shoreline pebble collar
+  icosphere(0.11, 0) | scale(1.2, 0.9, 0.55) | move( 0.48, -0.26, 0.05),
+  icosphere(0.09, 0) | scale(1.1, 1.0, 0.55) | move(-0.52,  0.14, 0.04),
+]) | flat() | align_z0(0) | mat("stone", color="#606a73", roughness=0.88)
+
+_ba_moss = join([
+  icosphere(0.32, 0) | scale(1.25, 0.95, 0.24) | rot(4, -4, 18) | move(-0.04, 0.04, 0.49),
+  icosphere(0.17, 0) | scale(1.18, 0.92, 0.24) | move(0.32, 0.20, 0.29),
+]) | flat() | mat("leaf", color="#3f5d3a", roughness=0.90)
+
+# --- Boulder B: Angular coastal shelf rock (compact courtyard / bank accent) ---
+_bb_rock = join([
+  icosphere(0.42, 1) | scale(1.05, 0.84, 0.62) | rot(-10, 8, 42) | move(0.0, 0.0, 0.24),
+  icosphere(0.26, 0) | scale(1.15, 0.82, 0.54) | rot(8, -14, -22) | move(-0.28, 0.16, 0.15),
+  icosphere(0.10, 0) | scale(1.2, 0.9, 0.5) | move(0.34, -0.18, 0.04),
+]) | flat() | align_z0(0) | mat("stone", color="#6a7378", roughness=0.86)
+
+_bb_moss = join([
+  icosphere(0.25, 0) | scale(1.15, 0.88, 0.22) | rot(-8, 6, 40) | move(0.02, 0.02, 0.475),
+]) | flat() | mat("leaf", color="#43623b", roughness=0.90)
+
+# --- Bleached Coastal Driftwood Log with forked root snags ---
+_dw_wood = join([
+  tube([(-0.82, -0.12, 0.08), (-0.28, 0.06, 0.14), (0.34, -0.04, 0.12), (0.78, 0.10, 0.09)],
+       [0.12, 0.15, 0.13, 0.085], segs=6),
+  # Forked bark-free root snags
+  tube([(-0.56, -0.04, 0.11), (-0.78, 0.26, 0.28), (-0.88, 0.42, 0.36)], [0.068, 0.042, 0.020], segs=5),
+  tube([(-0.46, 0.02, 0.12), (-0.64, -0.34, 0.08)], [0.064, 0.032], segs=5),
+  tube([( 0.22, -0.02, 0.14), ( 0.42, 0.24, 0.30)], [0.052, 0.020], segs=4),
+]) | flat() | align_z0(0) | mat("stone", color="#9c988e", roughness=0.90)
+
+_dw_moss = join([
+  icosphere(0.11, 0) | scale(1.4, 0.85, 0.42) | move(-0.22, 0.05, 0.27),
+  icosphere(0.09, 0) | scale(1.25, 0.85, 0.40) | move( 0.22, -0.03, 0.24),
+]) | flat() | mat("leaf", color="#445f3c", roughness=0.90)
+
+_bb_or_dw_a = _bb_rock if kind == "boulder_b" else _dw_wood
+_bb_or_dw_b = _bb_moss if kind == "boulder_b" else _dw_moss
+rock_or_wood = _ba_rock if kind == "boulder_a" else _bb_or_dw_a
+moss_cap = _ba_moss if kind == "boulder_a" else _bb_or_dw_b
+
+assert grounded(rock_or_wood, 0)
+group("driftwood_and_boulders", ["rock_or_wood", "moss_cap"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -2.0, 2.0), look=(0, 0, 0.22), color="#ffc27a", power=190, size=1.1)
+camera((1.85, -2.05, 1.05), (0, 0, 0.20), fov=36)
+render(size=(480, 380), spp=48, ground=true)

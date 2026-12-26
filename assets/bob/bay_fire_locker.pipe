@@ -1,0 +1,44 @@
+# Ventilated Red Firehall Turnout Locker — Layer 6 Firehall Bays
+# Footprint: 0.60 x 0.50 x 1.90 m, open front faces -Y (glTF +Z)
+
+locker_red = join([
+  # Back, sides, floor, roof & upper helmet shelf
+  box(0.58, 0.04, 1.90, z0=0.0, at=(0.0, 0.23, 0.0)),
+  box(0.04, 0.48, 1.90, z0=0.0, at=(-0.27, 0.0, 0.0)),
+  box(0.04, 0.48, 1.90, z0=0.0, at=( 0.27, 0.0, 0.0)),
+  box(0.58, 0.48, 0.06, z0=0.0),
+  box(0.60, 0.50, 0.06, z0=1.84),
+  box(0.54, 0.44, 0.04, z0=1.48),
+  # Louvred steel side header trim on -Y
+  box(0.58, 0.05, 0.14, z0=1.76, at=(0.0, -0.22, 0.0)),
+]) | mat("steel", color="#8a1f1c", roughness=0.44, metallic=0.46)
+
+turnout_coat = join([
+  # Hanging reflective yellow turnout coat + sleeves
+  box(0.38, 0.18, 0.84, z0=0.58, at=(0.0, -0.02, 0.0)) | bevel(vertical, 0.03, segs=1),
+  box(0.11, 0.14, 0.58, z0=0.80, at=(-0.20, -0.02, 0.0)),
+  box(0.11, 0.14, 0.58, z0=0.80, at=( 0.20, -0.02, 0.0)),
+  # Yellow helmet tucked on upper shelf
+  sphere(0.12, segs=10, rings=6) | scale(1.0, 1.15, 0.80) | move(0.0, 0.0, 1.60),
+]) | mat("fabric", color="#c9a227", roughness=0.58)
+
+silver_trim = join([
+  # Reflective horizontal safety stripe across coat + helmet brim + hanging rod
+  box(0.40, 0.20, 0.08, at=(0.0, -0.02, 0.78)),
+  box(0.40, 0.20, 0.06, at=(0.0, -0.02, 1.18)),
+  cyl(0.016, 0.52, axis=x, at=(0.0, -0.02, 1.44), segs=6),
+]) | mat("steel", color="#c4ccd4", roughness=0.28, metallic=0.74)
+
+fire_boots = join([
+  # Pair of black rubber fire boots on locker floor
+  box(0.13, 0.24, 0.30, z0=0.05, at=(-0.11, -0.06, 0.0)),
+  box(0.13, 0.24, 0.30, z0=0.05, at=( 0.11, -0.06, 0.0)),
+]) | mat("rubber", color="#1f2328", roughness=0.58)
+
+assert grounded(locker_red, 0)
+group("bay_fire_locker", ["locker_red", "turnout_coat", "silver_trim", "fire_boots"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -2.5, 2.2), look=(0, 0, 0.95), color="#ffc27a", power=240, size=1.3)
+camera((1.65, -2.25, 1.45), (0, 0, 0.96), fov=38)
+render(size=(400, 540), spp=48, ground=true)

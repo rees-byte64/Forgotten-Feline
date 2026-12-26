@@ -1,0 +1,27 @@
+# Modular vertical eaves downspout & concrete splash block — Layer 7
+# Wall back face is X = 0 (-X side is wall), projects toward +X (~4.1 m tall)
+
+pipe_metal = join([
+  # Vertical corrugated pipe
+  box(0.09, 0.11, 3.65, z0=0.22, at=(0.09, 0.0, 0.0)),
+  # Upper swan-neck elbow hugging eaves
+  box(0.24, 0.11, 0.12, rot=(0, -35, 0), at=(0.14, 0.0, 3.92)),
+  box(0.18, 0.12, 0.14, at=(0.24, 0.0, 4.02)),
+  # Flared bottom kick-out elbow discharging onto splash block
+  box(0.26, 0.11, 0.11, rot=(0, 22, 0), at=(0.20, 0.0, 0.22)),
+] + [
+  # 3 wall mounting straps
+  box(0.15, 0.16, 0.045, at=(0.06, 0.0, sz)) for sz in (0.95, 2.15, 3.30)
+]) | mat("steel", color="#c6cdd4", roughness=0.42, metallic=0.68)
+
+splash_block = box(0.46, 0.26, 0.08, z0=0.0, at=(0.30, 0.0, 0.0))
+  | bevel(vertical, 0.02, segs=1)
+  | mat("stone", color="#7e827d", roughness=0.90)
+
+assert grounded(splash_block, 0)
+group("downspout", ["pipe_metal", "splash_block"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.6, -2.8, 3.2), look=(0.15, 0, 2.0), color="#ffc27a", power=420, size=1.6)
+camera((2.8, -3.2, 2.2), (0.12, 0, 2.0), fov=42)
+render(size=(380, 620), spp=48, ground=true)

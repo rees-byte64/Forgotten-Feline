@@ -1,0 +1,32 @@
+# Commercial Tumbler Dryer — Layer 6 Laundromat
+# Footprint: 1.04 x 0.90 x 1.45 m, front faces -Y (glTF +Z), amber lint window named "glow_pane"
+
+cabinet = join([
+  box(1.00, 0.88, 1.44, z0=0.0) | bevel(vertical, 0.025, segs=1),
+  # Angled upper control header
+  box(1.00, 0.12, 0.22, z0=1.22, at=(0.0, -0.44, 0.0)),
+  # Lower lint drawer outline
+  box(0.84, 0.03, 0.22, z0=0.12, at=(0.0, -0.44, 0.0)),
+]) | mat("plastic", color="#4c6b5a", roughness=0.44)
+
+chrome_ring = join([
+  # Circular chrome door ring bezel on -Y face
+  pipe(0.32, 0.24, 0.06, rot=(90, 0, 0), at=(0.0, -0.45, 0.76), segs=18),
+  # Handle bar & coin slot + rotary dials
+  box(0.03, 0.045, 0.18, at=(0.28, -0.475, 0.76)),
+  box(0.08, 0.03, 0.10, at=(0.30, -0.505, 1.33)),
+  cyl(0.032, 0.035, axis=y, at=(-0.28, -0.50, 1.33), segs=10),
+  cyl(0.032, 0.035, axis=y, at=(-0.12, -0.50, 1.33), segs=10),
+  box(0.14, 0.028, 0.03, at=(0.0, -0.46, 0.26)),
+]) | mat("steel", color="#c4ccd4", roughness=0.25, metallic=0.84)
+
+glow_pane = cyl(0.245, 0.03, axis=y, at=(0.0, -0.452, 0.76), segs=16)
+  | mat("plastic", color="#ffe2b0", roughness=0.30)
+
+assert grounded(cabinet, 0)
+group("interior_dryer", ["cabinet", "chrome_ring", "glow_pane"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(1.8, -2.2, 2.0), look=(0, 0, 0.74), color="#ffc27a", power=220, size=1.1)
+camera((1.65, -2.05, 1.30), (0, 0, 0.74), fov=38)
+render(size=(440, 480), spp=48, ground=true)

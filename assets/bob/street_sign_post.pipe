@@ -1,0 +1,31 @@
+# Fluted steel street-name signpost with twin perpendicular blades — Layer 3
+# New Maritime streetscape detail (~2.68 m tall)
+
+post_iron = join([
+  cyl(0.11, 0.06, z0=0.0, segs=8),
+  cyl(0.042, 2.58, z0=0.04, segs=8),
+  sphere(0.062, at=(0.0, 0.0, 2.66), segs=10, rings=6),
+  # Mounting bracket collars
+  cyl(0.056, 0.07, z0=2.36, segs=8),
+  cyl(0.056, 0.07, z0=2.50, segs=8),
+]) | mat("steel", color="#252c34", roughness=0.45, metallic=0.78)
+
+blades_green = join([
+  box(0.76, 0.040, 0.15, at=(0.0, 0.0, 2.53)),
+  box(0.040, 0.72, 0.15, at=(0.0, 0.0, 2.39)),
+]) | mat("metal", color="#1e5e3e", roughness=0.38, metallic=0.22)
+
+trim_white = join([
+  box(0.78, 0.044, 0.024, at=(0.0, 0.0, 2.605)),
+  box(0.78, 0.044, 0.024, at=(0.0, 0.0, 2.455)),
+  box(0.044, 0.74, 0.024, at=(0.0, 0.0, 2.465)),
+  box(0.044, 0.74, 0.024, at=(0.0, 0.0, 2.315)),
+]) | mat("plastic", color="#f0ece0", roughness=0.42)
+
+assert grounded(post_iron, 0)
+group("street_sign_post", ["post_iron", "blades_green", "trim_white"], pivot=(0, 0, 0))
+
+world(top="#1c2340", horizon="#2c3248", bottom="#181c28", strength=1.2)
+light("area", at=(2.0, -2.2, 2.8), look=(0, 0, 1.5), color="#ffc27a", power=280, size=1.1)
+camera((2.2, -2.4, 1.9), (0, 0, 1.5), fov=36)
+render(size=(420, 560), spp=48, ground=true)
